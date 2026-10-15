@@ -40,7 +40,7 @@ interface IMidnightHost {
     function midnight_getDesignatedGroups(bytes32 marketId)
         external view returns (DesignatedGroups memory);
 
-    function midnight_getStrategyRateLimitKey(address strategy, bytes32 marketId)
-        external view returns (bytes32);
+    function midnight_isCallbackAllowed(bytes32 marketId, address callback)
+        external view returns (bool);
 
 }

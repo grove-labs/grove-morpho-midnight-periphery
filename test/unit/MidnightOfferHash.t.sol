@@ -207,7 +207,6 @@ contract MidnightOfferHashVectorTests is Test {
                 MIDNIGHT,
                 PROXY,
                 makeAddr("controller"),
-                makeAddr("rateLimits"),
                 makeAddr("quoter"),
                 7 days
             ),

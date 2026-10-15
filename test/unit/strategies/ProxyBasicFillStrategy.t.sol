@@ -71,9 +71,11 @@ contract ProxyBasicFillStrategyTestBase is Test {
 
         _setMaxOfferSize(MAX_OFFER_SIZE);
 
-        rateLimits.setRateLimitData(_strategyKey(address(strategy)), MAX_OFFER_SIZE);
-        rateLimits.setRateLimitData(_buyKey(),                       MAX_OFFER_SIZE);
-        rateLimits.setRateLimitData(_sellKey(),                      MAX_OFFER_SIZE);
+        controller.setCallbackAllowed(_marketId(), address(strategy), true);
+
+        rateLimits.setRateLimitData(_buyKey(),  MAX_OFFER_SIZE);
+        rateLimits.setRateLimitData(_sellKey(), MAX_OFFER_SIZE);
+        rateLimits.setRateLimitData(_makeKey(), 2 * MAX_OFFER_SIZE);
 
         loanToken.mint(proxy, MAX_OFFER_SIZE);
 
@@ -102,16 +104,16 @@ contract ProxyBasicFillStrategyTestBase is Test {
         return MidnightMath.toId(_market());
     }
 
-    function _strategyKey(address strategy_) internal view returns (bytes32) {
-        return controller.midnight_getStrategyRateLimitKey(strategy_, _marketId());
-    }
-
     function _buyKey() internal view returns (bytes32) {
         return controller.getBuyRateLimitKey(_marketId());
     }
 
     function _sellKey() internal view returns (bytes32) {
         return controller.getSellRateLimitKey(_marketId());
+    }
+
+    function _makeKey() internal view returns (bytes32) {
+        return controller.getMakeRateLimitKey(_marketId());
     }
 
     function _setMaxOfferSize(uint256 maxOfferSize) internal {
@@ -355,11 +357,9 @@ contract ProxyBasicFillStrategyFundingTests is ProxyBasicFillStrategyTestBase {
         assertEq(_balance(address(strategy)), assets);
         assertEq(_allowance(),                assets);
 
-        assertEq(
-            rateLimits.getCurrentRateLimit(_strategyKey(address(strategy))),
-            MAX_OFFER_SIZE - assets
-        );
-        assertEq(rateLimits.getCurrentRateLimit(_buyKey()), MAX_OFFER_SIZE - assets);
+        assertEq(rateLimits.getCurrentRateLimit(_buyKey()),  MAX_OFFER_SIZE - assets);
+        assertEq(rateLimits.getCurrentRateLimit(_makeKey()), 2 * MAX_OFFER_SIZE - assets);
+        assertEq(rateLimits.getCurrentRateLimit(_sellKey()), MAX_OFFER_SIZE);
     }
 
     function test_onBuy_forwardsPendingFee() external {
@@ -417,12 +417,12 @@ contract ProxyBasicFillStrategyFundingTests is ProxyBasicFillStrategyTestBase {
     }
 
     function test_onBuy_hostRevertBubbles() external {
-        rateLimits.setRateLimitData(_strategyKey(address(strategy)), 0);
+        controller.setCallbackAllowed(_marketId(), address(strategy), false);
 
         uint256 assets = _honestAssets(FILL_UNITS);
 
         vm.prank(address(midnight));
-        vm.expectRevert("MockMidnightHost/strategy-not-authorized");
+        vm.expectRevert("MockMidnightHost/callback-not-allowed");
         strategy.onBuy(_marketId(), _market(), assets, FILL_UNITS, 0, proxy, new bytes(0));
     }
 
@@ -456,12 +456,8 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
         assertEq(_onSell(assets, FILL_UNITS, 0), strategy.CALLBACK_SUCCESS());
 
         assertEq(rateLimits.getCurrentRateLimit(_sellKey()), MAX_OFFER_SIZE - assets);
+        assertEq(rateLimits.getCurrentRateLimit(_makeKey()), 2 * MAX_OFFER_SIZE - assets);
         assertEq(rateLimits.getCurrentRateLimit(_buyKey()),  MAX_OFFER_SIZE);
-
-        assertEq(
-            rateLimits.getCurrentRateLimit(_strategyKey(address(strategy))),
-            MAX_OFFER_SIZE
-        );
 
         assertEq(_balance(proxy),             MAX_OFFER_SIZE);
         assertEq(_balance(address(strategy)), 0);
@@ -532,13 +528,13 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
         );
     }
 
-    function test_onSell_strategyNotAuthorized() external {
-        rateLimits.setRateLimitData(_strategyKey(address(strategy)), 0);
+    function test_onSell_callbackNotAllowed() external {
+        controller.setCallbackAllowed(_marketId(), address(strategy), false);
 
         uint256 assets = _honestSellAssets(FILL_UNITS, 0);
 
         vm.prank(address(midnight));
-        vm.expectRevert("MockMidnightHost/strategy-not-authorized");
+        vm.expectRevert("MockMidnightHost/callback-not-allowed");
         strategy.onSell(
             _marketId(), _market(), assets, FILL_UNITS, 0, proxy, proxy, new bytes(0)
         );

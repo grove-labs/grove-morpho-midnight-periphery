@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 pragma solidity ^0.8.34;
 
-import { IRateLimitsLike } from "../../src/interfaces/IRateLimitsLike.sol";
+contract MockRateLimits {
 
-contract MockRateLimits is IRateLimitsLike {
+    struct RateLimitData {
+        uint256 maxAmount;
+        uint256 slope;
+        uint256 lastAmount;
+        uint256 lastUpdated;
+    }
 
     mapping(bytes32 => RateLimitData) internal _data;
 

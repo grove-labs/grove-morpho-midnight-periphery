@@ -24,6 +24,8 @@ contract MockMidnightHost is IMidnightHost, ReentrancyGuard {
     mapping(bytes32 => MakeConfig)       internal _makeConfigs;
     mapping(bytes32 => DesignatedGroups) internal _groups;
 
+    mapping(bytes32 => mapping(address => bool)) internal _allowedCallbacks;
+
     constructor(address proxy_, MockRateLimits rateLimits_) {
         proxy      = proxy_;
         rateLimits = rateLimits_;
@@ -41,6 +43,10 @@ contract MockMidnightHost is IMidnightHost, ReentrancyGuard {
         _groups[marketId] = DesignatedGroups(buyGroup, sellGroup);
     }
 
+    function setCallbackAllowed(bytes32 marketId, address callback, bool allowed) external {
+        _allowedCallbacks[marketId][callback] = allowed;
+    }
+
     function midnight_fundFill(
         bytes32 marketId,
         bool    buy,
@@ -53,12 +59,7 @@ contract MockMidnightHost is IMidnightHost, ReentrancyGuard {
     {
         MakeConfig memory makeConfig = _makeConfigs[marketId];
 
-        bytes32 strategyKey = midnight_getStrategyRateLimitKey(msg.sender, marketId);
-
-        require(
-            rateLimits.getRateLimitData(strategyKey).maxAmount != 0,
-            "MockMidnightHost/strategy-not-authorized"
-        );
+        require(_allowedCallbacks[marketId][msg.sender], "MockMidnightHost/callback-not-allowed");
         require(makeConfig.maxOfferSize != 0, "MockMidnightHost/make-not-enabled");
         require(assets != 0,                  "MockMidnightHost/zero-assets");
         require(units  != 0,                  "MockMidnightHost/zero-units");
@@ -69,8 +70,8 @@ contract MockMidnightHost is IMidnightHost, ReentrancyGuard {
                 "MockMidnightHost/fill-price-too-high"
             );
 
-            rateLimits.decrease(strategyKey,                  assets);
-            rateLimits.decrease(getBuyRateLimitKey(marketId), assets);
+            rateLimits.decrease(getBuyRateLimitKey(marketId),  assets);
+            rateLimits.decrease(getMakeRateLimitKey(marketId), assets);
 
             IERC20(makeConfig.loanToken).transferFrom(proxy, msg.sender, assets);
         } else {
@@ -80,6 +81,7 @@ contract MockMidnightHost is IMidnightHost, ReentrancyGuard {
             );
 
             rateLimits.decrease(getSellRateLimitKey(marketId), assets);
+            rateLimits.decrease(getMakeRateLimitKey(marketId), assets);
             rateLimits.increase(getBuyRateLimitKey(marketId),  assets);
         }
     }
@@ -125,6 +127,10 @@ contract MockMidnightHost is IMidnightHost, ReentrancyGuard {
         return keccak256(abi.encode("SELL", marketId));
     }
 
+    function getMakeRateLimitKey(bytes32 marketId) public pure returns (bytes32) {
+        return keccak256(abi.encode("MAKE", marketId));
+    }
+
     function midnight_getMarketConfig(bytes32 marketId)
         external view returns (MarketConfig memory)
     {
@@ -141,10 +147,10 @@ contract MockMidnightHost is IMidnightHost, ReentrancyGuard {
         return _groups[marketId];
     }
 
-    function midnight_getStrategyRateLimitKey(address strategy, bytes32 marketId)
-        public pure returns (bytes32)
+    function midnight_isCallbackAllowed(bytes32 marketId, address callback)
+        external view returns (bool)
     {
-        return keccak256(abi.encode("STRATEGY", strategy, marketId));
+        return _allowedCallbacks[marketId][callback];
     }
 
     function _timeToMaturity(bytes32 marketId) internal view returns (uint256) {

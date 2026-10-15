@@ -4,8 +4,7 @@ pragma solidity ^0.8.34;
 import { AccessControl } from "../../lib/openzeppelin-contracts/contracts/access/AccessControl.sol";
 import { ECDSA } from "../../lib/openzeppelin-contracts/contracts/utils/cryptography/ECDSA.sol";
 
-import { IMidnightHost }   from "../interfaces/IMidnightHost.sol";
-import { IRateLimitsLike } from "../interfaces/IRateLimitsLike.sol";
+import { IMidnightHost } from "../interfaces/IMidnightHost.sol";
 
 import { CALLBACK_SUCCESS as CALLBACK_SUCCESS_, Offer } from "../interfaces/MidnightTypes.sol";
 
@@ -34,7 +33,6 @@ contract MidnightRatifier is AccessControl {
     address public immutable midnight;
     address public immutable proxy;
     address public immutable controller;
-    address public immutable rateLimits;
 
     uint256 public immutable maxOfferWindow;
 
@@ -47,7 +45,6 @@ contract MidnightRatifier is AccessControl {
         address midnight_,
         address proxy_,
         address controller_,
-        address rateLimits_,
         address quoter_,
         uint256 maxOfferWindow_
     ) {
@@ -55,13 +52,11 @@ contract MidnightRatifier is AccessControl {
         require(midnight_       != address(0), "MidnightRatifier/zero-midnight");
         require(proxy_          != address(0), "MidnightRatifier/zero-proxy");
         require(controller_     != address(0), "MidnightRatifier/zero-controller");
-        require(rateLimits_     != address(0), "MidnightRatifier/zero-rate-limits");
         require(maxOfferWindow_ != 0,          "MidnightRatifier/zero-max-offer-window");
 
         midnight   = midnight_;
         proxy      = proxy_;
         controller = controller_;
-        rateLimits = rateLimits_;
 
         maxOfferWindow = maxOfferWindow_;
 
@@ -171,12 +166,9 @@ contract MidnightRatifier is AccessControl {
     }
 
     function _requireCallback(Offer memory offer, bytes32 marketId) internal view {
-        bytes32 strategyKey =
-            IMidnightHost(controller).midnight_getStrategyRateLimitKey(offer.callback, marketId);
-
         require(
-            IRateLimitsLike(rateLimits).getRateLimitData(strategyKey).maxAmount != 0,
-            "MidnightRatifier/strategy-not-authorized"
+            IMidnightHost(controller).midnight_isCallbackAllowed(marketId, offer.callback),
+            "MidnightRatifier/callback-not-allowed"
         );
     }
 

@@ -70,7 +70,6 @@ contract MidnightRatifierTestBase is Test {
             midnight,
             proxy,
             address(controller),
-            address(rateLimits),
             quoter,
             MAX_OFFER_WINDOW
         );
@@ -82,7 +81,7 @@ contract MidnightRatifierTestBase is Test {
 
         controller.setDesignatedGroups(_marketId(), BUY_GROUP, SELL_GROUP);
 
-        rateLimits.setRateLimitData(_strategyKey(strategy), MAX_OFFER_SIZE);
+        controller.setCallbackAllowed(_marketId(), strategy, true);
     }
 
     /**********************************************************************************************/
@@ -104,10 +103,6 @@ contract MidnightRatifierTestBase is Test {
 
     function _marketId() internal view returns (bytes32) {
         return MidnightMath.toId(_market());
-    }
-
-    function _strategyKey(address strategy_) internal view returns (bytes32) {
-        return controller.midnight_getStrategyRateLimitKey(strategy_, _marketId());
     }
 
     function _setMarketConfig(
@@ -233,7 +228,6 @@ contract MidnightRatifierConstructorTests is MidnightRatifierTestBase {
         assertEq(ratifier.midnight(),       midnight);
         assertEq(ratifier.proxy(),          proxy);
         assertEq(ratifier.controller(),     address(controller));
-        assertEq(ratifier.rateLimits(),     address(rateLimits));
         assertEq(ratifier.maxOfferWindow(), MAX_OFFER_WINDOW);
 
         assertTrue(ratifier.hasRole(ratifier.DEFAULT_ADMIN_ROLE(), admin));
@@ -269,16 +263,14 @@ contract MidnightRatifierConstructorTests is MidnightRatifierTestBase {
         vm.expectEmit(expected);
         emit IAccessControl.RoleGranted(QUOTER_ROLE, quoter, address(this));
 
-        new MidnightRatifier(
-            admin, midnight, proxy, address(controller), address(rateLimits), quoter, 1
-        );
+        new MidnightRatifier(admin, midnight, proxy, address(controller), quoter, 1);
     }
 
     function test_constructor_noInitialQuoter() external {
         vm.recordLogs();
 
         MidnightRatifier bare = new MidnightRatifier(
-            admin, midnight, proxy, address(controller), address(rateLimits), address(0), 1
+            admin, midnight, proxy, address(controller), address(0), 1
         );
 
         assertEq(vm.getRecordedLogs().length, 3);
@@ -289,40 +281,27 @@ contract MidnightRatifierConstructorTests is MidnightRatifierTestBase {
 
     function test_constructor_zeroAdmin() external {
         vm.expectRevert("MidnightRatifier/zero-admin");
-        new MidnightRatifier(
-            address(0), midnight, proxy, address(controller), address(rateLimits), quoter, 1
-        );
+        new MidnightRatifier(address(0), midnight, proxy, address(controller), quoter, 1);
     }
 
     function test_constructor_zeroMidnight() external {
         vm.expectRevert("MidnightRatifier/zero-midnight");
-        new MidnightRatifier(
-            admin, address(0), proxy, address(controller), address(rateLimits), quoter, 1
-        );
+        new MidnightRatifier(admin, address(0), proxy, address(controller), quoter, 1);
     }
 
     function test_constructor_zeroProxy() external {
         vm.expectRevert("MidnightRatifier/zero-proxy");
-        new MidnightRatifier(
-            admin, midnight, address(0), address(controller), address(rateLimits), quoter, 1
-        );
+        new MidnightRatifier(admin, midnight, address(0), address(controller), quoter, 1);
     }
 
     function test_constructor_zeroController() external {
         vm.expectRevert("MidnightRatifier/zero-controller");
-        new MidnightRatifier(admin, midnight, proxy, address(0), address(rateLimits), quoter, 1);
-    }
-
-    function test_constructor_zeroRateLimits() external {
-        vm.expectRevert("MidnightRatifier/zero-rate-limits");
-        new MidnightRatifier(admin, midnight, proxy, address(controller), address(0), quoter, 1);
+        new MidnightRatifier(admin, midnight, proxy, address(0), quoter, 1);
     }
 
     function test_constructor_zeroMaxOfferWindow() external {
         vm.expectRevert("MidnightRatifier/zero-max-offer-window");
-        new MidnightRatifier(
-            admin, midnight, proxy, address(controller), address(rateLimits), quoter, 0
-        );
+        new MidnightRatifier(admin, midnight, proxy, address(controller), quoter, 0);
     }
 
 }
@@ -439,7 +418,6 @@ contract MidnightRatifierRoleTests is MidnightRatifierTestBase {
             midnight,
             proxy,
             address(controller),
-            address(rateLimits),
             address(0),
             MAX_OFFER_WINDOW
         );
@@ -542,7 +520,7 @@ contract MidnightRatifierStructuralTests is MidnightRatifierTestBase {
 
     function test_domainSeparator_bindsChainAndAddress() external {
         MidnightRatifier other = new MidnightRatifier(
-            admin, midnight, proxy, address(controller), address(rateLimits), quoter, 1
+            admin, midnight, proxy, address(controller), quoter, 1
         );
 
         bytes32 before = ratifier.domainSeparator();
@@ -588,7 +566,6 @@ contract MidnightRatifierSignatureTests is MidnightRatifierTestBase {
             midnight,
             proxy,
             address(controller),
-            address(rateLimits),
             quoter,
             MAX_OFFER_WINDOW
         );
@@ -845,42 +822,55 @@ contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
         _assertRejected(sell, "MidnightRatifier/wrong-group");
     }
 
-    function test_isRatified_buyStrategyNotAuthorized() external {
+    function test_isRatified_buyCallbackNotAllowed() external {
         Offer memory offer = _buyOffer();
         offer.callback = makeAddr("rogueStrategy");
 
-        _assertRejected(offer, "MidnightRatifier/strategy-not-authorized");
+        _assertRejected(offer, "MidnightRatifier/callback-not-allowed");
     }
 
-    function test_isRatified_buyStrategyKeyIsPairScoped() external {
-        bytes32 otherMarketKey =
-            controller.midnight_getStrategyRateLimitKey(strategy, keccak256("otherMarket"));
+    function test_isRatified_callbackWhitelistIsPerMarket() external {
+        controller.setCallbackAllowed(keccak256("otherMarket"), strategy, true);
+        controller.setCallbackAllowed(_marketId(),              strategy, false);
 
-        rateLimits.setRateLimitData(otherMarketKey,         MAX_OFFER_SIZE);
-        rateLimits.setRateLimitData(_strategyKey(strategy), 0);
+        _assertRejected(_buyOffer(),  "MidnightRatifier/callback-not-allowed");
+        _assertRejected(_sellOffer(), "MidnightRatifier/callback-not-allowed");
+    }
 
-        _assertRejected(_buyOffer(), "MidnightRatifier/strategy-not-authorized");
+    function test_isRatified_secondAllowedCallback() external {
+        address other = makeAddr("otherStrategy");
+
+        controller.setCallbackAllowed(_marketId(), other, true);
+
+        Offer memory buy  = _buyOffer();
+        Offer memory sell = _sellOffer();
+
+        buy.callback  = other;
+        sell.callback = other;
+
+        _assertRatified(buy);
+        _assertRatified(sell);
     }
 
     function test_isRatified_buyNoCallback() external {
         Offer memory offer = _buyOffer();
         offer.callback = address(0);
 
-        _assertRejected(offer, "MidnightRatifier/strategy-not-authorized");
+        _assertRejected(offer, "MidnightRatifier/callback-not-allowed");
     }
 
-    function test_isRatified_sellStrategyNotAuthorized() external {
+    function test_isRatified_sellCallbackNotAllowed() external {
         Offer memory offer = _sellOffer();
         offer.callback = makeAddr("rogueStrategy");
 
-        _assertRejected(offer, "MidnightRatifier/strategy-not-authorized");
+        _assertRejected(offer, "MidnightRatifier/callback-not-allowed");
     }
 
     function test_isRatified_sellNoCallback() external {
         Offer memory offer = _sellOffer();
         offer.callback = address(0);
 
-        _assertRejected(offer, "MidnightRatifier/strategy-not-authorized");
+        _assertRejected(offer, "MidnightRatifier/callback-not-allowed");
     }
 
 }
@@ -1094,11 +1084,11 @@ contract MidnightRatifierRetroactiveTests is MidnightRatifierTestBase {
         _assertRestingSell("MidnightRatifier/wrong-group");
     }
 
-    function test_zeroingStrategyLimitVoidsRestingOffers() external {
-        rateLimits.setRateLimitData(_strategyKey(strategy), 0);
+    function test_delistingCallbackVoidsRestingOffers() external {
+        controller.setCallbackAllowed(_marketId(), strategy, false);
 
-        _assertRestingBuy("MidnightRatifier/strategy-not-authorized");
-        _assertRestingSell("MidnightRatifier/strategy-not-authorized");
+        _assertRestingBuy("MidnightRatifier/callback-not-allowed");
+        _assertRestingSell("MidnightRatifier/callback-not-allowed");
     }
 
     function test_tighteningTicksVoidsRestingOffers() external {

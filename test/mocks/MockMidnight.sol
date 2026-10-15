@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+pragma solidity ^0.8.34;
+
+import { IERC20 } from "../../lib/openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
+
+import { Market } from "../../src/interfaces/MidnightTypes.sol";
+
+interface IBuyCallbackLike {
+
+    function onBuy(
+        bytes32 id,
+        Market memory market,
+        uint256 buyerAssets,
+        uint256 units,
+        uint256 pendingFeeIncrease,
+        address buyer,
+        bytes memory data
+    ) external returns (bytes32);
+
+}
+
+// Stands in for the singleton's maker-buy settlement: callback first, then the pull.
+contract MockMidnight {
+
+    function settleMakerBuy(
+        address callback,
+        bytes32 marketId,
+        Market memory market,
+        uint256 buyerAssets,
+        uint256 units,
+        address buyer
+    )
+        external
+        returns (bytes32 result)
+    {
+        result = IBuyCallbackLike(callback).onBuy(
+            marketId, market, buyerAssets, units, 0, buyer, new bytes(0)
+        );
+
+        if (buyerAssets != 0) {
+            IERC20(market.loanToken).transferFrom(callback, address(this), buyerAssets);
+        }
+    }
+
+    function relay(address target, bytes memory callData) external returns (bytes memory) {
+        (bool success, bytes memory result) = target.call(callData);
+
+        if (!success) {
+            assembly {
+                revert(add(result, 0x20), mload(result))
+            }
+        }
+
+        return result;
+    }
+
+}

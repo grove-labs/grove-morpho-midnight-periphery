@@ -643,7 +643,6 @@ contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
         sell.start  = offer.start;
         sell.expiry = offer.expiry;
 
-        // Past maturity the floor is par, so price turns the exit away rather than the clock.
         _assertRejected(sell, "MidnightRatifier/sell-yield-too-high");
     }
 

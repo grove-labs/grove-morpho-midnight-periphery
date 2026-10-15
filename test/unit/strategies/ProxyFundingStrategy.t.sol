@@ -403,6 +403,29 @@ contract ProxyFundingStrategyReentrancyTests is ProxyFundingStrategyTestBase {
         assertEq(_balance(proxy),             MAX_OFFER_SIZE - assets);
     }
 
+    function test_rescue_reentrantFromOnBuy() external {
+        uint256 assets = _honestAssets(FILL_UNITS);
+
+        loanToken.armApprove(
+            address(strategy),
+            abi.encodeCall(ProxyFundingStrategy.rescue, (address(loanToken)))
+        );
+
+        assertEq(_onBuy(assets, FILL_UNITS), strategy.CALLBACK_SUCCESS());
+
+        assertTrue(loanToken.innerAttempted());
+        assertFalse(loanToken.innerSucceeded());
+
+        assertEq(
+            bytes4(loanToken.innerError()),
+            ReentrancyGuard.ReentrancyGuardReentrantCall.selector
+        );
+
+        assertEq(_allowance(),                assets);
+        assertEq(_balance(address(strategy)), assets);
+        assertEq(_balance(proxy),             MAX_OFFER_SIZE - assets);
+    }
+
     function test_onBuy_viaRelayWhenNotNested() external {
         uint256 assets = _honestAssets(FILL_UNITS);
 

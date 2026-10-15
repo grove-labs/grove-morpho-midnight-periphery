@@ -79,7 +79,7 @@ contract ProxyFundingStrategy is ReentrancyGuard {
         return CALLBACK_SUCCESS;
     }
 
-    function rescue(address token) external {
+    function rescue(address token) external nonReentrant {
         uint256 amount = IERC20(token).balanceOf(address(this));
 
         require(amount != 0, "ProxyFundingStrategy/nothing-to-rescue");

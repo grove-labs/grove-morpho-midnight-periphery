@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (c) 2026 Morpho Association
 pragma solidity ^0.8.34;
 
 // `upstream:` references are paths in morpho-org/midnight@70607569ac348e9880b512ffd3b574be55405932.

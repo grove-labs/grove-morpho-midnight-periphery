@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+pragma solidity ^0.8.34;
+
+// Verbatim from morpho-org/midnight@70607569 src/interfaces/IMidnight.sol; drift changes every id.
+
+struct CollateralParams {
+    address token;
+    uint256 lltv;
+    uint256 liquidationCursor;
+    address oracle;
+}
+
+struct Market {
+    uint256            chainId;
+    address            midnight;
+    address            loanToken;
+    CollateralParams[] collateralParams;
+    uint256            maturity;
+    uint256            rcfThreshold;
+    address            enterGate;
+    address            liquidatorGate;
+}
+
+struct Offer {
+    Market  market;
+    bool    buy;
+    address maker;
+    uint256 start;
+    uint256 expiry;
+    uint256 tick;
+    bytes32 group;
+    address callback;
+    bytes   callbackData;
+    address receiverIfMakerIsSeller;
+    address ratifier;
+    bool    reduceOnly;
+    uint128 maxUnits;
+    uint128 maxAssets;
+    uint256 continuousFeeCap;
+}
+
+bytes32 constant CALLBACK_SUCCESS = keccak256("morpho.midnight.callbackSuccess");

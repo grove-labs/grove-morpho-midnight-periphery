@@ -151,13 +151,7 @@ contract MidnightRatifier is AccessControl {
     /*** Internal Functions                                                                     ***/
     /**********************************************************************************************/
 
-    // Midnight routes a maker sell's callback to onSell (Midnight.sol#L453-454).
     function _requireCallback(Offer memory offer, bytes32 marketId) internal view {
-        if (!offer.buy) {
-            require(offer.callback == address(0), "MidnightRatifier/sell-has-callback");
-            return;
-        }
-
         bytes32 strategyKey =
             IMidnightHost(controller).midnight_getStrategyRateLimitKey(offer.callback, marketId);
 

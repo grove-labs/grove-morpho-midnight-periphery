@@ -17,6 +17,14 @@ contract MockRateLimits is IRateLimitsLike {
         _data[key].lastAmount -= amount;
     }
 
+    function increase(bytes32 key, uint256 amount) external {
+        RateLimitData storage data = _data[key];
+
+        data.lastAmount = data.lastAmount + amount > data.maxAmount
+            ? data.maxAmount
+            : data.lastAmount + amount;
+    }
+
     function getRateLimitData(bytes32 key) external view returns (RateLimitData memory) {
         return _data[key];
     }

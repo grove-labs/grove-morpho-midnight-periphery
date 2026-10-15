@@ -41,7 +41,13 @@ contract MockMidnightHost is IMidnightHost, ReentrancyGuard {
         _groups[marketId] = DesignatedGroups(buyGroup, sellGroup);
     }
 
-    function midnight_fundFill(bytes32 marketId, uint256 assets, uint256 units)
+    function midnight_fundFill(
+        bytes32 marketId,
+        bool    buy,
+        uint256 assets,
+        uint256 units,
+        uint256 pendingFee
+    )
         external
         nonReentrant
     {
@@ -57,31 +63,66 @@ contract MockMidnightHost is IMidnightHost, ReentrancyGuard {
         require(assets != 0,                  "MockMidnightHost/zero-assets");
         require(units  != 0,                  "MockMidnightHost/zero-units");
 
-        require(
-            assets <= units * maxFillPrice(marketId) / MidnightMath.WAD,
-            "MockMidnightHost/fill-price-too-high"
-        );
+        if (buy) {
+            require(
+                assets <= units * maxFillPrice(marketId) / MidnightMath.WAD,
+                "MockMidnightHost/fill-price-too-high"
+            );
 
-        rateLimits.decrease(strategyKey, assets);
+            rateLimits.decrease(strategyKey,                  assets);
+            rateLimits.decrease(getBuyRateLimitKey(marketId), assets);
 
-        IERC20(makeConfig.loanToken).transferFrom(proxy, msg.sender, assets);
+            IERC20(makeConfig.loanToken).transferFrom(proxy, msg.sender, assets);
+        } else {
+            require(
+                assets * MidnightMath.WAD >= units * minSellFillPrice(marketId, units, pendingFee),
+                "MockMidnightHost/sell-price-too-low"
+            );
+
+            rateLimits.decrease(getSellRateLimitKey(marketId), assets);
+            rateLimits.increase(getBuyRateLimitKey(marketId),  assets);
+        }
     }
 
     function maxFillPrice(bytes32 marketId) public view returns (uint256 bound) {
-        MarketConfig memory config   = _marketConfigs[marketId];
-        uint64              maturity = _makeConfigs[marketId].maturity;
-
-        uint256 timeToMaturity = maturity > block.timestamp ? maturity - block.timestamp : 0;
+        MarketConfig memory config = _marketConfigs[marketId];
 
         bound = MidnightMath.tickToPrice(config.maxBuyTick);
 
         uint256 yieldBound = MidnightMath.maxBuyPrice(
             config.minBuyYield,
-            timeToMaturity,
+            _timeToMaturity(marketId),
             MidnightMath.continuousFeePerSecond(config.maxContinuousFee)
         );
 
         if (yieldBound < bound) bound = yieldBound;
+    }
+
+    function minSellFillPrice(bytes32 marketId, uint256 units, uint256 pendingFee)
+        public
+        view
+        returns (uint256 bound)
+    {
+        MarketConfig memory config = _marketConfigs[marketId];
+
+        bound = MidnightMath.tickToPrice(config.minSellTick);
+
+        uint256 yieldBound = MidnightMath.minSellPrice(
+            config.maxSellYield,
+            _timeToMaturity(marketId),
+            units,
+            pendingFee
+        );
+
+        if (yieldBound > bound) bound = yieldBound;
+    }
+
+    function getBuyRateLimitKey(bytes32 marketId) public pure returns (bytes32) {
+        return keccak256(abi.encode("BUY", marketId));
+    }
+
+    function getSellRateLimitKey(bytes32 marketId) public pure returns (bytes32) {
+        return keccak256(abi.encode("SELL", marketId));
     }
 
     function midnight_getMarketConfig(bytes32 marketId)
@@ -104,6 +145,12 @@ contract MockMidnightHost is IMidnightHost, ReentrancyGuard {
         public pure returns (bytes32)
     {
         return keccak256(abi.encode("STRATEGY", strategy, marketId));
+    }
+
+    function _timeToMaturity(bytes32 marketId) internal view returns (uint256) {
+        uint64 maturity = _makeConfigs[marketId].maturity;
+
+        return maturity > block.timestamp ? maturity - block.timestamp : 0;
     }
 
 }

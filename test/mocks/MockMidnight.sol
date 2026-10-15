@@ -19,7 +19,22 @@ interface IBuyCallbackLike {
 
 }
 
-// Stands in for the singleton's maker-buy settlement: callback first, then the pull.
+interface ISellCallbackLike {
+
+    function onSell(
+        bytes32 id,
+        Market memory market,
+        uint256 sellerAssets,
+        uint256 units,
+        uint256 pendingFeeDecrease,
+        address seller,
+        address receiver,
+        bytes memory data
+    ) external returns (bytes32);
+
+}
+
+// Stands in for the singleton's maker settlement: buy calls back before the pull, sell after.
 contract MockMidnight {
 
     function settleMakerBuy(
@@ -40,6 +55,33 @@ contract MockMidnight {
         if (buyerAssets != 0) {
             IERC20(market.loanToken).transferFrom(callback, address(this), buyerAssets);
         }
+    }
+
+    function settleMakerSell(
+        address callback,
+        bytes32 marketId,
+        Market memory market,
+        uint256 sellerAssets,
+        uint256 units,
+        uint256 pendingFeeDecrease,
+        address seller,
+        address receiver
+    )
+        external
+        returns (bytes32)
+    {
+        if (sellerAssets != 0) IERC20(market.loanToken).transfer(receiver, sellerAssets);
+
+        return ISellCallbackLike(callback).onSell(
+            marketId,
+            market,
+            sellerAssets,
+            units,
+            pendingFeeDecrease,
+            seller,
+            receiver,
+            new bytes(0)
+        );
     }
 
     function relay(address target, bytes memory callData) external returns (bytes memory) {

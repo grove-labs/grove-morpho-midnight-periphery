@@ -173,7 +173,6 @@ contract MidnightRatifierTestBase is Test {
         offer.buy                     = false;
         offer.tick                    = TICK_98;
         offer.group                   = SELL_GROUP;
-        offer.callback                = address(0);
         offer.reduceOnly              = true;
         offer.receiverIfMakerIsSeller = proxy;
     }
@@ -870,11 +869,18 @@ contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
         _assertRejected(offer, "MidnightRatifier/strategy-not-authorized");
     }
 
-    function test_isRatified_sellHasCallback() external {
+    function test_isRatified_sellStrategyNotAuthorized() external {
         Offer memory offer = _sellOffer();
-        offer.callback = strategy;
+        offer.callback = makeAddr("rogueStrategy");
 
-        _assertRejected(offer, "MidnightRatifier/sell-has-callback");
+        _assertRejected(offer, "MidnightRatifier/strategy-not-authorized");
+    }
+
+    function test_isRatified_sellNoCallback() external {
+        Offer memory offer = _sellOffer();
+        offer.callback = address(0);
+
+        _assertRejected(offer, "MidnightRatifier/strategy-not-authorized");
     }
 
 }
@@ -1088,11 +1094,11 @@ contract MidnightRatifierRetroactiveTests is MidnightRatifierTestBase {
         _assertRestingSell("MidnightRatifier/wrong-group");
     }
 
-    function test_zeroingStrategyLimitVoidsRestingBuys() external {
+    function test_zeroingStrategyLimitVoidsRestingOffers() external {
         rateLimits.setRateLimitData(_strategyKey(strategy), 0);
 
         _assertRestingBuy("MidnightRatifier/strategy-not-authorized");
-        _assertRestingSell("");
+        _assertRestingSell("MidnightRatifier/strategy-not-authorized");
     }
 
     function test_tighteningTicksVoidsRestingOffers() external {

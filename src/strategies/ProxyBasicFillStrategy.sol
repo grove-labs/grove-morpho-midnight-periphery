@@ -15,7 +15,7 @@ import { IMidnightHost } from "../interfaces/IMidnightHost.sol";
 
 import { CALLBACK_SUCCESS as CALLBACK_SUCCESS_, Market } from "../interfaces/MidnightTypes.sol";
 
-contract ProxyFundingStrategy is ReentrancyGuard {
+contract ProxyBasicFillStrategy is ReentrancyGuard {
 
     using SafeERC20 for IERC20;
 
@@ -40,9 +40,9 @@ contract ProxyFundingStrategy is ReentrancyGuard {
     /**********************************************************************************************/
 
     constructor(address midnight_, address proxy_, address controller_) {
-        require(midnight_   != address(0), "ProxyFundingStrategy/zero-midnight");
-        require(proxy_      != address(0), "ProxyFundingStrategy/zero-proxy");
-        require(controller_ != address(0), "ProxyFundingStrategy/zero-controller");
+        require(midnight_   != address(0), "ProxyBasicFillStrategy/zero-midnight");
+        require(proxy_      != address(0), "ProxyBasicFillStrategy/zero-proxy");
+        require(controller_ != address(0), "ProxyBasicFillStrategy/zero-controller");
 
         midnight   = midnight_;
         proxy      = proxy_;
@@ -58,7 +58,7 @@ contract ProxyFundingStrategy is ReentrancyGuard {
         Market memory market,
         uint256 buyerAssets,
         uint256 units,
-        uint256,
+        uint256 pendingFeeIncrease,
         address buyer,
         bytes memory
     )
@@ -66,15 +66,53 @@ contract ProxyFundingStrategy is ReentrancyGuard {
         nonReentrant
         returns (bytes32)
     {
-        require(msg.sender == midnight, "ProxyFundingStrategy/not-midnight");
-        require(buyer      == proxy,    "ProxyFundingStrategy/buyer-not-proxy");
+        require(msg.sender == midnight, "ProxyBasicFillStrategy/not-midnight");
+        require(buyer      == proxy,    "ProxyBasicFillStrategy/buyer-not-proxy");
 
         // Midnight calls back with zero on a consumed offer; reverting would fail the taker.
         if (buyerAssets == 0) return CALLBACK_SUCCESS;
 
-        IMidnightHost(controller).midnight_fundFill(marketId, buyerAssets, units);
+        IMidnightHost(controller).midnight_fundFill(
+            marketId,
+            true,
+            buyerAssets,
+            units,
+            pendingFeeIncrease
+        );
 
         IERC20(market.loanToken).forceApprove(midnight, buyerAssets);
+
+        return CALLBACK_SUCCESS;
+    }
+
+    function onSell(
+        bytes32 marketId,
+        Market memory,
+        uint256 sellerAssets,
+        uint256 units,
+        uint256 pendingFeeDecrease,
+        address seller,
+        address receiver,
+        bytes memory
+    )
+        external
+        nonReentrant
+        returns (bytes32)
+    {
+        require(msg.sender == midnight, "ProxyBasicFillStrategy/not-midnight");
+        require(seller     == proxy,    "ProxyBasicFillStrategy/seller-not-proxy");
+        require(receiver   == proxy,    "ProxyBasicFillStrategy/receiver-not-proxy");
+
+        // Midnight calls back with zero on a consumed offer; reverting would fail the taker.
+        if (units == 0) return CALLBACK_SUCCESS;
+
+        IMidnightHost(controller).midnight_fundFill(
+            marketId,
+            false,
+            sellerAssets,
+            units,
+            pendingFeeDecrease
+        );
 
         return CALLBACK_SUCCESS;
     }
@@ -82,7 +120,7 @@ contract ProxyFundingStrategy is ReentrancyGuard {
     function rescue(address token) external nonReentrant {
         uint256 amount = IERC20(token).balanceOf(address(this));
 
-        require(amount != 0, "ProxyFundingStrategy/nothing-to-rescue");
+        require(amount != 0, "ProxyBasicFillStrategy/nothing-to-rescue");
 
         IERC20(token).safeTransfer(proxy, amount);
 

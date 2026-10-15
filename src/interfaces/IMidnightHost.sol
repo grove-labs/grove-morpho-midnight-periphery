@@ -23,7 +23,13 @@ interface IMidnightHost {
         uint128 maxLossFactor;
     }
 
-    function midnight_fundFill(bytes32 marketId, uint256 assets, uint256 units) external;
+    function midnight_fundFill(
+        bytes32 marketId,
+        bool    buy,
+        uint256 assets,
+        uint256 units,
+        uint256 pendingFee
+    ) external;
 
     function midnight_getMarketConfig(bytes32 marketId)
         external view returns (MarketConfig memory);

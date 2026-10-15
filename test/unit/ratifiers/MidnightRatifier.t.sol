@@ -3,6 +3,9 @@ pragma solidity ^0.8.34;
 
 import { Test } from "../../../lib/forge-std/src/Test.sol";
 
+import {
+    IAccessControl
+} from "../../../lib/openzeppelin-contracts/contracts/access/IAccessControl.sol";
 import { ECDSA } from "../../../lib/openzeppelin-contracts/contracts/utils/cryptography/ECDSA.sol";
 
 import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
@@ -32,6 +35,9 @@ contract MidnightRatifierTestBase is Test {
 
     uint256 internal constant MAX_OFFER_SIZE   = 1_000_000e6;
     uint256 internal constant MAX_OFFER_WINDOW = 1 hours;
+
+    bytes32 internal constant MANAGER_ROLE = keccak256("MANAGER_ROLE");
+    bytes32 internal constant QUOTER_ROLE  = keccak256("QUOTER_ROLE");
 
     bytes32 internal constant BUY_GROUP  = keccak256("buy-group");
     bytes32 internal constant SELL_GROUP = keccak256("sell-group");
@@ -229,10 +235,19 @@ contract MidnightRatifierConstructorTests is MidnightRatifierTestBase {
         assertEq(ratifier.proxy(),          proxy);
         assertEq(ratifier.controller(),     address(controller));
         assertEq(ratifier.rateLimits(),     address(rateLimits));
-        assertEq(ratifier.quoter(),         quoter);
         assertEq(ratifier.maxOfferWindow(), MAX_OFFER_WINDOW);
 
         assertTrue(ratifier.hasRole(ratifier.DEFAULT_ADMIN_ROLE(), admin));
+        assertTrue(ratifier.hasRole(ratifier.MANAGER_ROLE(),       admin));
+        assertTrue(ratifier.hasRole(ratifier.QUOTER_ROLE(),        quoter));
+
+        assertFalse(ratifier.hasRole(ratifier.QUOTER_ROLE(), admin));
+
+        assertEq(ratifier.getRoleAdmin(ratifier.MANAGER_ROLE()), ratifier.DEFAULT_ADMIN_ROLE());
+        assertEq(ratifier.getRoleAdmin(ratifier.QUOTER_ROLE()),  ratifier.MANAGER_ROLE());
+
+        assertEq(ratifier.MANAGER_ROLE(), keccak256("MANAGER_ROLE"));
+        assertEq(ratifier.QUOTER_ROLE(),  keccak256("QUOTER_ROLE"));
 
         assertEq(
             ratifier.CALLBACK_SUCCESS(),
@@ -240,13 +255,37 @@ contract MidnightRatifierConstructorTests is MidnightRatifierTestBase {
         );
     }
 
-    function test_constructor_emitsQuoterSet() external {
-        vm.expectEmit();
-        emit MidnightRatifier.QuoterSet(address(0), quoter);
+    function test_constructor_emitsRoleEvents() external {
+        address expected = vm.computeCreateAddress(address(this), vm.getNonce(address(this)));
+
+        vm.expectEmit(expected);
+        emit IAccessControl.RoleAdminChanged(QUOTER_ROLE, bytes32(0), MANAGER_ROLE);
+
+        vm.expectEmit(expected);
+        emit IAccessControl.RoleGranted(bytes32(0), admin, address(this));
+
+        vm.expectEmit(expected);
+        emit IAccessControl.RoleGranted(MANAGER_ROLE, admin, address(this));
+
+        vm.expectEmit(expected);
+        emit IAccessControl.RoleGranted(QUOTER_ROLE, quoter, address(this));
 
         new MidnightRatifier(
             admin, midnight, proxy, address(controller), address(rateLimits), quoter, 1
         );
+    }
+
+    function test_constructor_noInitialQuoter() external {
+        vm.recordLogs();
+
+        MidnightRatifier bare = new MidnightRatifier(
+            admin, midnight, proxy, address(controller), address(rateLimits), address(0), 1
+        );
+
+        assertEq(vm.getRecordedLogs().length, 3);
+
+        assertFalse(bare.hasRole(QUOTER_ROLE, address(0)));
+        assertTrue(bare.hasRole(MANAGER_ROLE, admin));
     }
 
     function test_constructor_zeroAdmin() external {
@@ -280,13 +319,6 @@ contract MidnightRatifierConstructorTests is MidnightRatifierTestBase {
         new MidnightRatifier(admin, midnight, proxy, address(controller), address(0), quoter, 1);
     }
 
-    function test_constructor_zeroQuoter() external {
-        vm.expectRevert("MidnightRatifier/zero-quoter");
-        new MidnightRatifier(
-            admin, midnight, proxy, address(controller), address(rateLimits), address(0), 1
-        );
-    }
-
     function test_constructor_zeroMaxOfferWindow() external {
         vm.expectRevert("MidnightRatifier/zero-max-offer-window");
         new MidnightRatifier(
@@ -296,47 +328,150 @@ contract MidnightRatifierConstructorTests is MidnightRatifierTestBase {
 
 }
 
-contract MidnightRatifierSetQuoterTests is MidnightRatifierTestBase {
+contract MidnightRatifierRoleTests is MidnightRatifierTestBase {
 
-    function test_setQuoter_unauthorizedAccount() external {
-        vm.expectRevert(abi.encodeWithSignature(
-            "AccessControlUnauthorizedAccount(address,bytes32)",
-            address(this),
-            bytes32(0)
-        ));
-        ratifier.setQuoter(makeAddr("newQuoter"));
+    address internal manager = makeAddr("manager");
+
+    uint256 internal otherQuoterKey = 0xB0B;
+
+    address internal otherQuoter;
+
+    function setUp() public override {
+        super.setUp();
+
+        otherQuoter = vm.addr(otherQuoterKey);
     }
 
-    function test_setQuoter_zeroQuoter() external {
+    function _unauthorized(address account, bytes32 role) internal pure returns (bytes memory) {
+        return abi.encodeWithSelector(
+            IAccessControl.AccessControlUnauthorizedAccount.selector, account, role
+        );
+    }
+
+    function test_admin_grantsManager() external {
+        vm.expectEmit(address(ratifier));
+        emit IAccessControl.RoleGranted(MANAGER_ROLE, manager, admin);
+
         vm.prank(admin);
-        vm.expectRevert("MidnightRatifier/zero-quoter");
-        ratifier.setQuoter(address(0));
+        ratifier.grantRole(MANAGER_ROLE, manager);
+
+        assertTrue(ratifier.hasRole(MANAGER_ROLE, manager));
     }
 
-    function test_setQuoter() external {
-        address newQuoter = vm.addr(0xB0B);
+    function test_admin_revokesOwnManagerRole() external {
+        vm.startPrank(admin);
+        ratifier.grantRole(MANAGER_ROLE, manager);
+        ratifier.revokeRole(MANAGER_ROLE, admin);
+        vm.stopPrank();
+
+        assertFalse(ratifier.hasRole(MANAGER_ROLE, admin));
+
+        vm.prank(admin);
+        vm.expectRevert(_unauthorized(admin, MANAGER_ROLE));
+        ratifier.grantRole(QUOTER_ROLE, otherQuoter);
+
+        vm.prank(manager);
+        ratifier.grantRole(QUOTER_ROLE, otherQuoter);
+
+        assertTrue(ratifier.hasRole(QUOTER_ROLE, otherQuoter));
+    }
+
+    function test_manager_cannotGrantManager() external {
+        vm.prank(admin);
+        ratifier.grantRole(MANAGER_ROLE, manager);
+
+        vm.prank(manager);
+        vm.expectRevert(_unauthorized(manager, bytes32(0)));
+        ratifier.grantRole(MANAGER_ROLE, makeAddr("otherManager"));
+    }
+
+    function test_manager_grantsAndRevokesQuoter() external {
+        vm.prank(admin);
+        ratifier.grantRole(MANAGER_ROLE, manager);
 
         vm.expectEmit(address(ratifier));
-        emit MidnightRatifier.QuoterSet(quoter, newQuoter);
+        emit IAccessControl.RoleGranted(QUOTER_ROLE, otherQuoter, manager);
 
-        vm.prank(admin);
-        ratifier.setQuoter(newQuoter);
+        vm.prank(manager);
+        ratifier.grantRole(QUOTER_ROLE, otherQuoter);
 
-        assertEq(ratifier.quoter(), newQuoter);
+        assertTrue(ratifier.hasRole(QUOTER_ROLE, otherQuoter));
+
+        vm.expectEmit(address(ratifier));
+        emit IAccessControl.RoleRevoked(QUOTER_ROLE, otherQuoter, manager);
+
+        vm.prank(manager);
+        ratifier.revokeRole(QUOTER_ROLE, otherQuoter);
+
+        assertFalse(ratifier.hasRole(QUOTER_ROLE, otherQuoter));
     }
 
-    function test_setQuoter_voidsRestingOffers() external {
+    function test_nonManager_cannotGrantQuoter() external {
+        vm.prank(quoter);
+        vm.expectRevert(_unauthorized(quoter, MANAGER_ROLE));
+        ratifier.grantRole(QUOTER_ROLE, otherQuoter);
+
+        vm.expectRevert(_unauthorized(address(this), MANAGER_ROLE));
+        ratifier.grantRole(QUOTER_ROLE, otherQuoter);
+    }
+
+    function test_nonAdmin_cannotGrantManager() external {
+        vm.prank(quoter);
+        vm.expectRevert(_unauthorized(quoter, bytes32(0)));
+        ratifier.grantRole(MANAGER_ROLE, manager);
+    }
+
+    function test_everyQuoterRatifies() external {
+        vm.prank(admin);
+        ratifier.grantRole(QUOTER_ROLE, otherQuoter);
+
+        Offer memory offer = _buyOffer();
+
+        assertEq(ratifier.isRatified(offer, _sign(offer), taker), ratifier.CALLBACK_SUCCESS());
+        assertEq(
+            ratifier.isRatified(offer, _signWith(offer, otherQuoterKey), taker),
+            ratifier.CALLBACK_SUCCESS()
+        );
+    }
+
+    function test_noQuoter_ratifiesNothing() external {
+        MidnightRatifier bare = new MidnightRatifier(
+            admin,
+            midnight,
+            proxy,
+            address(controller),
+            address(rateLimits),
+            address(0),
+            MAX_OFFER_WINDOW
+        );
+
+        Offer memory offer = _buyOffer();
+        offer.ratifier = address(bare);
+
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(quoterKey, bare.digest(offer));
+
+        vm.expectRevert("MidnightRatifier/invalid-signature");
+        bare.isRatified(offer, abi.encodePacked(r, s, v), taker);
+
+        vm.prank(admin);
+        bare.grantRole(QUOTER_ROLE, quoter);
+
+        assertEq(bare.isRatified(offer, abi.encodePacked(r, s, v), taker), bare.CALLBACK_SUCCESS());
+    }
+
+    function test_revokingQuoterVoidsOnlyItsOffers() external {
+        vm.prank(admin);
+        ratifier.grantRole(QUOTER_ROLE, otherQuoter);
+
         Offer memory buy  = _buyOffer();
         Offer memory sell = _sellOffer();
 
-        bytes memory buySignature  = _sign(buy);
-        bytes memory sellSignature = _sign(sell);
-
-        ratifier.isRatified(buy,  buySignature,  taker);
-        ratifier.isRatified(sell, sellSignature, taker);
+        bytes memory buySignature      = _sign(buy);
+        bytes memory sellSignature     = _sign(sell);
+        bytes memory otherBuySignature = _signWith(buy, otherQuoterKey);
 
         vm.prank(admin);
-        ratifier.setQuoter(vm.addr(0xB0B));
+        ratifier.revokeRole(QUOTER_ROLE, quoter);
 
         vm.expectRevert("MidnightRatifier/invalid-signature");
         ratifier.isRatified(buy, buySignature, taker);
@@ -345,9 +480,35 @@ contract MidnightRatifierSetQuoterTests is MidnightRatifierTestBase {
         ratifier.isRatified(sell, sellSignature, taker);
 
         assertEq(
-            ratifier.isRatified(buy, _signWith(buy, 0xB0B), taker),
+            ratifier.isRatified(buy, otherBuySignature, taker),
             ratifier.CALLBACK_SUCCESS()
         );
+    }
+
+    function test_renouncingQuoterVoidsItsOffers() external {
+        Offer memory offer = _buyOffer();
+
+        bytes memory signature = _sign(offer);
+
+        vm.prank(quoter);
+        ratifier.renounceRole(QUOTER_ROLE, quoter);
+
+        vm.expectRevert("MidnightRatifier/invalid-signature");
+        ratifier.isRatified(offer, signature, taker);
+    }
+
+    function test_managerWithoutQuoterRoleCannotSign() external {
+        Offer memory offer = _buyOffer();
+
+        (address admin2, uint256 admin2Key) = makeAddrAndKey("admin2");
+
+        vm.prank(admin);
+        ratifier.grantRole(MANAGER_ROLE, admin2);
+
+        bytes memory signature = _signWith(offer, admin2Key);
+
+        vm.expectRevert("MidnightRatifier/invalid-signature");
+        ratifier.isRatified(offer, signature, taker);
     }
 
 }

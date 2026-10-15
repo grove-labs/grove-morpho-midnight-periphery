@@ -16,14 +16,11 @@ import { MidnightOfferHash } from "../libraries/MidnightOfferHash.sol";
 contract MidnightRatifier is AccessControl {
 
     /**********************************************************************************************/
-    /*** Events                                                                                 ***/
-    /**********************************************************************************************/
-
-    event QuoterSet(address indexed oldQuoter, address indexed newQuoter);
-
-    /**********************************************************************************************/
     /*** Constants and Immutables                                                               ***/
     /**********************************************************************************************/
+
+    bytes32 public constant MANAGER_ROLE = keccak256("MANAGER_ROLE");
+    bytes32 public constant QUOTER_ROLE  = keccak256("QUOTER_ROLE");
 
     bytes32 public constant CALLBACK_SUCCESS = CALLBACK_SUCCESS_;
 
@@ -40,12 +37,6 @@ contract MidnightRatifier is AccessControl {
     address public immutable rateLimits;
 
     uint256 public immutable maxOfferWindow;
-
-    /**********************************************************************************************/
-    /*** Storage                                                                                ***/
-    /**********************************************************************************************/
-
-    address public quoter;
 
     /**********************************************************************************************/
     /*** Constructor                                                                            ***/
@@ -65,7 +56,6 @@ contract MidnightRatifier is AccessControl {
         require(proxy_          != address(0), "MidnightRatifier/zero-proxy");
         require(controller_     != address(0), "MidnightRatifier/zero-controller");
         require(rateLimits_     != address(0), "MidnightRatifier/zero-rate-limits");
-        require(quoter_         != address(0), "MidnightRatifier/zero-quoter");
         require(maxOfferWindow_ != 0,          "MidnightRatifier/zero-max-offer-window");
 
         midnight   = midnight_;
@@ -75,23 +65,12 @@ contract MidnightRatifier is AccessControl {
 
         maxOfferWindow = maxOfferWindow_;
 
-        quoter = quoter_;
+        _setRoleAdmin(QUOTER_ROLE, MANAGER_ROLE);
 
         _grantRole(DEFAULT_ADMIN_ROLE, admin_);
+        _grantRole(MANAGER_ROLE,       admin_);
 
-        emit QuoterSet(address(0), quoter_);
-    }
-
-    /**********************************************************************************************/
-    /*** Admin Functions                                                                        ***/
-    /**********************************************************************************************/
-
-    function setQuoter(address newQuoter) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        require(newQuoter != address(0), "MidnightRatifier/zero-quoter");
-
-        emit QuoterSet(quoter, newQuoter);
-
-        quoter = newQuoter;
+        if (quoter_ != address(0)) _grantRole(QUOTER_ROLE, quoter_);
     }
 
     /**********************************************************************************************/
@@ -104,7 +83,7 @@ contract MidnightRatifier is AccessControl {
         returns (bytes32)
     {
         require(
-            ECDSA.recover(digest(offer), ratifierData) == quoter,
+            hasRole(QUOTER_ROLE, ECDSA.recover(digest(offer), ratifierData)),
             "MidnightRatifier/invalid-signature"
         );
 

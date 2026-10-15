@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+pragma solidity ^0.8.34;
+
+import { IRateLimitsLike } from "../../src/interfaces/IRateLimitsLike.sol";
+
+contract MockRateLimits is IRateLimitsLike {
+
+    mapping(bytes32 => RateLimitData) internal _data;
+
+    function setRateLimitData(bytes32 key, uint256 maxAmount) external {
+        _data[key] = RateLimitData(maxAmount, 0, maxAmount, block.timestamp);
+    }
+
+    function decrease(bytes32 key, uint256 amount) external {
+        require(amount <= _data[key].lastAmount, "RateLimits/rate-limit-exceeded");
+
+        _data[key].lastAmount -= amount;
+    }
+
+    function getRateLimitData(bytes32 key) external view returns (RateLimitData memory) {
+        return _data[key];
+    }
+
+    function getCurrentRateLimit(bytes32 key) external view returns (uint256) {
+        return _data[key].lastAmount;
+    }
+
+}

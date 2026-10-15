@@ -83,13 +83,10 @@ contract MidnightRatifier is AccessControl {
 
         bytes32 marketId = MidnightMath.toId(offer.market);
 
-        IMidnightHost.MakeConfig memory makeConfig =
-            IMidnightHost(controller).midnight_getMakeConfig(marketId);
-
-        _requireExposure(offer, makeConfig);
         _requireGroup(offer, marketId);
         _requireCallback(offer, marketId);
-        _requirePrice(offer, marketId, makeConfig.maturity);
+
+        // Price, size, fee and make-enabled are checked by the host in midnight_fundFill.
 
         return CALLBACK_SUCCESS;
     }
@@ -142,19 +139,6 @@ contract MidnightRatifier is AccessControl {
         );
     }
 
-    function _requireExposure(Offer memory offer, IMidnightHost.MakeConfig memory makeConfig)
-        internal
-        pure
-    {
-        require(makeConfig.maxOfferSize != 0, "MidnightRatifier/make-not-enabled");
-
-        uint256 offerSize = offer.maxUnits != 0 ? offer.maxUnits : offer.maxAssets;
-
-        require(offerSize <= makeConfig.maxOfferSize, "MidnightRatifier/offer-too-large");
-
-        require(offer.buy || offer.reduceOnly, "MidnightRatifier/sell-not-reduce-only");
-    }
-
     function _requireGroup(Offer memory offer, bytes32 marketId) internal view {
         IMidnightHost.DesignatedGroups memory groups =
             IMidnightHost(controller).midnight_getDesignatedGroups(marketId);
@@ -170,41 +154,6 @@ contract MidnightRatifier is AccessControl {
             IMidnightHost(controller).midnight_isCallbackAllowed(marketId, offer.callback),
             "MidnightRatifier/callback-not-allowed"
         );
-    }
-
-    function _requirePrice(Offer memory offer, bytes32 marketId, uint64 maturity) internal view {
-        IMidnightHost.MarketConfig memory config =
-            IMidnightHost(controller).midnight_getMarketConfig(marketId);
-
-        uint256 timeToMaturity = maturity > block.timestamp ? maturity - block.timestamp : 0;
-
-        uint256 feeCeiling = MidnightMath.continuousFeePerSecond(config.maxContinuousFee);
-
-        uint256 price = MidnightMath.tickToPrice(offer.tick);
-
-        if (offer.buy) {
-            require(offer.tick <= config.maxBuyTick, "MidnightRatifier/tick-above-max-buy");
-
-            require(
-                price <= MidnightMath.maxBuyPrice(config.minBuyYield, timeToMaturity, feeCeiling),
-                "MidnightRatifier/buy-yield-too-low"
-            );
-        } else {
-            require(offer.tick >= config.minSellTick, "MidnightRatifier/tick-below-min-sell");
-
-            // Constant zero-fee basis: the live lien moves between signing and filling.
-            require(
-                price >= MidnightMath.minSellPrice(
-                    config.maxSellYield,
-                    timeToMaturity,
-                    MidnightMath.WAD,
-                    0
-                ),
-                "MidnightRatifier/sell-yield-too-high"
-            );
-        }
-
-        require(offer.continuousFeeCap <= feeCeiling, "MidnightRatifier/fee-cap-too-high");
     }
 
 }

@@ -9,12 +9,27 @@ import {
 
 import { IMidnightHost } from "../../src/interfaces/IMidnightHost.sol";
 
-import { MidnightMath } from "../../src/libraries/MidnightMath.sol";
+import { MidnightPricing } from "../utils/MidnightPricing.sol";
 
 import { MockRateLimits } from "./MockRateLimits.sol";
 
 // Models the host's fundFill gates; the proxy must approve this contract for the loan token.
 contract MockMidnightHost is IMidnightHost, ReentrancyGuard {
+
+    struct MakeConfig {
+        uint256 maxOfferSize;
+        uint64  maturity;
+        address loanToken;
+    }
+
+    struct MarketConfig {
+        uint16  maxBuyTick;
+        uint16  minSellTick;
+        uint16  minBuyYield;
+        uint16  maxSellYield;
+        uint16  maxContinuousFee;
+        uint128 maxLossFactor;
+    }
 
     address public immutable proxy;
 
@@ -23,6 +38,7 @@ contract MockMidnightHost is IMidnightHost, ReentrancyGuard {
     mapping(bytes32 => MarketConfig)     internal _marketConfigs;
     mapping(bytes32 => MakeConfig)       internal _makeConfigs;
     mapping(bytes32 => DesignatedGroups) internal _groups;
+    mapping(bytes32 => uint256)          internal _continuousFees;
 
     mapping(bytes32 => mapping(address => bool)) internal _allowedCallbacks;
 
@@ -41,6 +57,10 @@ contract MockMidnightHost is IMidnightHost, ReentrancyGuard {
 
     function setDesignatedGroups(bytes32 marketId, bytes32 buyGroup, bytes32 sellGroup) external {
         _groups[marketId] = DesignatedGroups(buyGroup, sellGroup);
+    }
+
+    function setContinuousFee(bytes32 marketId, uint256 continuousFee) external {
+        _continuousFees[marketId] = continuousFee;
     }
 
     function setCallbackAllowed(bytes32 marketId, address callback, bool allowed) external {
@@ -66,7 +86,11 @@ contract MockMidnightHost is IMidnightHost, ReentrancyGuard {
 
         if (buy) {
             require(
-                assets <= units * maxFillPrice(marketId) / MidnightMath.WAD,
+                _continuousFees[marketId] <= continuousFeeCeiling(marketId),
+                "MockMidnightHost/continuous-fee-too-high"
+            );
+            require(
+                assets <= units * maxFillPrice(marketId) / MidnightPricing.WAD,
                 "MockMidnightHost/fill-price-too-high"
             );
 
@@ -75,8 +99,10 @@ contract MockMidnightHost is IMidnightHost, ReentrancyGuard {
 
             IERC20(makeConfig.loanToken).transferFrom(proxy, msg.sender, assets);
         } else {
+            uint256 floor = minSellFillPrice(marketId, units, pendingFee);
+
             require(
-                assets * MidnightMath.WAD >= units * minSellFillPrice(marketId, units, pendingFee),
+                assets * MidnightPricing.WAD >= units * floor,
                 "MockMidnightHost/sell-price-too-low"
             );
 
@@ -86,15 +112,19 @@ contract MockMidnightHost is IMidnightHost, ReentrancyGuard {
         }
     }
 
+    function continuousFeeCeiling(bytes32 marketId) public view returns (uint256) {
+        return MidnightPricing.continuousFeePerSecond(_marketConfigs[marketId].maxContinuousFee);
+    }
+
     function maxFillPrice(bytes32 marketId) public view returns (uint256 bound) {
         MarketConfig memory config = _marketConfigs[marketId];
 
-        bound = MidnightMath.tickToPrice(config.maxBuyTick);
+        bound = MidnightPricing.tickToPrice(config.maxBuyTick);
 
-        uint256 yieldBound = MidnightMath.maxBuyPrice(
+        uint256 yieldBound = MidnightPricing.maxBuyPrice(
             config.minBuyYield,
             _timeToMaturity(marketId),
-            MidnightMath.continuousFeePerSecond(config.maxContinuousFee)
+            continuousFeeCeiling(marketId)
         );
 
         if (yieldBound < bound) bound = yieldBound;
@@ -107,9 +137,9 @@ contract MockMidnightHost is IMidnightHost, ReentrancyGuard {
     {
         MarketConfig memory config = _marketConfigs[marketId];
 
-        bound = MidnightMath.tickToPrice(config.minSellTick);
+        bound = MidnightPricing.tickToPrice(config.minSellTick);
 
-        uint256 yieldBound = MidnightMath.minSellPrice(
+        uint256 yieldBound = MidnightPricing.minSellPrice(
             config.maxSellYield,
             _timeToMaturity(marketId),
             units,
@@ -129,16 +159,6 @@ contract MockMidnightHost is IMidnightHost, ReentrancyGuard {
 
     function getMakeRateLimitKey(bytes32 marketId) public pure returns (bytes32) {
         return keccak256(abi.encode("MAKE", marketId));
-    }
-
-    function midnight_getMarketConfig(bytes32 marketId)
-        external view returns (MarketConfig memory)
-    {
-        return _marketConfigs[marketId];
-    }
-
-    function midnight_getMakeConfig(bytes32 marketId) external view returns (MakeConfig memory) {
-        return _makeConfigs[marketId];
     }
 
     function midnight_getDesignatedGroups(bytes32 marketId)

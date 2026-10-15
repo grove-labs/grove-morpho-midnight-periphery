@@ -10,8 +10,6 @@ import { ECDSA } from "../../../lib/openzeppelin-contracts/contracts/utils/crypt
 
 import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
 
-import { IMidnightHost } from "../../../src/interfaces/IMidnightHost.sol";
-
 import { CollateralParams, Market, Offer } from "../../../src/interfaces/MidnightTypes.sol";
 
 import { MidnightMath } from "../../../src/libraries/MidnightMath.sol";
@@ -27,11 +25,7 @@ contract MidnightRatifierTestBase is Test {
     uint16 internal constant TICK_98 = 4152;
     uint16 internal constant TICK_99 = 4384;
 
-    uint16 internal constant CONTINUOUS_FEE = 1_00_00;
-    uint16 internal constant MAX_SELL_YIELD = 10_00;
-
-    // Zero keeps the tick rail binding in the fixture; the yield rail has its own tests.
-    uint16 internal constant MIN_BUY_YIELD = 0;
+    uint256 internal constant CONTINUOUS_FEE_CAP = 317_097_919;
 
     uint256 internal constant MAX_OFFER_SIZE   = 1_000_000e6;
     uint256 internal constant MAX_OFFER_WINDOW = 1 hours;
@@ -76,9 +70,6 @@ contract MidnightRatifierTestBase is Test {
 
         marketMaturity = block.timestamp + 180 days;
 
-        _setMarketConfig(TICK_99, TICK_98, MIN_BUY_YIELD, MAX_SELL_YIELD, CONTINUOUS_FEE);
-        _setMaxOfferSize(MAX_OFFER_SIZE);
-
         controller.setDesignatedGroups(_marketId(), BUY_GROUP, SELL_GROUP);
 
         controller.setCallbackAllowed(_marketId(), strategy, true);
@@ -105,43 +96,6 @@ contract MidnightRatifierTestBase is Test {
         return MidnightMath.toId(_market());
     }
 
-    function _setMarketConfig(
-        uint16 maxBuyTick,
-        uint16 minSellTick,
-        uint16 minBuyYield,
-        uint16 maxSellYield,
-        uint16 maxContinuousFee
-    )
-        internal
-    {
-        controller.setMarketConfig(
-            _marketId(),
-            IMidnightHost.MarketConfig({
-                maxBuyTick       : maxBuyTick,
-                minSellTick      : minSellTick,
-                minBuyYield      : minBuyYield,
-                maxSellYield     : maxSellYield,
-                maxContinuousFee : maxContinuousFee,
-                maxLossFactor    : 0
-            })
-        );
-    }
-
-    function _setMaxOfferSize(uint256 maxOfferSize) internal {
-        controller.setMakeConfig(
-            _marketId(),
-            IMidnightHost.MakeConfig({
-                maxOfferSize : maxOfferSize,
-                maturity     : uint64(marketMaturity),
-                loanToken    : loanToken
-            })
-        );
-    }
-
-    function _feeCeiling() internal pure returns (uint256) {
-        return MidnightMath.continuousFeePerSecond(CONTINUOUS_FEE);
-    }
-
     function _buyOffer() internal view returns (Offer memory) {
         return Offer({
             market                  : _market(),
@@ -158,7 +112,7 @@ contract MidnightRatifierTestBase is Test {
             reduceOnly              : false,
             maxUnits                : uint128(MAX_OFFER_SIZE),
             maxAssets               : 0,
-            continuousFeeCap        : _feeCeiling()
+            continuousFeeCap        : CONTINUOUS_FEE_CAP
         });
     }
 
@@ -197,27 +151,6 @@ contract MidnightRatifierTestBase is Test {
 
         vm.expectRevert("MidnightRatifier/invalid-signature");
         ratifier.isRatified(mutated, signature, taker);
-    }
-
-    function _tryRatify(Offer memory offer) internal view returns (bool) {
-        try ratifier.isRatified(offer, _sign(offer), taker) returns (bytes32 magic) {
-            return magic == ratifier.CALLBACK_SUCCESS();
-        } catch {
-            return false;
-        }
-    }
-
-    function _lowestTickAtOrAbove(uint256 floor) internal pure returns (uint256 lo) {
-        lo = 0;
-
-        uint256 hi = MidnightMath.MAX_TICK;
-
-        while (lo < hi) {
-            uint256 mid = (lo + hi) / 2;
-
-            if (MidnightMath.tickToPrice(mid) < floor) lo = mid + 1;
-            else                                       hi = mid;
-        }
     }
 
 }
@@ -583,7 +516,7 @@ contract MidnightRatifierSignatureTests is MidnightRatifierTestBase {
 
         offer.maker            = makeAddr("notTheProxy");
         offer.ratifier         = makeAddr("otherRatifier");
-        offer.continuousFeeCap = _feeCeiling() + 1;
+        offer.continuousFeeCap = CONTINUOUS_FEE_CAP + 1;
         offer.tick             = TICK_99 + 1;
         offer.group            = keccak256("notTheBuyGroup");
 
@@ -711,30 +644,6 @@ contract MidnightRatifierIdentityTests is MidnightRatifierTestBase {
 
 contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
 
-    function test_isRatified_makeNotEnabled() external {
-        _setMaxOfferSize(0);
-
-        _assertRejected(_buyOffer(),  "MidnightRatifier/make-not-enabled");
-        _assertRejected(_sellOffer(), "MidnightRatifier/make-not-enabled");
-    }
-
-    function test_isRatified_offerTooLargeBoundary() external {
-        Offer memory offer = _buyOffer();
-
-        offer.maxUnits = uint128(MAX_OFFER_SIZE);
-        _assertRatified(offer);
-
-        offer.maxUnits = uint128(MAX_OFFER_SIZE + 1);
-        _assertRejected(offer, "MidnightRatifier/offer-too-large");
-
-        offer.maxUnits  = 0;
-        offer.maxAssets = uint128(MAX_OFFER_SIZE);
-        _assertRatified(offer);
-
-        offer.maxAssets = uint128(MAX_OFFER_SIZE + 1);
-        _assertRejected(offer, "MidnightRatifier/offer-too-large");
-    }
-
     function test_isRatified_offerExpiredBoundary() external {
         Offer memory offer = _buyOffer();
 
@@ -774,20 +683,23 @@ contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
         vm.warp(marketMaturity + 1);
 
         _assertRatified(offer);
-
-        Offer memory sell = _sellOffer();
-
-        sell.start  = offer.start;
-        sell.expiry = offer.expiry;
-
-        _assertRejected(sell, "MidnightRatifier/sell-yield-too-high");
     }
 
-    function test_isRatified_sellNotReduceOnly() external {
-        Offer memory offer = _sellOffer();
-        offer.reduceOnly = false;
+    function test_isRatified_ignoresEconomicTerms() external {
+        Offer memory buy  = _buyOffer();
+        Offer memory sell = _sellOffer();
 
-        _assertRejected(offer, "MidnightRatifier/sell-not-reduce-only");
+        buy.tick             = 0;
+        buy.maxUnits         = type(uint128).max;
+        buy.continuousFeeCap = type(uint256).max;
+
+        sell.tick       = type(uint256).max;
+        sell.reduceOnly = false;
+        sell.maxUnits   = 0;
+        sell.maxAssets  = type(uint128).max;
+
+        _assertRatified(buy);
+        _assertRatified(sell);
     }
 
     function test_isRatified_buyGroupNotDesignated() external {
@@ -875,160 +787,6 @@ contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
 
 }
 
-contract MidnightRatifierPriceTests is MidnightRatifierTestBase {
-
-    function test_isRatified_tickAboveMaxBuyBoundary() external {
-        Offer memory offer = _buyOffer();
-
-        offer.tick = TICK_99;
-        _assertRatified(offer);
-
-        offer.tick = TICK_99 + 1;
-        _assertRejected(offer, "MidnightRatifier/tick-above-max-buy");
-    }
-
-    function test_isRatified_tickBelowMinSellBoundary() external {
-        Offer memory offer = _sellOffer();
-
-        offer.tick = TICK_98;
-        _assertRatified(offer);
-
-        offer.tick = TICK_98 - 1;
-        _assertRejected(offer, "MidnightRatifier/tick-below-min-sell");
-    }
-
-    function test_isRatified_tickOutOfRange() external {
-        _setMarketConfig(type(uint16).max, TICK_98, MIN_BUY_YIELD, MAX_SELL_YIELD, CONTINUOUS_FEE);
-
-        Offer memory offer = _buyOffer();
-        offer.tick = MidnightMath.MAX_TICK + 1;
-
-        _assertRejected(offer, "MidnightMath/tick-out-of-range");
-    }
-
-    function test_isRatified_buyYieldTooLow() external {
-        _setMarketConfig(TICK_99, TICK_98, 5_00, MAX_SELL_YIELD, CONTINUOUS_FEE);
-
-        _assertRejected(_buyOffer(), "MidnightRatifier/buy-yield-too-low");
-    }
-
-    function test_isRatified_sellYieldTooHigh() external {
-        _setMarketConfig(TICK_99, TICK_98, MIN_BUY_YIELD, 1, CONTINUOUS_FEE);
-
-        _assertRejected(_sellOffer(), "MidnightRatifier/sell-yield-too-high");
-    }
-
-    function test_isRatified_buyBoundAgreesWithFundFill() external {
-        _setMarketConfig(
-            uint16(MidnightMath.MAX_TICK), TICK_98, 1_00, MAX_SELL_YIELD, CONTINUOUS_FEE
-        );
-
-        uint256 bound = controller.maxFillPrice(_marketId());
-
-        Offer memory offer = _buyOffer();
-
-        uint256 accepted;
-        uint256 rejected;
-
-        for (uint256 tick = 4100; tick <= 4400; tick += 4) {
-            offer.tick = tick;
-
-            bool ratified = _tryRatify(offer);
-
-            assertEq(ratified, MidnightMath.tickToPrice(tick) <= bound);
-
-            if (ratified) ++accepted;
-            else          ++rejected;
-        }
-
-        assertGt(accepted, 0);
-        assertGt(rejected, 0);
-    }
-
-    function test_isRatified_sellFloorBoundary() external {
-        _setMarketConfig(TICK_99, 0, MIN_BUY_YIELD, MAX_SELL_YIELD, CONTINUOUS_FEE);
-
-        uint256 boundary = _lowestTickAtOrAbove(
-            MidnightMath.minSellPrice(
-                MAX_SELL_YIELD, marketMaturity - block.timestamp, MidnightMath.WAD, 0
-            )
-        );
-
-        assertGt(boundary, 0);
-
-        Offer memory offer = _sellOffer();
-
-        offer.tick = boundary;
-        _assertRatified(offer);
-
-        offer.tick = boundary - 1;
-        _assertRejected(offer, "MidnightRatifier/sell-yield-too-high");
-    }
-
-    function test_isRatified_sellFloorIgnoresPendingFee() external {
-        _setMarketConfig(TICK_99, 0, MIN_BUY_YIELD, MAX_SELL_YIELD, CONTINUOUS_FEE);
-
-        uint256 timeToMaturity = marketMaturity - block.timestamp;
-
-        uint256 boundary = _lowestTickAtOrAbove(
-            MidnightMath.minSellPrice(MAX_SELL_YIELD, timeToMaturity, MidnightMath.WAD, 0)
-        );
-
-        uint256 liveBasisBoundary = _lowestTickAtOrAbove(
-            MidnightMath.minSellPrice(
-                MAX_SELL_YIELD,
-                timeToMaturity,
-                MidnightMath.WAD,
-                _feeCeiling() * timeToMaturity
-            )
-        );
-
-        assertLt(liveBasisBoundary, boundary);
-
-        Offer memory offer = _sellOffer();
-        offer.tick = liveBasisBoundary;
-
-        _assertRejected(offer, "MidnightRatifier/sell-yield-too-high");
-
-        _setMarketConfig(TICK_99, 0, MIN_BUY_YIELD, MAX_SELL_YIELD, CONTINUOUS_FEE * 5);
-
-        offer.tick = boundary;
-        _assertRatified(offer);
-
-        offer.tick = boundary - 1;
-        _assertRejected(offer, "MidnightRatifier/sell-yield-too-high");
-    }
-
-    function test_isRatified_feeCapTooHighBoundary() external {
-        Offer memory offer = _buyOffer();
-
-        offer.continuousFeeCap = _feeCeiling();
-        _assertRatified(offer);
-
-        offer.continuousFeeCap = _feeCeiling() + 1;
-        _assertRejected(offer, "MidnightRatifier/fee-cap-too-high");
-
-        offer.continuousFeeCap = 0;
-        _assertRatified(offer);
-
-        Offer memory sell = _sellOffer();
-
-        sell.continuousFeeCap = _feeCeiling() + 1;
-        _assertRejected(sell, "MidnightRatifier/fee-cap-too-high");
-    }
-
-    function test_isRatified_feeCapIsPerSecondNotAnnual() external {
-        Offer memory offer = _buyOffer();
-        offer.continuousFeeCap = CONTINUOUS_FEE;
-
-        _assertRatified(offer);
-
-        offer.continuousFeeCap = 317_097_920;
-        _assertRejected(offer, "MidnightRatifier/fee-cap-too-high");
-    }
-
-}
-
 contract MidnightRatifierRetroactiveTests is MidnightRatifierTestBase {
 
     bytes internal buySignature;
@@ -1063,20 +821,6 @@ contract MidnightRatifierRetroactiveTests is MidnightRatifierTestBase {
         }
     }
 
-    function test_disablingMakeVoidsRestingOffers() external {
-        _setMaxOfferSize(0);
-
-        _assertRestingBuy("MidnightRatifier/make-not-enabled");
-        _assertRestingSell("MidnightRatifier/make-not-enabled");
-    }
-
-    function test_shrinkingMaxOfferSizeVoidsRestingOffers() external {
-        _setMaxOfferSize(MAX_OFFER_SIZE - 1);
-
-        _assertRestingBuy("MidnightRatifier/offer-too-large");
-        _assertRestingSell("MidnightRatifier/offer-too-large");
-    }
-
     function test_rotatingGroupsVoidsRestingOffers() external {
         controller.setDesignatedGroups(_marketId(), keccak256("buy-2"), keccak256("sell-2"));
 
@@ -1089,20 +833,6 @@ contract MidnightRatifierRetroactiveTests is MidnightRatifierTestBase {
 
         _assertRestingBuy("MidnightRatifier/callback-not-allowed");
         _assertRestingSell("MidnightRatifier/callback-not-allowed");
-    }
-
-    function test_tighteningTicksVoidsRestingOffers() external {
-        _setMarketConfig(TICK_99 - 1, TICK_98 + 1, MIN_BUY_YIELD, MAX_SELL_YIELD, CONTINUOUS_FEE);
-
-        _assertRestingBuy("MidnightRatifier/tick-above-max-buy");
-        _assertRestingSell("MidnightRatifier/tick-below-min-sell");
-    }
-
-    function test_loweringFeeCeilingVoidsRestingOffers() external {
-        _setMarketConfig(TICK_99, TICK_98, MIN_BUY_YIELD, MAX_SELL_YIELD, CONTINUOUS_FEE - 1);
-
-        _assertRestingBuy("MidnightRatifier/fee-cap-too-high");
-        _assertRestingSell("MidnightRatifier/fee-cap-too-high");
     }
 
 }

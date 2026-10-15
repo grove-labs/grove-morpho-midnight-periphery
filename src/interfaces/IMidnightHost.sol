@@ -8,21 +8,6 @@ interface IMidnightHost {
         bytes32 sellGroup;
     }
 
-    struct MakeConfig {
-        uint256 maxOfferSize;
-        uint64  maturity;
-        address loanToken;
-    }
-
-    struct MarketConfig {
-        uint16  maxBuyTick;
-        uint16  minSellTick;
-        uint16  minBuyYield;
-        uint16  maxSellYield;
-        uint16  maxContinuousFee;
-        uint128 maxLossFactor;
-    }
-
     function midnight_fundFill(
         bytes32 marketId,
         bool    buy,
@@ -30,12 +15,6 @@ interface IMidnightHost {
         uint256 units,
         uint256 pendingFee
     ) external;
-
-    function midnight_getMarketConfig(bytes32 marketId)
-        external view returns (MarketConfig memory);
-
-    function midnight_getMakeConfig(bytes32 marketId)
-        external view returns (MakeConfig memory);
 
     function midnight_getDesignatedGroups(bytes32 marketId)
         external view returns (DesignatedGroups memory);

@@ -15,6 +15,8 @@ import { CollateralParams, Market } from "../../../src/interfaces/MidnightTypes.
 
 import { MidnightMath } from "../../../src/libraries/MidnightMath.sol";
 
+import { MidnightPricing } from "../../utils/MidnightPricing.sol";
+
 import { ProxyBasicFillStrategy } from "../../../src/strategies/ProxyBasicFillStrategy.sol";
 
 import { MockMidnight }     from "../../mocks/MockMidnight.sol";
@@ -59,7 +61,7 @@ contract ProxyBasicFillStrategyTestBase is Test {
 
         controller.setMarketConfig(
             _marketId(),
-            IMidnightHost.MarketConfig({
+            MockMidnightHost.MarketConfig({
                 maxBuyTick       : TICK_99,
                 minSellTick      : TICK_98,
                 minBuyYield      : MIN_BUY_YIELD,
@@ -119,7 +121,7 @@ contract ProxyBasicFillStrategyTestBase is Test {
     function _setMaxOfferSize(uint256 maxOfferSize) internal {
         controller.setMakeConfig(
             _marketId(),
-            IMidnightHost.MakeConfig({
+            MockMidnightHost.MakeConfig({
                 maxOfferSize : maxOfferSize,
                 maturity     : uint64(marketMaturity),
                 loanToken    : address(loanToken)
@@ -128,7 +130,7 @@ contract ProxyBasicFillStrategyTestBase is Test {
     }
 
     function _honestAssets(uint256 units) internal view returns (uint256) {
-        return units * controller.maxFillPrice(_marketId()) / MidnightMath.WAD;
+        return units * controller.maxFillPrice(_marketId()) / MidnightPricing.WAD;
     }
 
     function _onBuyCallData(uint256 assets, uint256 units, address buyer)
@@ -161,7 +163,7 @@ contract ProxyBasicFillStrategyTestBase is Test {
     {
         uint256 floor = controller.minSellFillPrice(_marketId(), units, pendingFee);
 
-        return (units * floor + MidnightMath.WAD - 1) / MidnightMath.WAD;
+        return (units * floor + MidnightPricing.WAD - 1) / MidnightPricing.WAD;
     }
 
     function _onSell(uint256 assets, uint256 units, uint256 pendingFee)
@@ -426,6 +428,28 @@ contract ProxyBasicFillStrategyFundingTests is ProxyBasicFillStrategyTestBase {
         strategy.onBuy(_marketId(), _market(), assets, FILL_UNITS, 0, proxy, new bytes(0));
     }
 
+    function test_onBuy_continuousFeeAboveCeiling() external {
+        uint256 assets = _honestAssets(FILL_UNITS);
+
+        controller.setContinuousFee(_marketId(), controller.continuousFeeCeiling(_marketId()));
+
+        assertEq(_onBuy(assets, FILL_UNITS), strategy.CALLBACK_SUCCESS());
+
+        controller.setContinuousFee(_marketId(), controller.continuousFeeCeiling(_marketId()) + 1);
+
+        vm.prank(address(midnight));
+        vm.expectRevert("MockMidnightHost/continuous-fee-too-high");
+        strategy.onBuy(_marketId(), _market(), assets, FILL_UNITS, 0, proxy, new bytes(0));
+    }
+
+    function test_onSell_ignoresContinuousFee() external {
+        controller.setContinuousFee(_marketId(), type(uint256).max);
+
+        uint256 assets = _honestSellAssets(FILL_UNITS, 0);
+
+        assertEq(_onSell(assets, FILL_UNITS, 0), strategy.CALLBACK_SUCCESS());
+    }
+
     function test_onBuy_allowanceIsSetNotAccumulated() external {
         uint256 assets = _honestAssets(FILL_UNITS);
 
@@ -543,7 +567,7 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
     function test_onSell_pendingFeeSetsTheFloorBasis() external {
         controller.setMarketConfig(
             _marketId(),
-            IMidnightHost.MarketConfig({
+            MockMidnightHost.MarketConfig({
                 maxBuyTick       : TICK_99,
                 minSellTick      : 1,
                 minBuyYield      : MIN_BUY_YIELD,

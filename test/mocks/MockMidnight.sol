@@ -37,6 +37,12 @@ interface ISellCallbackLike {
 // Stands in for the singleton's maker settlement: buy calls back before the pull, sell after.
 contract MockMidnight {
 
+    mapping(bytes32 => uint256) public continuousFee;
+
+    function setContinuousFee(bytes32 marketId, uint256 newContinuousFee) external {
+        continuousFee[marketId] = newContinuousFee;
+    }
+
     function settleMakerBuy(
         address callback,
         bytes32 marketId,

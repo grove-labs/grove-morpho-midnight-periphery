@@ -13,6 +13,12 @@ import { MidnightPricing } from "../utils/MidnightPricing.sol";
 
 import { MockRateLimits } from "./MockRateLimits.sol";
 
+interface IMidnightFeeLike {
+
+    function continuousFee(bytes32 marketId) external view returns (uint256);
+
+}
+
 // Models the controller's fundFill gates; the proxy must approve this contract for the loan token.
 contract MockMidnightController is IMidnightController, ReentrancyGuard {
 
@@ -32,18 +38,19 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
     }
 
     address public immutable proxy;
+    address public immutable midnight;
 
     MockRateLimits public immutable rateLimits;
 
     mapping(bytes32 => MarketConfig)     internal _marketConfigs;
     mapping(bytes32 => MakeConfig)       internal _makeConfigs;
     mapping(bytes32 => DesignatedGroups) internal _groups;
-    mapping(bytes32 => uint256)          internal _continuousFees;
 
     mapping(bytes32 => mapping(address => bool)) internal _allowedCallbacks;
 
-    constructor(address proxy_, MockRateLimits rateLimits_) {
+    constructor(address proxy_, address midnight_, MockRateLimits rateLimits_) {
         proxy      = proxy_;
+        midnight   = midnight_;
         rateLimits = rateLimits_;
     }
 
@@ -57,10 +64,6 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
 
     function setDesignatedGroups(bytes32 marketId, bytes32 buyGroup, bytes32 sellGroup) external {
         _groups[marketId] = DesignatedGroups(buyGroup, sellGroup);
-    }
-
-    function setContinuousFee(bytes32 marketId, uint256 continuousFee) external {
-        _continuousFees[marketId] = continuousFee;
     }
 
     function setCallbackAllowed(bytes32 marketId, address callback, bool allowed) external {
@@ -89,7 +92,8 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
 
         if (buy) {
             require(
-                _continuousFees[marketId] <= continuousFeeCeiling(marketId),
+                IMidnightFeeLike(midnight).continuousFee(marketId)
+                    <= continuousFeeCeiling(marketId),
                 "MockMidnightController/continuous-fee-too-high"
             );
             require(

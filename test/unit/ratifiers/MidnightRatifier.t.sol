@@ -57,7 +57,7 @@ contract MidnightRatifierTestBase is Test {
         quoter = vm.addr(quoterKey);
 
         rateLimits = new MockRateLimits();
-        controller = new MockMidnightController(proxy, rateLimits);
+        controller = new MockMidnightController(proxy, midnight, rateLimits);
 
         ratifier = new MidnightRatifier(
             admin,
@@ -833,6 +833,162 @@ contract MidnightRatifierRetroactiveTests is MidnightRatifierTestBase {
 
         _assertRestingBuy("MidnightRatifier/callback-not-allowed");
         _assertRestingSell("MidnightRatifier/callback-not-allowed");
+    }
+
+}
+
+contract MidnightRatifierFuzzTests is MidnightRatifierTestBase {
+
+    uint256 internal constant SECP256K1_N =
+        0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141;
+
+    function _offer(bool buy) internal view returns (Offer memory) {
+        return buy ? _buyOffer() : _sellOffer();
+    }
+
+    function testFuzz_isRatified_unknownSigner(uint256 key, bool buy) external {
+        key = bound(key, 1, SECP256K1_N - 1);
+
+        vm.assume(key != quoterKey);
+
+        Offer memory offer = _offer(buy);
+
+        bytes memory signature = _signWith(offer, key);
+
+        vm.expectRevert("MidnightRatifier/invalid-signature");
+        ratifier.isRatified(offer, signature, taker);
+    }
+
+    function test_isRatified_highSSignature() external {
+        Offer memory offer = _buyOffer();
+
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(quoterKey, ratifier.digest(offer));
+
+        bytes32 highS = bytes32(SECP256K1_N - uint256(s));
+
+        vm.expectRevert(abi.encodeWithSelector(ECDSA.ECDSAInvalidSignatureS.selector, highS));
+        ratifier.isRatified(offer, abi.encodePacked(r, highS, v == 27 ? 28 : 27), taker);
+    }
+
+    function testFuzz_isRatified_ignoresTaker(address anyTaker, bool buy) external view {
+        Offer memory offer = _offer(buy);
+
+        assertEq(
+            ratifier.isRatified(offer, _sign(offer), anyTaker),
+            ratifier.CALLBACK_SUCCESS()
+        );
+    }
+
+    function testFuzz_isRatified_lifetime(
+        uint256 start,
+        uint256 expiry,
+        uint256 timestamp,
+        bool    buy
+    )
+        external
+    {
+        timestamp = bound(timestamp, 1, type(uint40).max);
+        start     = bound(start,     0, type(uint40).max);
+        expiry    = bound(expiry,    0, type(uint40).max);
+
+        vm.warp(timestamp);
+
+        Offer memory offer = _offer(buy);
+
+        offer.start  = start;
+        offer.expiry = expiry;
+
+        if (expiry < timestamp) {
+            _assertRejected(offer, "MidnightRatifier/offer-expired");
+        } else if (expiry < start) {
+            _assertRejected(offer, "MidnightRatifier/offer-window-inverted");
+        } else if (expiry - start > MAX_OFFER_WINDOW) {
+            _assertRejected(offer, "MidnightRatifier/offer-window-too-long");
+        } else {
+            _assertRatified(offer);
+        }
+    }
+
+    function testFuzz_isRatified_receiver(address receiver, bool buy) external {
+        Offer memory offer = _offer(buy);
+
+        offer.receiverIfMakerIsSeller = receiver;
+
+        if (receiver == (buy ? address(0) : proxy)) {
+            _assertRatified(offer);
+        } else {
+            _assertRejected(offer, "MidnightRatifier/invalid-receiver");
+        }
+    }
+
+    function testFuzz_isRatified_maker(address maker, bool buy) external {
+        vm.assume(maker != proxy);
+
+        Offer memory offer = _offer(buy);
+
+        offer.maker = maker;
+
+        _assertRejected(offer, "MidnightRatifier/maker-not-proxy");
+    }
+
+    function testFuzz_isRatified_group(bytes32 group, bool buy) external {
+        Offer memory offer = _offer(buy);
+
+        offer.group = group;
+
+        if (group == (buy ? BUY_GROUP : SELL_GROUP)) {
+            _assertRatified(offer);
+        } else {
+            _assertRejected(offer, "MidnightRatifier/wrong-group");
+        }
+    }
+
+    function testFuzz_isRatified_callback(address callback, bool buy) external {
+        vm.assume(callback != strategy);
+
+        Offer memory offer = _offer(buy);
+
+        offer.callback = callback;
+
+        _assertRejected(offer, "MidnightRatifier/callback-not-allowed");
+
+        controller.setCallbackAllowed(_marketId(), callback, true);
+
+        _assertRatified(offer);
+    }
+
+    function testFuzz_isRatified_ignoresEconomicTerms(
+        bool    buy,
+        uint256 tick,
+        uint128 maxUnits,
+        uint128 maxAssets,
+        bool    reduceOnly,
+        uint256 continuousFeeCap,
+        bytes   memory callbackData
+    )
+        external
+        view
+    {
+        Offer memory offer = _offer(buy);
+
+        offer.tick             = tick;
+        offer.maxUnits         = maxUnits;
+        offer.maxAssets        = maxAssets;
+        offer.reduceOnly       = reduceOnly;
+        offer.continuousFeeCap = continuousFeeCap;
+        offer.callbackData     = callbackData;
+
+        _assertRatified(offer);
+    }
+
+    function testFuzz_signatureDoesNotTransferAcrossDirections(bool buy) external {
+        Offer memory signed = _offer(buy);
+        Offer memory other  = _offer(!buy);
+
+        bytes memory signature = _sign(signed);
+
+        vm.expectRevert("MidnightRatifier/invalid-signature");
+        ratifier.isRatified(other, signature, taker);
     }
 
 }

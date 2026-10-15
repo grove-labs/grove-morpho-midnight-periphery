@@ -13,9 +13,11 @@ import { MidnightPricing } from "../utils/MidnightPricing.sol";
 
 import { MockRateLimits } from "./MockRateLimits.sol";
 
-interface IMidnightFeeLike {
+interface IMidnightLike {
 
     function continuousFee(bytes32 marketId) external view returns (uint256);
+
+    function debt(bytes32 marketId, address user) external view returns (uint256);
 
 }
 
@@ -92,7 +94,7 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
 
         if (buy) {
             require(
-                IMidnightFeeLike(midnight).continuousFee(marketId)
+                IMidnightLike(midnight).continuousFee(marketId)
                     <= continuousFeeCeiling(marketId),
                 "MockMidnightController/continuous-fee-too-high"
             );
@@ -113,9 +115,20 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
                 "MockMidnightController/sell-price-too-low"
             );
 
+            // Midnight settles positions before the callback, so this sees debt the fill created.
+            require(
+                IMidnightLike(midnight).debt(marketId, proxy) == 0,
+                "MockMidnightController/debt-not-zero"
+            );
+
             rateLimits.decrease(getSellRateLimitKey(marketId), assets);
             rateLimits.decrease(getMakeRateLimitKey(marketId), assets);
-            rateLimits.increase(getBuyRateLimitKey(marketId),  assets);
+
+            bytes32 buyKey = getBuyRateLimitKey(marketId);
+
+            if (rateLimits.getRateLimitData(buyKey).maxAmount != 0) {
+                rateLimits.increase(buyKey, assets);
+            }
         }
     }
 

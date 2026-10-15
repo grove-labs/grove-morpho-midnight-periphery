@@ -605,7 +605,14 @@ contract MidnightMakerSellIntegrationTests is MidnightMakerIntegrationTestBase {
         );
     }
 
-    function test_makerSell_overSellWithoutCollateralFailsHealthCheck() external {
+    function test_makerSell_overSellWithCollateralStoppedByController() external {
+        collateralToken.mint(proxy, LIMIT);
+
+        vm.startPrank(proxy);
+        collateralToken.approve(midnight, LIMIT);
+        IMidnightStructs(midnight).supplyCollateral(_market(), 0, LIMIT, proxy);
+        vm.stopPrank();
+
         loanToken.mint(lender, OFFER_UNITS);
 
         Offer memory offer = _sellOffer(TICK_99);
@@ -614,11 +621,10 @@ contract MidnightMakerSellIntegrationTests is MidnightMakerIntegrationTestBase {
         offer.reduceOnly = false;
 
         _expectTakeRevert(
-            offer,
-            HOLDING + 1,
-            lender,
-            abi.encodeWithSelector(IMidnight.SellerIsLiquidatable.selector)
+            offer, HOLDING + 1, lender, bytes("MockMidnightController/debt-not-zero")
         );
+
+        assertEq(_debt(proxy), 0);
     }
 
     function test_makerSell_zeroUnitsMovesNothing() external {

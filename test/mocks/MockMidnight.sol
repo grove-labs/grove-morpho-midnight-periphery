@@ -39,8 +39,14 @@ contract MockMidnight {
 
     mapping(bytes32 => uint256) public continuousFee;
 
+    mapping(bytes32 => mapping(address => uint256)) public debt;
+
     function setContinuousFee(bytes32 marketId, uint256 newContinuousFee) external {
         continuousFee[marketId] = newContinuousFee;
+    }
+
+    function setDebt(bytes32 marketId, address user, uint256 newDebt) external {
+        debt[marketId][user] = newDebt;
     }
 
     function settleMakerBuy(

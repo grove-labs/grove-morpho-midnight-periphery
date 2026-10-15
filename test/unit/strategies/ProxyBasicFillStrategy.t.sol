@@ -501,6 +501,33 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
         );
     }
 
+    function test_onSell_withoutBuyLimit() external {
+        rateLimits.setRateLimitData(_buyKey(), 0);
+
+        uint256 assets = _honestSellAssets(FILL_UNITS, 0);
+
+        assertEq(_onSell(assets, FILL_UNITS, 0), strategy.CALLBACK_SUCCESS());
+
+        assertEq(rateLimits.getCurrentRateLimit(_sellKey()), MAX_OFFER_SIZE - assets);
+        assertEq(rateLimits.getCurrentRateLimit(_buyKey()),  0);
+    }
+
+    function test_onSell_proxyInDebt() external {
+        uint256 assets = _honestSellAssets(FILL_UNITS, 0);
+
+        midnight.setDebt(_marketId(), proxy, 1);
+
+        vm.prank(address(midnight));
+        vm.expectRevert("MockMidnightController/debt-not-zero");
+        strategy.onSell(
+            _marketId(), _market(), assets, FILL_UNITS, 0, proxy, proxy, new bytes(0)
+        );
+
+        midnight.setDebt(_marketId(), proxy, 0);
+
+        assertEq(_onSell(assets, FILL_UNITS, 0), strategy.CALLBACK_SUCCESS());
+    }
+
     function test_settleMakerSell() external {
         uint256 assets = _honestSellAssets(FILL_UNITS, 0);
 

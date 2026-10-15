@@ -72,13 +72,13 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
         // Midnight calls back with zero on a consumed offer; reverting would fail the taker.
         if (buyerAssets == 0) return CALLBACK_SUCCESS;
 
-        IMidnightHost(controller).midnight_fundFill(
-            marketId,
-            true,
-            buyerAssets,
-            units,
-            pendingFeeIncrease
-        );
+        IMidnightHost(controller).midnight_fundFill({
+            marketId   : marketId,
+            buy        : true,
+            assets     : buyerAssets,
+            units      : units,
+            pendingFee : pendingFeeIncrease
+        });
 
         IERC20(market.loanToken).forceApprove(midnight, buyerAssets);
 
@@ -106,13 +106,13 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
         // Midnight calls back with zero on a consumed offer; reverting would fail the taker.
         if (units == 0) return CALLBACK_SUCCESS;
 
-        IMidnightHost(controller).midnight_fundFill(
-            marketId,
-            false,
-            sellerAssets,
-            units,
-            pendingFeeDecrease
-        );
+        IMidnightHost(controller).midnight_fundFill({
+            marketId   : marketId,
+            buy        : false,
+            assets     : sellerAssets,
+            units      : units,
+            pendingFee : pendingFeeDecrease
+        });
 
         return CALLBACK_SUCCESS;
     }

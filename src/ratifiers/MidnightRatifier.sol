@@ -86,7 +86,9 @@ contract MidnightRatifier is AccessControl {
         _requireGroup(offer, marketId);
         _requireCallback(offer, marketId);
 
-        // Price, size, fee and make-enabled are checked by the controller in midnight_fundFill.
+        // Confirms only that the offer is legitimate and well-formed, not that it is economically
+        // sound. Price, size, fees and make-enabled are enforced per fill by the controller in
+        // midnight_fundFill, which every fill reaches through the whitelisted callback above.
 
         return CALLBACK_SUCCESS;
     }

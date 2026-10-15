@@ -16,43 +16,74 @@ import {
     MidnightOfferHash
 } from "../../src/libraries/MidnightOfferHash.sol";
 
-contract MidnightOfferHashTests is Test {
+// Foundry cheatcodes that forge-std 1.9.6 does not declare yet.
+interface IEip712Cheats {
 
-    function test_typehashes_matchUpstreamTypeStrings() external pure {
-        bytes memory collateralParamsType =
-            "CollateralParams(address token,uint256 lltv,uint256 liquidationCursor,address oracle)";
+    function eip712HashType(string calldata typeDefinition) external pure returns (bytes32);
 
-        bytes memory marketType =
-            "Market(uint256 chainId,address midnight,address loanToken,"
-            "CollateralParams[] collateralParams,uint256 maturity,uint256 rcfThreshold,"
-            "address enterGate,address liquidatorGate)";
-
-        bytes memory offerType =
-            "Offer(Market market,bool buy,address maker,uint256 start,uint256 expiry,uint256 tick,"
-            "bytes32 group,address callback,bytes callbackData,address receiverIfMakerIsSeller,"
-            "address ratifier,bool reduceOnly,uint128 maxUnits,uint128 maxAssets,"
-            "uint256 continuousFeeCap)";
-
-        assertEq(keccak256(collateralParamsType), COLLATERAL_PARAMS_TYPEHASH);
-
-        assertEq(keccak256(bytes.concat(marketType, collateralParamsType)), MARKET_TYPEHASH);
-
-        assertEq(
-            keccak256(bytes.concat(offerType, collateralParamsType, marketType)),
-            OFFER_TYPEHASH
-        );
-    }
-
-    function testFuzz_hashOffer_matchesUpstreamLayout(
-        uint8 collateralCount,
-        bytes memory callbackData,
-        uint256 seed
-    )
+    function eip712HashStruct(string calldata typeDefinition, bytes calldata data)
         external
         pure
-    {
-        collateralCount = uint8(bound(collateralCount, 0, 5));
+        returns (bytes32);
 
+    function eip712HashTypedData(string calldata json) external pure returns (bytes32);
+
+}
+
+interface IUpstreamHashes {
+
+    function hashOffer(Offer memory offer) external pure returns (bytes32);
+
+    function toId(Market memory market) external pure returns (bytes32);
+
+}
+
+abstract contract MidnightOfferHashTestBase is Test {
+
+    string internal constant DOMAIN_TYPE =
+        "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)";
+
+    string internal constant COLLATERAL_PARAMS_TYPE =
+        "CollateralParams(address token,uint256 lltv,uint256 liquidationCursor,address oracle)";
+
+    string internal constant MARKET_TYPE =
+        "Market(uint256 chainId,address midnight,address loanToken,"
+        "CollateralParams[] collateralParams,uint256 maturity,uint256 rcfThreshold,"
+        "address enterGate,address liquidatorGate)";
+
+    string internal constant OFFER_TYPE =
+        "Offer(Market market,bool buy,address maker,uint256 start,uint256 expiry,uint256 tick,"
+        "bytes32 group,address callback,bytes callbackData,address receiverIfMakerIsSeller,"
+        "address ratifier,bool reduceOnly,uint128 maxUnits,uint128 maxAssets,"
+        "uint256 continuousFeeCap)";
+
+    string internal constant TYPES_JSON =
+        '{"EIP712Domain":[{"name":"name","type":"string"},{"name":"version","type":"string"},'
+        '{"name":"chainId","type":"uint256"},{"name":"verifyingContract","type":"address"}],'
+        '"CollateralParams":[{"name":"token","type":"address"},{"name":"lltv","type":"uint256"},'
+        '{"name":"liquidationCursor","type":"uint256"},{"name":"oracle","type":"address"}],'
+        '"Market":[{"name":"chainId","type":"uint256"},{"name":"midnight","type":"address"},'
+        '{"name":"loanToken","type":"address"},'
+        '{"name":"collateralParams","type":"CollateralParams[]"},'
+        '{"name":"maturity","type":"uint256"},{"name":"rcfThreshold","type":"uint256"},'
+        '{"name":"enterGate","type":"address"},{"name":"liquidatorGate","type":"address"}],'
+        '"Offer":[{"name":"market","type":"Market"},{"name":"buy","type":"bool"},'
+        '{"name":"maker","type":"address"},{"name":"start","type":"uint256"},'
+        '{"name":"expiry","type":"uint256"},{"name":"tick","type":"uint256"},'
+        '{"name":"group","type":"bytes32"},{"name":"callback","type":"address"},'
+        '{"name":"callbackData","type":"bytes"},'
+        '{"name":"receiverIfMakerIsSeller","type":"address"},'
+        '{"name":"ratifier","type":"address"},{"name":"reduceOnly","type":"bool"},'
+        '{"name":"maxUnits","type":"uint128"},{"name":"maxAssets","type":"uint128"},'
+        '{"name":"continuousFeeCap","type":"uint256"}]}';
+
+    IEip712Cheats internal constant eip712 = IEip712Cheats(VM_ADDRESS);
+
+    function _offer(uint8 collateralCount, bytes memory callbackData, uint256 seed)
+        internal
+        pure
+        returns (Offer memory)
+    {
         CollateralParams[] memory params = new CollateralParams[](collateralCount);
 
         for (uint256 i; i < collateralCount; ++i) {
@@ -64,37 +95,6 @@ contract MidnightOfferHashTests is Test {
             });
         }
 
-        Offer memory offer = _offer(params, callbackData, seed);
-
-        assertEq(MidnightOfferHash.hashOffer(offer), _upstreamHashOffer(offer));
-    }
-
-    function test_hashMarket_emptyCollateralHashesEmptyBytes() external pure {
-        Offer memory offer = _offer(new CollateralParams[](0), "", 0);
-
-        assertEq(
-            MidnightOfferHash.hashMarket(offer.market),
-            keccak256(
-                abi.encode(
-                    MARKET_TYPEHASH,
-                    offer.market.chainId,
-                    offer.market.midnight,
-                    offer.market.loanToken,
-                    keccak256(""),
-                    offer.market.maturity,
-                    offer.market.rcfThreshold,
-                    offer.market.enterGate,
-                    offer.market.liquidatorGate
-                )
-            )
-        );
-    }
-
-    function _offer(CollateralParams[] memory params, bytes memory callbackData, uint256 seed)
-        internal
-        pure
-        returns (Offer memory)
-    {
         return Offer({
             market : Market({
                 chainId          : seed % 100_000,
@@ -123,229 +123,207 @@ contract MidnightOfferHashTests is Test {
         });
     }
 
-    // upstream: src/ratifiers/libraries/HashLib.sol, including its assembly array hash.
-    function _upstreamHashOffer(Offer memory offer) internal pure returns (bytes32) {
-        bytes32[] memory collateralParamsHashes =
-            new bytes32[](offer.market.collateralParams.length);
+    function _typedDataJson(Offer memory offer, address verifyingContract)
+        internal
+        view
+        returns (string memory json)
+    {
+        json = string.concat('{"types":', TYPES_JSON, ',"primaryType":"Offer"');
+        json = string.concat(json, ',"domain":{"name":"GroveMidnightRatifier","version":"1"');
+        json = string.concat(json, _field("chainId", _uint(block.chainid)));
+        json = string.concat(json, _field("verifyingContract", _address(verifyingContract)));
+        json = string.concat(json, '},"message":', _offerJson(offer), "}");
+    }
 
-        for (uint256 i = 0; i < offer.market.collateralParams.length; i++) {
-            collateralParamsHashes[i] =
-                MidnightOfferHash.hashCollateralParams(offer.market.collateralParams[i]);
+    function _offerJson(Offer memory offer) internal pure returns (string memory json) {
+        json = string.concat('{"market":', _marketJson(offer.market));
+        json = string.concat(json, _field("buy", vm.toString(offer.buy)));
+        json = string.concat(json, _field("maker", _address(offer.maker)));
+        json = string.concat(json, _field("start", _uint(offer.start)));
+        json = string.concat(json, _field("expiry", _uint(offer.expiry)));
+        json = string.concat(json, _field("tick", _uint(offer.tick)));
+        json = string.concat(json, _field("group", _quote(vm.toString(offer.group))));
+        json = string.concat(json, _field("callback", _address(offer.callback)));
+        json = string.concat(json, _field("callbackData", _quote(vm.toString(offer.callbackData))));
+        json = string.concat(
+            json,
+            _field("receiverIfMakerIsSeller", _address(offer.receiverIfMakerIsSeller))
+        );
+        json = string.concat(json, _field("ratifier", _address(offer.ratifier)));
+        json = string.concat(json, _field("reduceOnly", vm.toString(offer.reduceOnly)));
+        json = string.concat(json, _field("maxUnits", _uint(offer.maxUnits)));
+        json = string.concat(json, _field("maxAssets", _uint(offer.maxAssets)));
+        json = string.concat(json, _field("continuousFeeCap", _uint(offer.continuousFeeCap)), "}");
+    }
+
+    function _marketJson(Market memory market) internal pure returns (string memory json) {
+        string memory params = "[";
+
+        for (uint256 i; i < market.collateralParams.length; ++i) {
+            CollateralParams memory p = market.collateralParams[i];
+
+            params = string.concat(params, i == 0 ? "{" : ",{", '"token":', _address(p.token));
+            params = string.concat(params, _field("lltv", _uint(p.lltv)));
+            params = string.concat(params, _field("liquidationCursor", _uint(p.liquidationCursor)));
+            params = string.concat(params, _field("oracle", _address(p.oracle)), "}");
         }
 
-        bytes32 collateralParamsHash;
-        assembly ("memory-safe") {
-            collateralParamsHash := keccak256(
-                add(collateralParamsHashes, 0x20),
-                mul(mload(collateralParamsHashes), 0x20)
-            )
-        }
+        json = string.concat('{"chainId":', _uint(market.chainId));
+        json = string.concat(json, _field("midnight", _address(market.midnight)));
+        json = string.concat(json, _field("loanToken", _address(market.loanToken)));
+        json = string.concat(json, _field("collateralParams", string.concat(params, "]")));
+        json = string.concat(json, _field("maturity", _uint(market.maturity)));
+        json = string.concat(json, _field("rcfThreshold", _uint(market.rcfThreshold)));
+        json = string.concat(json, _field("enterGate", _address(market.enterGate)));
+        json = string.concat(json, _field("liquidatorGate", _address(market.liquidatorGate)), "}");
+    }
 
-        bytes32 marketHash = keccak256(
-            abi.encode(
-                MARKET_TYPEHASH,
-                offer.market.chainId,
-                offer.market.midnight,
-                offer.market.loanToken,
-                collateralParamsHash,
-                offer.market.maturity,
-                offer.market.rcfThreshold,
-                offer.market.enterGate,
-                offer.market.liquidatorGate
-            )
+    function _field(string memory key, string memory value) internal pure returns (string memory) {
+        return string.concat(',"', key, '":', value);
+    }
+
+    function _quote(string memory value) internal pure returns (string memory) {
+        return string.concat('"', value, '"');
+    }
+
+    function _uint(uint256 value) internal pure returns (string memory) {
+        return _quote(vm.toString(value));
+    }
+
+    function _address(address value) internal pure returns (string memory) {
+        return _quote(vm.toString(value));
+    }
+
+}
+
+contract MidnightOfferHashTests is MidnightOfferHashTestBase {
+
+    IUpstreamHashes internal upstream;
+
+    function setUp() external {
+        upstream = IUpstreamHashes(deployCode("UpstreamHashes.sol:UpstreamHashes"));
+    }
+
+    function test_typehashes_matchFoundry() external pure {
+        assertEq(COLLATERAL_PARAMS_TYPEHASH, eip712.eip712HashType(COLLATERAL_PARAMS_TYPE));
+
+        assertEq(
+            MARKET_TYPEHASH,
+            eip712.eip712HashType(string.concat(MARKET_TYPE, COLLATERAL_PARAMS_TYPE))
         );
 
-        return keccak256(
-            bytes.concat(
+        assertEq(
+            OFFER_TYPEHASH,
+            eip712.eip712HashType(string.concat(OFFER_TYPE, COLLATERAL_PARAMS_TYPE, MARKET_TYPE))
+        );
+    }
+
+    function testFuzz_hashOffer_matchesFoundry(
+        uint8 collateralCount,
+        bytes memory callbackData,
+        uint256 seed
+    )
+        external
+        pure
+    {
+        Offer memory offer = _offer(uint8(bound(collateralCount, 0, 5)), callbackData, seed);
+
+        assertEq(
+            MidnightOfferHash.hashOffer(offer),
+            eip712.eip712HashStruct(
+                string.concat(OFFER_TYPE, COLLATERAL_PARAMS_TYPE, MARKET_TYPE),
+                abi.encode(offer)
+            )
+        );
+    }
+
+    function testFuzz_hashOffer_matchesUpstream(
+        uint8 collateralCount,
+        bytes memory callbackData,
+        uint256 seed
+    )
+        external
+    {
+        Offer memory offer = _offer(uint8(bound(collateralCount, 0, 5)), callbackData, seed);
+
+        assertEq(MidnightOfferHash.hashOffer(offer), upstream.hashOffer(offer));
+    }
+
+    function testFuzz_toId_matchesUpstream(uint8 collateralCount, uint256 seed) external {
+        Market memory market = _offer(uint8(bound(collateralCount, 0, 5)), "", seed).market;
+
+        assertEq(MidnightMath.toId(market), upstream.toId(market));
+    }
+
+}
+
+contract MidnightRatifierEip712Tests is MidnightOfferHashTestBase {
+
+    struct EIP712Domain {
+        string  name;
+        string  version;
+        uint256 chainId;
+        address verifyingContract;
+    }
+
+    MidnightRatifier internal ratifier;
+
+    function setUp() external {
+        vm.chainId(8453);
+
+        ratifier = new MidnightRatifier({
+            admin_          : address(this),
+            midnight_       : makeAddr("midnight"),
+            proxy_          : makeAddr("proxy"),
+            controller_     : makeAddr("controller"),
+            quoter_         : makeAddr("quoter"),
+            maxOfferWindow_ : 7 days
+        });
+    }
+
+    function test_domainSeparator_matchesFoundry() external view {
+        assertEq(ratifier.DOMAIN_TYPEHASH(), eip712.eip712HashType(DOMAIN_TYPE));
+
+        assertEq(
+            ratifier.domainSeparator(),
+            eip712.eip712HashStruct(
+                DOMAIN_TYPE,
                 abi.encode(
-                    OFFER_TYPEHASH,
-                    marketHash,
-                    offer.buy,
-                    offer.maker,
-                    offer.start,
-                    offer.expiry,
-                    offer.tick,
-                    offer.group
-                ),
-                abi.encode(
-                    offer.callback,
-                    keccak256(offer.callbackData),
-                    offer.receiverIfMakerIsSeller,
-                    offer.ratifier,
-                    offer.reduceOnly,
-                    offer.maxUnits,
-                    offer.maxAssets,
-                    offer.continuousFeeCap
+                    EIP712Domain({
+                        name              : "GroveMidnightRatifier",
+                        version           : "1",
+                        chainId           : block.chainid,
+                        verifyingContract : address(ratifier)
+                    })
                 )
             )
         );
     }
 
-}
+    function testFuzz_digest_matchesFoundry(
+        uint8 collateralCount,
+        bytes memory callbackData,
+        uint256 seed
+    )
+        external
+        view
+    {
+        Offer memory offer = _offer(uint8(bound(collateralCount, 0, 3)), callbackData, seed);
 
-// Constants are produced by test/vectors/eip712-vector.py with alloy's encoder, not solc's.
-contract MidnightOfferHashVectorTests is Test {
-
-    address internal constant MIDNIGHT = 0xAdedD8ab6dE832766Fedf0FaC4992E5C4D3EA18A;
-    address internal constant RATIFIER = 0x1111111111111111111111111111111111111111;
-    address internal constant PROXY    = 0x2222222222222222222222222222222222222222;
-    address internal constant CALLBACK = 0x3333333333333333333333333333333333333333;
-    address internal constant LOAN     = 0x4444444444444444444444444444444444444444;
-
-    uint256 internal constant CHAIN_ID = 8453;
-    uint256 internal constant MATURITY = 2000000000;
-
-    MidnightRatifier internal ratifier;
-
-    function setUp() external {
-        vm.chainId(CHAIN_ID);
-
-        deployCodeTo(
-            "MidnightRatifier.sol:MidnightRatifier",
-            abi.encode(
-                address(this),
-                MIDNIGHT,
-                PROXY,
-                makeAddr("controller"),
-                makeAddr("quoter"),
-                7 days
-            ),
-            RATIFIER
-        );
-
-        ratifier = MidnightRatifier(RATIFIER);
-    }
-
-    function _vectorMarket() internal pure returns (Market memory) {
-        return Market({
-            chainId          : CHAIN_ID,
-            midnight         : MIDNIGHT,
-            loanToken        : LOAN,
-            collateralParams : new CollateralParams[](0),
-            maturity         : MATURITY,
-            rcfThreshold     : 0,
-            enterGate        : address(0),
-            liquidatorGate   : address(0)
-        });
-    }
-
-    function _vectorOffer() internal pure returns (Offer memory) {
-        return Offer({
-            market                  : _vectorMarket(),
-            buy                     : true,
-            maker                   : PROXY,
-            start                   : 1700000000,
-            expiry                  : 1700086400,
-            tick                    : 3500,
-            group                   : bytes32(type(uint256).max / 0xff * 0xaa),
-            callback                : CALLBACK,
-            callbackData            : "",
-            receiverIfMakerIsSeller : address(0),
-            ratifier                : RATIFIER,
-            reduceOnly              : false,
-            maxUnits                : 0,
-            maxAssets               : 1000000000000000000000,
-            continuousFeeCap        : 250
-        });
-    }
-
-    function _vectorOfferWithCollateral() internal pure returns (Offer memory offer) {
-        CollateralParams[] memory params = new CollateralParams[](2);
-
-        params[0] = CollateralParams({
-            token             : 0x5555555555555555555555555555555555555555,
-            lltv              : 800000000000000000,
-            liquidationCursor : 50000000000000000,
-            oracle            : 0x6666666666666666666666666666666666666666
-        });
-        params[1] = CollateralParams({
-            token             : 0x7777777777777777777777777777777777777777,
-            lltv              : 900000000000000000,
-            liquidationCursor : 60000000000000000,
-            oracle            : 0x8888888888888888888888888888888888888888
-        });
-
-        offer = _vectorOffer();
-
-        offer.market.collateralParams = params;
-        offer.buy                     = false;
-        offer.tick                    = 4400;
-        offer.callback                = address(0);
-        offer.callbackData            = hex"deadbeef";
-        offer.receiverIfMakerIsSeller = PROXY;
-        offer.reduceOnly              = true;
-        offer.maxUnits                = 500000000000000000000;
-        offer.maxAssets               = 0;
-    }
-
-    function test_vector_typehashes() external view {
-        assertEq(
-            COLLATERAL_PARAMS_TYPEHASH,
-            0x39ed3f928d24fd00574b1a02aba9c2483abcf5d9a3a366118c9a5aa29885b841
-        );
-        assertEq(
-            MARKET_TYPEHASH,
-            0x510b3862f3816a109c9340b76972e8a30984246be06e034ae12ed2934220391a
-        );
-        assertEq(
-            OFFER_TYPEHASH,
-            0x9905214264a9fb7b6cc1b0e33db7a04687c6e4185a84755d29914314aa9d8906
-        );
-        assertEq(
-            ratifier.DOMAIN_TYPEHASH(),
-            0x8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f
-        );
-    }
-
-    function test_vector_domainSeparator() external view {
-        assertEq(
-            ratifier.domainSeparator(),
-            0xb0122d94e78afd1c9d2efc7601bdb6e4251263aeef99bbe04ad25536b7cc5ba4
-        );
-    }
-
-    function test_vector_marketId() external pure {
-        assertEq(
-            MidnightMath.toId(_vectorMarket()),
-            0xcac3c8dd212531da67de90f011c76cd5d2e4498d504203c878763b8a25367ee9
-        );
-    }
-
-    function test_vector_noCollateral() external view {
-        Offer memory offer = _vectorOffer();
-
-        assertEq(
-            MidnightOfferHash.hashMarket(offer.market),
-            0xd0630db03c836b1de748ec0a7ee870a84de4115b40d01b5e719117eab13da93c
-        );
-        assertEq(
-            MidnightOfferHash.hashOffer(offer),
-            0x219f7c152077ed914f88f2ead9f3e130b612fe6541345a707b0004efc8f978d6
-        );
         assertEq(
             ratifier.digest(offer),
-            0xa7ed3d43992138c3031c9a21cca8bd63d7195765bfeae88dff7b3836fef4680a
+            eip712.eip712HashTypedData(_typedDataJson(offer, address(ratifier)))
         );
     }
 
-    function test_vector_withCollateralAndCallbackData() external view {
-        Offer memory offer = _vectorOfferWithCollateral();
+    function testFuzz_digest_followsChainId(uint64 chainId) external {
+        Offer memory offer = _offer(1, hex"deadbeef", 1);
+
+        vm.chainId(chainId);
 
         assertEq(
-            MidnightOfferHash.hashCollateralParams(offer.market.collateralParams[0]),
-            0xfe57851550819ded1ddf2368b296e90df1dc7e51c1d43f249aa268cba438e602
-        );
-        assertEq(
-            MidnightOfferHash.hashCollateralParams(offer.market.collateralParams[1]),
-            0x14860994a350cc64c434021bb33d863f42819b12fdf2815286bf9fd098b80453
-        );
-        assertEq(
-            MidnightOfferHash.hashMarket(offer.market),
-            0x0c2602fa60f1264063f83451f6d7596ae70b97ad33b6f2545b6a098068d682c3
-        );
-        assertEq(
             ratifier.digest(offer),
-            0xb7c9838990c214ac21db0d7e390998b40f141d9223a0c91385eadda2b4017f27
+            eip712.eip712HashTypedData(_typedDataJson(offer, address(ratifier)))
         );
     }
 

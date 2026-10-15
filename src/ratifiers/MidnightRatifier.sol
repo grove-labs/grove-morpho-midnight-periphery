@@ -82,49 +82,17 @@ contract MidnightRatifier is AccessControl {
         view
         returns (bytes32)
     {
-        require(
-            hasRole(QUOTER_ROLE, ECDSA.recover(digest(offer), ratifierData)),
-            "MidnightRatifier/invalid-signature"
-        );
-
-        require(offer.maker           == proxy,         "MidnightRatifier/maker-not-proxy");
-        require(offer.ratifier        == address(this), "MidnightRatifier/not-our-ratifier");
-        require(offer.market.midnight == midnight,      "MidnightRatifier/invalid-midnight");
-
-        // Upstream requires the unused receiver to be zero (Midnight.sol#L382-385).
-        require(
-            offer.receiverIfMakerIsSeller == (offer.buy ? address(0) : proxy),
-            "MidnightRatifier/invalid-receiver"
-        );
+        _requireSignature(offer, ratifierData);
+        _requireParties(offer);
+        _requireLifetime(offer);
 
         bytes32 marketId = MidnightMath.toId(offer.market);
 
         IMidnightHost.MakeConfig memory makeConfig =
             IMidnightHost(controller).midnight_getMakeConfig(marketId);
 
-        require(makeConfig.maxOfferSize != 0, "MidnightRatifier/make-not-enabled");
-
-        uint256 offerSize = offer.maxUnits != 0 ? offer.maxUnits : offer.maxAssets;
-
-        require(offerSize <= makeConfig.maxOfferSize, "MidnightRatifier/offer-too-large");
-
-        require(offer.expiry >= block.timestamp, "MidnightRatifier/offer-expired");
-        require(offer.expiry >= offer.start,     "MidnightRatifier/offer-window-inverted");
-        require(
-            offer.expiry - offer.start <= maxOfferWindow,
-            "MidnightRatifier/offer-window-too-long"
-        );
-
-        require(offer.buy || offer.reduceOnly, "MidnightRatifier/sell-not-reduce-only");
-
-        IMidnightHost.DesignatedGroups memory groups =
-            IMidnightHost(controller).midnight_getDesignatedGroups(marketId);
-
-        bytes32 expectedGroup = offer.buy ? groups.buyGroup : groups.sellGroup;
-
-        require(expectedGroup != 0,           "MidnightRatifier/group-not-designated");
-        require(offer.group == expectedGroup, "MidnightRatifier/wrong-group");
-
+        _requireExposure(offer, makeConfig);
+        _requireGroup(offer, marketId);
         _requireCallback(offer, marketId);
         _requirePrice(offer, marketId, makeConfig.maturity);
 
@@ -150,6 +118,57 @@ contract MidnightRatifier is AccessControl {
     /**********************************************************************************************/
     /*** Internal Functions                                                                     ***/
     /**********************************************************************************************/
+
+    function _requireSignature(Offer memory offer, bytes memory ratifierData) internal view {
+        require(
+            hasRole(QUOTER_ROLE, ECDSA.recover(digest(offer), ratifierData)),
+            "MidnightRatifier/invalid-signature"
+        );
+    }
+
+    function _requireParties(Offer memory offer) internal view {
+        require(offer.maker           == proxy,         "MidnightRatifier/maker-not-proxy");
+        require(offer.ratifier        == address(this), "MidnightRatifier/not-our-ratifier");
+        require(offer.market.midnight == midnight,      "MidnightRatifier/invalid-midnight");
+
+        // Upstream requires the unused receiver to be zero (Midnight.sol#L382-385).
+        require(
+            offer.receiverIfMakerIsSeller == (offer.buy ? address(0) : proxy),
+            "MidnightRatifier/invalid-receiver"
+        );
+    }
+
+    function _requireLifetime(Offer memory offer) internal view {
+        require(offer.expiry >= block.timestamp, "MidnightRatifier/offer-expired");
+        require(offer.expiry >= offer.start,     "MidnightRatifier/offer-window-inverted");
+        require(
+            offer.expiry - offer.start <= maxOfferWindow,
+            "MidnightRatifier/offer-window-too-long"
+        );
+    }
+
+    function _requireExposure(Offer memory offer, IMidnightHost.MakeConfig memory makeConfig)
+        internal
+        pure
+    {
+        require(makeConfig.maxOfferSize != 0, "MidnightRatifier/make-not-enabled");
+
+        uint256 offerSize = offer.maxUnits != 0 ? offer.maxUnits : offer.maxAssets;
+
+        require(offerSize <= makeConfig.maxOfferSize, "MidnightRatifier/offer-too-large");
+
+        require(offer.buy || offer.reduceOnly, "MidnightRatifier/sell-not-reduce-only");
+    }
+
+    function _requireGroup(Offer memory offer, bytes32 marketId) internal view {
+        IMidnightHost.DesignatedGroups memory groups =
+            IMidnightHost(controller).midnight_getDesignatedGroups(marketId);
+
+        bytes32 expectedGroup = offer.buy ? groups.buyGroup : groups.sellGroup;
+
+        require(expectedGroup != 0,           "MidnightRatifier/group-not-designated");
+        require(offer.group == expectedGroup, "MidnightRatifier/wrong-group");
+    }
 
     function _requireCallback(Offer memory offer, bytes32 marketId) internal view {
         bytes32 strategyKey =

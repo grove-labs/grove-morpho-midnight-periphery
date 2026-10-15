@@ -50,6 +50,15 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
     }
 
     /**********************************************************************************************/
+    /*** Modifiers                                                                              ***/
+    /**********************************************************************************************/
+
+    modifier onlyMidnight() {
+        require(msg.sender == midnight, "ProxyBasicFillStrategy/not-midnight");
+        _;
+    }
+
+    /**********************************************************************************************/
     /*** External Interactive Functions                                                         ***/
     /**********************************************************************************************/
 
@@ -64,10 +73,10 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
     )
         external
         nonReentrant
+        onlyMidnight
         returns (bytes32)
     {
-        require(msg.sender == midnight, "ProxyBasicFillStrategy/not-midnight");
-        require(buyer      == proxy,    "ProxyBasicFillStrategy/buyer-not-proxy");
+        require(buyer == proxy, "ProxyBasicFillStrategy/buyer-not-proxy");
 
         // Midnight calls back with zero on a consumed offer; reverting would fail the taker.
         if (buyerAssets == 0) return CALLBACK_SUCCESS;
@@ -97,11 +106,11 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
     )
         external
         nonReentrant
+        onlyMidnight
         returns (bytes32)
     {
-        require(msg.sender == midnight, "ProxyBasicFillStrategy/not-midnight");
-        require(seller     == proxy,    "ProxyBasicFillStrategy/seller-not-proxy");
-        require(receiver   == proxy,    "ProxyBasicFillStrategy/receiver-not-proxy");
+        require(seller   == proxy, "ProxyBasicFillStrategy/seller-not-proxy");
+        require(receiver == proxy, "ProxyBasicFillStrategy/receiver-not-proxy");
 
         // Midnight calls back with zero on a consumed offer; reverting would fail the taker.
         if (units == 0) return CALLBACK_SUCCESS;

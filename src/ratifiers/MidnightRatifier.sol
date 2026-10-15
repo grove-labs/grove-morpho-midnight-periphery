@@ -27,7 +27,7 @@ contract MidnightRatifier is AccessControl {
         "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
     );
 
-    bytes32 public constant NAME_HASH    = keccak256("MidnightRatifier");
+    bytes32 public constant NAME_HASH    = keccak256("GroveMidnightRatifier");
     bytes32 public constant VERSION_HASH = keccak256("1");
 
     address public immutable midnight;

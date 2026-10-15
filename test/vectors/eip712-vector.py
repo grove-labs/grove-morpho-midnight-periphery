@@ -93,7 +93,7 @@ def hash_offer(market_hash, buy, tick, callback, callback_data, receiver_if_sell
 
 domain_separator = keccak_hex(cast(
     "abi-encode", "f(bytes32,bytes32,bytes32,uint256,address)",
-    domain_typehash, cast("keccak", "MidnightRatifier"), cast("keccak", "1"),
+    domain_typehash, cast("keccak", "GroveMidnightRatifier"), cast("keccak", "1"),
     str(CHAIN_ID), RATIFIER,
 ))
 

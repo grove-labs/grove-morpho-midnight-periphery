@@ -300,7 +300,7 @@ contract MidnightOfferHashVectorTests is Test {
     function test_vector_domainSeparator() external view {
         assertEq(
             ratifier.domainSeparator(),
-            0x26cd76cc38efcda75a01d11eaaeb493fcbdb8c6df2c6d6c1f1af677add72d630
+            0xb0122d94e78afd1c9d2efc7601bdb6e4251263aeef99bbe04ad25536b7cc5ba4
         );
     }
 
@@ -324,7 +324,7 @@ contract MidnightOfferHashVectorTests is Test {
         );
         assertEq(
             ratifier.digest(offer),
-            0x9369e48e204c200ba3f9aea0c85d0f961d807329283afb0c0d9b9c0d76f18958
+            0xa7ed3d43992138c3031c9a21cca8bd63d7195765bfeae88dff7b3836fef4680a
         );
     }
 
@@ -345,7 +345,7 @@ contract MidnightOfferHashVectorTests is Test {
         );
         assertEq(
             ratifier.digest(offer),
-            0x7dc11af30fcdb16e282f7b1e9f5c085c9932797ffb1ec8578e2a654cff7511ac
+            0xb7c9838990c214ac21db0d7e390998b40f141d9223a0c91385eadda2b4017f27
         );
     }
 

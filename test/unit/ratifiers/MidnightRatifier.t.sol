@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 pragma solidity ^0.8.34;
 
-import { Test } from "../../lib/forge-std/src/Test.sol";
+import { Test } from "../../../lib/forge-std/src/Test.sol";
 
-import { ECDSA } from "../../lib/openzeppelin-contracts/contracts/utils/cryptography/ECDSA.sol";
+import { ECDSA } from "../../../lib/openzeppelin-contracts/contracts/utils/cryptography/ECDSA.sol";
 
-import { MidnightRatifier } from "../../src/MidnightRatifier.sol";
+import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
 
-import { IMidnightHost } from "../../src/interfaces/IMidnightHost.sol";
+import { IMidnightHost } from "../../../src/interfaces/IMidnightHost.sol";
 
-import { CollateralParams, Market, Offer } from "../../src/interfaces/MidnightTypes.sol";
+import { CollateralParams, Market, Offer } from "../../../src/interfaces/MidnightTypes.sol";
 
-import { MidnightMath } from "../../src/libraries/MidnightMath.sol";
+import { MidnightMath } from "../../../src/libraries/MidnightMath.sol";
 
-import { MockMidnightHost } from "../mocks/MockMidnightHost.sol";
-import { MockRateLimits }   from "../mocks/MockRateLimits.sol";
+import { MockMidnightHost } from "../../mocks/MockMidnightHost.sol";
+import { MockRateLimits }   from "../../mocks/MockRateLimits.sol";
 
-import { OpcodeScan } from "../utils/OpcodeScan.sol";
+import { OpcodeScan } from "../../utils/OpcodeScan.sol";
 
 contract MidnightRatifierTestBase is Test {
 

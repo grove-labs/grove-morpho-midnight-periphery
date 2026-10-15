@@ -3,7 +3,7 @@ pragma solidity ^0.8.34;
 
 import { Test } from "../../lib/forge-std/src/Test.sol";
 
-import { MidnightRatifier } from "../../src/MidnightRatifier.sol";
+import { MidnightRatifier } from "../../src/ratifiers/MidnightRatifier.sol";
 
 import { CollateralParams, Market, Offer } from "../../src/interfaces/MidnightTypes.sol";
 

@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 pragma solidity ^0.8.34;
 
-import { AccessControl } from "../lib/openzeppelin-contracts/contracts/access/AccessControl.sol";
-import { ECDSA } from "../lib/openzeppelin-contracts/contracts/utils/cryptography/ECDSA.sol";
+import { AccessControl } from "../../lib/openzeppelin-contracts/contracts/access/AccessControl.sol";
+import { ECDSA } from "../../lib/openzeppelin-contracts/contracts/utils/cryptography/ECDSA.sol";
 
-import { IMidnightHost }   from "./interfaces/IMidnightHost.sol";
-import { IRateLimitsLike } from "./interfaces/IRateLimitsLike.sol";
+import { IMidnightHost }   from "../interfaces/IMidnightHost.sol";
+import { IRateLimitsLike } from "../interfaces/IRateLimitsLike.sol";
 
-import { CALLBACK_SUCCESS as CALLBACK_SUCCESS_, Offer } from "./interfaces/MidnightTypes.sol";
+import { CALLBACK_SUCCESS as CALLBACK_SUCCESS_, Offer } from "../interfaces/MidnightTypes.sol";
 
-import { MidnightMath }      from "./libraries/MidnightMath.sol";
-import { MidnightOfferHash } from "./libraries/MidnightOfferHash.sol";
+import { MidnightMath }      from "../libraries/MidnightMath.sol";
+import { MidnightOfferHash } from "../libraries/MidnightOfferHash.sol";
 
 // Must never make a non-static call: Midnight's isAuthorized grant covers the whole position.
 contract MidnightRatifier is AccessControl {

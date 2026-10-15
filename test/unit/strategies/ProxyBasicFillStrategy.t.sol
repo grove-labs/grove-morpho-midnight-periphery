@@ -9,7 +9,7 @@ import {
     ReentrancyGuard
 } from "../../../lib/openzeppelin-contracts/contracts/utils/ReentrancyGuard.sol";
 
-import { IMidnightHost } from "../../../src/interfaces/IMidnightHost.sol";
+import { IMidnightController } from "../../../src/interfaces/IMidnightController.sol";
 
 import { CollateralParams, Market } from "../../../src/interfaces/MidnightTypes.sol";
 
@@ -20,7 +20,7 @@ import { MidnightPricing } from "../../utils/MidnightPricing.sol";
 import { ProxyBasicFillStrategy } from "../../../src/strategies/ProxyBasicFillStrategy.sol";
 
 import { MockMidnight }     from "../../mocks/MockMidnight.sol";
-import { MockMidnightHost } from "../../mocks/MockMidnightHost.sol";
+import { MockMidnightController } from "../../mocks/MockMidnightController.sol";
 import { MockRateLimits }   from "../../mocks/MockRateLimits.sol";
 import { ReentrantToken }   from "../../mocks/ReentrantToken.sol";
 
@@ -43,7 +43,7 @@ contract ProxyBasicFillStrategyTestBase is Test {
     MockMidnight     internal midnight;
     ReentrantToken   internal loanToken;
     MockRateLimits   internal rateLimits;
-    MockMidnightHost internal controller;
+    MockMidnightController internal controller;
 
     ProxyBasicFillStrategy internal strategy;
 
@@ -53,7 +53,7 @@ contract ProxyBasicFillStrategyTestBase is Test {
         midnight   = new MockMidnight();
         loanToken  = new ReentrantToken();
         rateLimits = new MockRateLimits();
-        controller = new MockMidnightHost(proxy, rateLimits);
+        controller = new MockMidnightController(proxy, rateLimits);
 
         strategy = new ProxyBasicFillStrategy(address(midnight), proxy, address(controller));
 
@@ -61,7 +61,7 @@ contract ProxyBasicFillStrategyTestBase is Test {
 
         controller.setMarketConfig(
             _marketId(),
-            MockMidnightHost.MarketConfig({
+            MockMidnightController.MarketConfig({
                 maxBuyTick       : TICK_99,
                 minSellTick      : TICK_98,
                 minBuyYield      : MIN_BUY_YIELD,
@@ -121,7 +121,7 @@ contract ProxyBasicFillStrategyTestBase is Test {
     function _setMaxOfferSize(uint256 maxOfferSize) internal {
         controller.setMakeConfig(
             _marketId(),
-            MockMidnightHost.MakeConfig({
+            MockMidnightController.MakeConfig({
                 maxOfferSize : maxOfferSize,
                 maturity     : uint64(marketMaturity),
                 loanToken    : address(loanToken)
@@ -348,7 +348,7 @@ contract ProxyBasicFillStrategyFundingTests is ProxyBasicFillStrategyTestBase {
         vm.expectCall(
             address(controller),
             abi.encodeCall(
-                IMidnightHost.midnight_fundFill,
+                IMidnightController.midnight_fundFill,
                 (_marketId(), true, assets, FILL_UNITS, 0)
             )
         );
@@ -370,7 +370,7 @@ contract ProxyBasicFillStrategyFundingTests is ProxyBasicFillStrategyTestBase {
         vm.expectCall(
             address(controller),
             abi.encodeCall(
-                IMidnightHost.midnight_fundFill,
+                IMidnightController.midnight_fundFill,
                 (_marketId(), true, assets, FILL_UNITS, 7)
             )
         );
@@ -397,7 +397,7 @@ contract ProxyBasicFillStrategyFundingTests is ProxyBasicFillStrategyTestBase {
     function test_onBuy_zeroAssetsSkipsFunding() external {
         vm.expectCall(
             address(controller),
-            abi.encodeWithSelector(IMidnightHost.midnight_fundFill.selector),
+            abi.encodeWithSelector(IMidnightController.midnight_fundFill.selector),
             0
         );
 
@@ -418,13 +418,13 @@ contract ProxyBasicFillStrategyFundingTests is ProxyBasicFillStrategyTestBase {
         strategy.onBuy(_marketId(), _market(), 0, 0, 0, attacker, new bytes(0));
     }
 
-    function test_onBuy_hostRevertBubbles() external {
+    function test_onBuy_controllerRevertBubbles() external {
         controller.setCallbackAllowed(_marketId(), address(strategy), false);
 
         uint256 assets = _honestAssets(FILL_UNITS);
 
         vm.prank(address(midnight));
-        vm.expectRevert("MockMidnightHost/callback-not-allowed");
+        vm.expectRevert("MockMidnightController/callback-not-allowed");
         strategy.onBuy(_marketId(), _market(), assets, FILL_UNITS, 0, proxy, new bytes(0));
     }
 
@@ -438,7 +438,7 @@ contract ProxyBasicFillStrategyFundingTests is ProxyBasicFillStrategyTestBase {
         controller.setContinuousFee(_marketId(), controller.continuousFeeCeiling(_marketId()) + 1);
 
         vm.prank(address(midnight));
-        vm.expectRevert("MockMidnightHost/continuous-fee-too-high");
+        vm.expectRevert("MockMidnightController/continuous-fee-too-high");
         strategy.onBuy(_marketId(), _market(), assets, FILL_UNITS, 0, proxy, new bytes(0));
     }
 
@@ -472,7 +472,7 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
         vm.expectCall(
             address(controller),
             abi.encodeCall(
-                IMidnightHost.midnight_fundFill,
+                IMidnightController.midnight_fundFill,
                 (_marketId(), false, assets, FILL_UNITS, 0)
             )
         );
@@ -517,10 +517,10 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
         assertEq(_balance(address(strategy)), 0);
     }
 
-    function test_onSell_zeroUnitsSkipsHost() external {
+    function test_onSell_zeroUnitsSkipsController() external {
         vm.expectCall(
             address(controller),
-            abi.encodeWithSelector(IMidnightHost.midnight_fundFill.selector),
+            abi.encodeWithSelector(IMidnightController.midnight_fundFill.selector),
             0
         );
 
@@ -542,11 +542,11 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
         strategy.onSell(_marketId(), _market(), 0, 0, 0, proxy, attacker, new bytes(0));
     }
 
-    function test_onSell_hostRevertBubbles() external {
+    function test_onSell_controllerRevertBubbles() external {
         uint256 assets = _honestSellAssets(FILL_UNITS, 0);
 
         vm.prank(address(midnight));
-        vm.expectRevert("MockMidnightHost/sell-price-too-low");
+        vm.expectRevert("MockMidnightController/sell-price-too-low");
         strategy.onSell(
             _marketId(), _market(), assets - 1, FILL_UNITS, 0, proxy, proxy, new bytes(0)
         );
@@ -558,7 +558,7 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
         uint256 assets = _honestSellAssets(FILL_UNITS, 0);
 
         vm.prank(address(midnight));
-        vm.expectRevert("MockMidnightHost/callback-not-allowed");
+        vm.expectRevert("MockMidnightController/callback-not-allowed");
         strategy.onSell(
             _marketId(), _market(), assets, FILL_UNITS, 0, proxy, proxy, new bytes(0)
         );
@@ -567,7 +567,7 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
     function test_onSell_pendingFeeSetsTheFloorBasis() external {
         controller.setMarketConfig(
             _marketId(),
-            MockMidnightHost.MarketConfig({
+            MockMidnightController.MarketConfig({
                 maxBuyTick       : TICK_99,
                 minSellTick      : 1,
                 minBuyYield      : MIN_BUY_YIELD,
@@ -583,7 +583,7 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
         assertLt(assets, _honestSellAssets(FILL_UNITS, 0));
 
         vm.prank(address(midnight));
-        vm.expectRevert("MockMidnightHost/sell-price-too-low");
+        vm.expectRevert("MockMidnightController/sell-price-too-low");
         strategy.onSell(
             _marketId(), _market(), assets, FILL_UNITS, 0, proxy, proxy, new bytes(0)
         );
@@ -591,7 +591,7 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
         vm.expectCall(
             address(controller),
             abi.encodeCall(
-                IMidnightHost.midnight_fundFill,
+                IMidnightController.midnight_fundFill,
                 (_marketId(), false, assets, FILL_UNITS, pendingFee)
             )
         );

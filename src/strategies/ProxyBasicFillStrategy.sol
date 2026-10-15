@@ -11,7 +11,7 @@ import {
     ReentrancyGuard
 } from "../../lib/openzeppelin-contracts/contracts/utils/ReentrancyGuard.sol";
 
-import { IMidnightHost } from "../interfaces/IMidnightHost.sol";
+import { IMidnightController } from "../interfaces/IMidnightController.sol";
 
 import { CALLBACK_SUCCESS as CALLBACK_SUCCESS_, Market } from "../interfaces/MidnightTypes.sol";
 
@@ -81,7 +81,7 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
         // Midnight calls back with zero on a consumed offer; reverting would fail the taker.
         if (buyerAssets == 0) return CALLBACK_SUCCESS;
 
-        IMidnightHost(controller).midnight_fundFill({
+        IMidnightController(controller).midnight_fundFill({
             marketId   : marketId,
             buy        : true,
             assets     : buyerAssets,
@@ -115,7 +115,7 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
         // Midnight calls back with zero on a consumed offer; reverting would fail the taker.
         if (units == 0) return CALLBACK_SUCCESS;
 
-        IMidnightHost(controller).midnight_fundFill({
+        IMidnightController(controller).midnight_fundFill({
             marketId   : marketId,
             buy        : false,
             assets     : sellerAssets,

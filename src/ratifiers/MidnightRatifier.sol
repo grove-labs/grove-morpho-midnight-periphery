@@ -4,7 +4,7 @@ pragma solidity ^0.8.34;
 import { AccessControl } from "../../lib/openzeppelin-contracts/contracts/access/AccessControl.sol";
 import { ECDSA } from "../../lib/openzeppelin-contracts/contracts/utils/cryptography/ECDSA.sol";
 
-import { IMidnightHost } from "../interfaces/IMidnightHost.sol";
+import { IMidnightController } from "../interfaces/IMidnightController.sol";
 
 import { CALLBACK_SUCCESS as CALLBACK_SUCCESS_, Offer } from "../interfaces/MidnightTypes.sol";
 
@@ -86,7 +86,7 @@ contract MidnightRatifier is AccessControl {
         _requireGroup(offer, marketId);
         _requireCallback(offer, marketId);
 
-        // Price, size, fee and make-enabled are checked by the host in midnight_fundFill.
+        // Price, size, fee and make-enabled are checked by the controller in midnight_fundFill.
 
         return CALLBACK_SUCCESS;
     }
@@ -140,8 +140,8 @@ contract MidnightRatifier is AccessControl {
     }
 
     function _requireGroup(Offer memory offer, bytes32 marketId) internal view {
-        IMidnightHost.DesignatedGroups memory groups =
-            IMidnightHost(controller).midnight_getDesignatedGroups(marketId);
+        IMidnightController.DesignatedGroups memory groups =
+            IMidnightController(controller).midnight_getDesignatedGroups(marketId);
 
         bytes32 expectedGroup = offer.buy ? groups.buyGroup : groups.sellGroup;
 
@@ -151,7 +151,7 @@ contract MidnightRatifier is AccessControl {
 
     function _requireCallback(Offer memory offer, bytes32 marketId) internal view {
         require(
-            IMidnightHost(controller).midnight_isCallbackAllowed(marketId, offer.callback),
+            IMidnightController(controller).midnight_isCallbackAllowed(marketId, offer.callback),
             "MidnightRatifier/callback-not-allowed"
         );
     }

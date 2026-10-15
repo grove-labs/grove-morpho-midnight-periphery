@@ -7,14 +7,14 @@ import {
     ReentrancyGuard
 } from "../../lib/openzeppelin-contracts/contracts/utils/ReentrancyGuard.sol";
 
-import { IMidnightHost } from "../../src/interfaces/IMidnightHost.sol";
+import { IMidnightController } from "../../src/interfaces/IMidnightController.sol";
 
 import { MidnightPricing } from "../utils/MidnightPricing.sol";
 
 import { MockRateLimits } from "./MockRateLimits.sol";
 
-// Models the host's fundFill gates; the proxy must approve this contract for the loan token.
-contract MockMidnightHost is IMidnightHost, ReentrancyGuard {
+// Models the controller's fundFill gates; the proxy must approve this contract for the loan token.
+contract MockMidnightController is IMidnightController, ReentrancyGuard {
 
     struct MakeConfig {
         uint256 maxOfferSize;
@@ -79,19 +79,22 @@ contract MockMidnightHost is IMidnightHost, ReentrancyGuard {
     {
         MakeConfig memory makeConfig = _makeConfigs[marketId];
 
-        require(_allowedCallbacks[marketId][msg.sender], "MockMidnightHost/callback-not-allowed");
-        require(makeConfig.maxOfferSize != 0, "MockMidnightHost/make-not-enabled");
-        require(assets != 0,                  "MockMidnightHost/zero-assets");
-        require(units  != 0,                  "MockMidnightHost/zero-units");
+        require(
+            _allowedCallbacks[marketId][msg.sender],
+            "MockMidnightController/callback-not-allowed"
+        );
+        require(makeConfig.maxOfferSize != 0, "MockMidnightController/make-not-enabled");
+        require(assets != 0,                  "MockMidnightController/zero-assets");
+        require(units  != 0,                  "MockMidnightController/zero-units");
 
         if (buy) {
             require(
                 _continuousFees[marketId] <= continuousFeeCeiling(marketId),
-                "MockMidnightHost/continuous-fee-too-high"
+                "MockMidnightController/continuous-fee-too-high"
             );
             require(
                 assets <= units * maxFillPrice(marketId) / MidnightPricing.WAD,
-                "MockMidnightHost/fill-price-too-high"
+                "MockMidnightController/fill-price-too-high"
             );
 
             rateLimits.decrease(getBuyRateLimitKey(marketId),  assets);
@@ -103,7 +106,7 @@ contract MockMidnightHost is IMidnightHost, ReentrancyGuard {
 
             require(
                 assets * MidnightPricing.WAD >= units * floor,
-                "MockMidnightHost/sell-price-too-low"
+                "MockMidnightController/sell-price-too-low"
             );
 
             rateLimits.decrease(getSellRateLimitKey(marketId), assets);

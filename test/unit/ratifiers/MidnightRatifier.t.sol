@@ -14,7 +14,7 @@ import { CollateralParams, Market, Offer } from "../../../src/interfaces/Midnigh
 
 import { MidnightMath } from "../../../src/libraries/MidnightMath.sol";
 
-import { MockMidnightHost } from "../../mocks/MockMidnightHost.sol";
+import { MockMidnightController } from "../../mocks/MockMidnightController.sol";
 import { MockRateLimits }   from "../../mocks/MockRateLimits.sol";
 
 import { OpcodeScan } from "../../utils/OpcodeScan.sol";
@@ -48,7 +48,7 @@ contract MidnightRatifierTestBase is Test {
     address internal quoter;
 
     MockRateLimits   internal rateLimits;
-    MockMidnightHost internal controller;
+    MockMidnightController internal controller;
     MidnightRatifier internal ratifier;
 
     uint256 internal marketMaturity;
@@ -57,7 +57,7 @@ contract MidnightRatifierTestBase is Test {
         quoter = vm.addr(quoterKey);
 
         rateLimits = new MockRateLimits();
-        controller = new MockMidnightHost(proxy, rateLimits);
+        controller = new MockMidnightController(proxy, rateLimits);
 
         ratifier = new MidnightRatifier(
             admin,

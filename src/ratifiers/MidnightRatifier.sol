@@ -15,9 +15,23 @@ import { MidnightOfferHash } from "../libraries/MidnightOfferHash.sol";
 contract MidnightRatifier is AccessControl {
 
     /**********************************************************************************************/
+    /*** Events                                                                                 ***/
+    /**********************************************************************************************/
+
+    event Frozen();
+    event Unfrozen();
+
+    event ManagerRemoved(address indexed manager);
+    event QuoterRemoved(address indexed quoter);
+
+    event OfferBlocked(bytes32 indexed offerDigest);
+    event OfferUnblocked(bytes32 indexed offerDigest);
+
+    /**********************************************************************************************/
     /*** Constants and Immutables                                                               ***/
     /**********************************************************************************************/
 
+    bytes32 public constant FREEZER_ROLE = keccak256("FREEZER_ROLE");
     bytes32 public constant MANAGER_ROLE = keccak256("MANAGER_ROLE");
     bytes32 public constant QUOTER_ROLE  = keccak256("QUOTER_ROLE");
 
@@ -35,6 +49,14 @@ contract MidnightRatifier is AccessControl {
     address public immutable controller;
 
     uint256 public immutable maxOfferWindow;
+
+    /**********************************************************************************************/
+    /*** Storage                                                                                ***/
+    /**********************************************************************************************/
+
+    bool public frozen;
+
+    mapping(bytes32 offerDigest => bool) public isOfferBlocked;
 
     /**********************************************************************************************/
     /*** Constructor                                                                            ***/
@@ -63,9 +85,78 @@ contract MidnightRatifier is AccessControl {
         _setRoleAdmin(QUOTER_ROLE, MANAGER_ROLE);
 
         _grantRole(DEFAULT_ADMIN_ROLE, admin_);
-        _grantRole(MANAGER_ROLE,       admin_);
 
         if (quoter_ != address(0)) _grantRole(QUOTER_ROLE, quoter_);
+    }
+
+    /**********************************************************************************************/
+    /*** Role Management                                                                        ***/
+    /**********************************************************************************************/
+
+    function grantRole(bytes32 role, address account) public override {
+        _checkRoleChange(role);
+        _grantRole(role, account);
+    }
+
+    function revokeRole(bytes32 role, address account) public override {
+        _checkRoleChange(role);
+        _revokeRole(role, account);
+    }
+
+    /**********************************************************************************************/
+    /*** Freezer Functions                                                                      ***/
+    /**********************************************************************************************/
+
+    function freeze() external onlyRole(FREEZER_ROLE) {
+        require(!frozen, "MidnightRatifier/already-frozen");
+
+        frozen = true;
+
+        emit Frozen();
+    }
+
+    function removeQuoter(address quoter) external onlyRole(FREEZER_ROLE) {
+        require(_revokeRole(QUOTER_ROLE, quoter), "MidnightRatifier/not-live-quoter");
+
+        emit QuoterRemoved(quoter);
+    }
+
+    function removeManager(address manager) external onlyRole(FREEZER_ROLE) {
+        require(_revokeRole(MANAGER_ROLE, manager), "MidnightRatifier/not-live-manager");
+
+        emit ManagerRemoved(manager);
+    }
+
+    function blockOffer(bytes32 offerDigest) external onlyRole(FREEZER_ROLE) {
+        require(!isOfferBlocked[offerDigest], "MidnightRatifier/offer-already-blocked");
+
+        isOfferBlocked[offerDigest] = true;
+
+        emit OfferBlocked(offerDigest);
+    }
+
+    function unblockOffer(bytes32 offerDigest) external {
+        require(
+            hasRole(FREEZER_ROLE, msg.sender) || hasRole(DEFAULT_ADMIN_ROLE, msg.sender),
+            "MidnightRatifier/not-freezer-or-admin"
+        );
+        require(isOfferBlocked[offerDigest], "MidnightRatifier/offer-not-blocked");
+
+        isOfferBlocked[offerDigest] = false;
+
+        emit OfferUnblocked(offerDigest);
+    }
+
+    /**********************************************************************************************/
+    /*** Admin Functions                                                                        ***/
+    /**********************************************************************************************/
+
+    function unfreeze() external onlyRole(DEFAULT_ADMIN_ROLE) {
+        require(frozen, "MidnightRatifier/not-frozen");
+
+        frozen = false;
+
+        emit Unfrozen();
     }
 
     /**********************************************************************************************/
@@ -77,7 +168,14 @@ contract MidnightRatifier is AccessControl {
         view
         returns (bytes32)
     {
-        _requireSignature(offer, ratifierData);
+        require(!frozen, "MidnightRatifier/frozen");
+
+        bytes32 offerDigest = digest(offer);
+
+        _requireSignature(offerDigest, ratifierData);
+
+        require(!isOfferBlocked[offerDigest], "MidnightRatifier/offer-blocked");
+
         _requireParties(offer);
         _requireLifetime(offer);
 
@@ -113,9 +211,13 @@ contract MidnightRatifier is AccessControl {
     /*** Internal Functions                                                                     ***/
     /**********************************************************************************************/
 
-    function _requireSignature(Offer memory offer, bytes memory ratifierData) internal view {
+    function _checkRoleChange(bytes32 role) internal view {
+        if (!hasRole(DEFAULT_ADMIN_ROLE, msg.sender)) _checkRole(getRoleAdmin(role));
+    }
+
+    function _requireSignature(bytes32 offerDigest, bytes memory ratifierData) internal view {
         require(
-            hasRole(QUOTER_ROLE, ECDSA.recover(digest(offer), ratifierData)),
+            hasRole(QUOTER_ROLE, ECDSA.recover(offerDigest, ratifierData)),
             "MidnightRatifier/invalid-signature"
         );
     }

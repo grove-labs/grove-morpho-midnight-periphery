@@ -164,16 +164,22 @@ contract MidnightRatifierConstructorTests is MidnightRatifierTestBase {
         assertEq(ratifier.maxOfferWindow(), MAX_OFFER_WINDOW);
 
         assertTrue(ratifier.hasRole(ratifier.DEFAULT_ADMIN_ROLE(), admin));
-        assertTrue(ratifier.hasRole(ratifier.MANAGER_ROLE(),       admin));
         assertTrue(ratifier.hasRole(ratifier.QUOTER_ROLE(),        quoter));
 
-        assertFalse(ratifier.hasRole(ratifier.QUOTER_ROLE(), admin));
+        assertFalse(ratifier.hasRole(ratifier.MANAGER_ROLE(), admin));
+        assertFalse(ratifier.hasRole(ratifier.QUOTER_ROLE(),  admin));
 
         assertEq(ratifier.getRoleAdmin(ratifier.MANAGER_ROLE()), ratifier.DEFAULT_ADMIN_ROLE());
         assertEq(ratifier.getRoleAdmin(ratifier.QUOTER_ROLE()),  ratifier.MANAGER_ROLE());
 
+        assertEq(ratifier.getRoleAdmin(ratifier.FREEZER_ROLE()), ratifier.DEFAULT_ADMIN_ROLE());
+
+        assertEq(ratifier.FREEZER_ROLE(), keccak256("FREEZER_ROLE"));
         assertEq(ratifier.MANAGER_ROLE(), keccak256("MANAGER_ROLE"));
         assertEq(ratifier.QUOTER_ROLE(),  keccak256("QUOTER_ROLE"));
+
+        assertFalse(ratifier.frozen());
+        assertFalse(ratifier.hasRole(ratifier.FREEZER_ROLE(), admin));
 
         assertEq(
             ratifier.CALLBACK_SUCCESS(),
@@ -191,9 +197,6 @@ contract MidnightRatifierConstructorTests is MidnightRatifierTestBase {
         emit IAccessControl.RoleGranted(bytes32(0), admin, address(this));
 
         vm.expectEmit(expected);
-        emit IAccessControl.RoleGranted(MANAGER_ROLE, admin, address(this));
-
-        vm.expectEmit(expected);
         emit IAccessControl.RoleGranted(QUOTER_ROLE, quoter, address(this));
 
         new MidnightRatifier(admin, midnight, proxy, address(controller), quoter, 1);
@@ -206,10 +209,9 @@ contract MidnightRatifierConstructorTests is MidnightRatifierTestBase {
             admin, midnight, proxy, address(controller), address(0), 1
         );
 
-        assertEq(vm.getRecordedLogs().length, 3);
+        assertEq(vm.getRecordedLogs().length, 2);
 
         assertFalse(bare.hasRole(QUOTER_ROLE, address(0)));
-        assertTrue(bare.hasRole(MANAGER_ROLE, admin));
     }
 
     function test_constructor_zeroAdmin() external {
@@ -269,22 +271,52 @@ contract MidnightRatifierRoleTests is MidnightRatifierTestBase {
         assertTrue(ratifier.hasRole(MANAGER_ROLE, manager));
     }
 
-    function test_admin_revokesOwnManagerRole() external {
-        vm.startPrank(admin);
-        ratifier.grantRole(MANAGER_ROLE, manager);
-        ratifier.revokeRole(MANAGER_ROLE, admin);
-        vm.stopPrank();
-
+    function test_admin_grantsAndRevokesQuoterWithoutManagerRole() external {
         assertFalse(ratifier.hasRole(MANAGER_ROLE, admin));
 
-        vm.prank(admin);
-        vm.expectRevert(_unauthorized(admin, MANAGER_ROLE));
-        ratifier.grantRole(QUOTER_ROLE, otherQuoter);
+        vm.expectEmit(address(ratifier));
+        emit IAccessControl.RoleGranted(QUOTER_ROLE, otherQuoter, admin);
 
-        vm.prank(manager);
+        vm.prank(admin);
         ratifier.grantRole(QUOTER_ROLE, otherQuoter);
 
         assertTrue(ratifier.hasRole(QUOTER_ROLE, otherQuoter));
+
+        vm.expectEmit(address(ratifier));
+        emit IAccessControl.RoleRevoked(QUOTER_ROLE, otherQuoter, admin);
+
+        vm.prank(admin);
+        ratifier.revokeRole(QUOTER_ROLE, otherQuoter);
+
+        assertFalse(ratifier.hasRole(QUOTER_ROLE, otherQuoter));
+    }
+
+    function test_admin_revokesManager() external {
+        vm.startPrank(admin);
+        ratifier.grantRole(MANAGER_ROLE, manager);
+        ratifier.revokeRole(MANAGER_ROLE, manager);
+        vm.stopPrank();
+
+        assertFalse(ratifier.hasRole(MANAGER_ROLE, manager));
+
+        vm.prank(manager);
+        vm.expectRevert(_unauthorized(manager, MANAGER_ROLE));
+        ratifier.grantRole(QUOTER_ROLE, otherQuoter);
+    }
+
+    function test_manager_cannotRevokeFreezerOrAdmin() external {
+        vm.prank(admin);
+        ratifier.grantRole(MANAGER_ROLE, manager);
+
+        vm.startPrank(manager);
+
+        vm.expectRevert(_unauthorized(manager, bytes32(0)));
+        ratifier.revokeRole(keccak256("FREEZER_ROLE"), makeAddr("freezer"));
+
+        vm.expectRevert(_unauthorized(manager, bytes32(0)));
+        ratifier.revokeRole(bytes32(0), admin);
+
+        vm.stopPrank();
     }
 
     function test_manager_cannotGrantManager() external {

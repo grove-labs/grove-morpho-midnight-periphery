@@ -819,6 +819,90 @@ contract MidnightMakerAuthorizationIntegrationTests is MidnightMakerIntegrationT
 
 }
 
+contract MidnightMakerCircuitBreakerIntegrationTests is MidnightMakerIntegrationTestBase {
+
+    address internal freezer = makeAddr("freezer");
+
+    function setUp() public override {
+        super.setUp();
+
+        bytes32 freezerRole = ratifier.FREEZER_ROLE();
+
+        vm.prank(admin);
+        ratifier.grantRole(freezerRole, freezer);
+    }
+
+    function _ladder() internal view returns (Offer[5] memory offers) {
+        for (uint256 i; i < 5; ++i) {
+            offers[i] = _buyOffer(BUY_TICK - 8 * i);
+        }
+    }
+
+    function test_freeze_stopsMakerFillsUntilAdminUnfreezes() external {
+        vm.prank(freezer);
+        ratifier.freeze();
+
+        _expectTakeRevert(
+            _buyOffer(BUY_TICK), FILL_UNITS, borrower, bytes("MidnightRatifier/frozen")
+        );
+
+        vm.prank(admin);
+        ratifier.unfreeze();
+
+        _take(_buyOffer(BUY_TICK), FILL_UNITS, borrower);
+
+        assertEq(_credit(proxy), FILL_UNITS);
+    }
+
+    function test_removeQuoter_stopsItsOffers() external {
+        vm.prank(freezer);
+        ratifier.removeQuoter(vm.addr(quoterKey));
+
+        _expectTakeRevert(
+            _buyOffer(BUY_TICK), FILL_UNITS, borrower, bytes("MidnightRatifier/invalid-signature")
+        );
+    }
+
+    function test_blockOneOfFiveOffersInAGroup() external {
+        Offer[5] memory offers = _ladder();
+
+        bytes32 blocked = ratifier.digest(offers[2]);
+
+        vm.prank(freezer);
+        ratifier.blockOffer(blocked);
+
+        _expectTakeRevert(offers[2], FILL_UNITS, borrower, bytes("MidnightRatifier/offer-blocked"));
+
+        for (uint256 i; i < 5; ++i) {
+            if (i != 2) _take(offers[i], FILL_UNITS, borrower);
+        }
+
+        assertEq(IMidnight(midnight).consumed(proxy, BUY_GROUP), 4 * FILL_UNITS);
+        assertEq(_credit(proxy), 4 * FILL_UNITS);
+
+        vm.prank(freezer);
+        ratifier.unblockOffer(blocked);
+
+        _take(offers[2], FILL_UNITS, borrower);
+
+        assertEq(IMidnight(midnight).consumed(proxy, BUY_GROUP), 5 * FILL_UNITS);
+    }
+
+    function test_freeze_stopsMakerSells() external {
+        _buyIn(FILL_UNITS);
+
+        vm.prank(freezer);
+        ratifier.freeze();
+
+        _expectTakeRevert(
+            _sellOffer(TICK_99), FILL_UNITS, lender, bytes("MidnightRatifier/frozen")
+        );
+
+        assertEq(_credit(proxy), FILL_UNITS);
+    }
+
+}
+
 contract AcceptAllRatifier {
 
     function isRatified(Offer memory, bytes memory, address) external pure returns (bytes32) {

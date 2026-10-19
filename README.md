@@ -16,6 +16,18 @@ ALM `ForeignController` and the diamond-pau `MidnightFacet`.
 The controller enforces the economics of every fill: price limits, fees and rate limits. The
 expected controller interface is in `src/interfaces/IMidnightController.sol`.
 
+## Circuit breakers
+
+The ratifier has a freezer role, granted by the admin, for fast incident response:
+
+- **Freeze** stops the ratifier from approving any offer. Only the admin can unfreeze.
+- **Block** rejects one specific offer by its EIP-712 digest. The freezer or the admin can
+  unblock it.
+- **Remove a quoter or manager** revokes the role without a governance vote.
+
+The admin can grant and revoke every role directly, including quoters, without holding the
+manager role.
+
 ## Development
 
 ```

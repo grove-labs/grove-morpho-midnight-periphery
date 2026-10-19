@@ -59,10 +59,6 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
         controller = controller_;
     }
 
-    /**********************************************************************************************/
-    /*** Modifiers                                                                              ***/
-    /**********************************************************************************************/
-
     modifier onlyMidnight() {
         require(msg.sender == midnight, NotMidnight());
         _;

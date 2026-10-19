@@ -131,7 +131,7 @@ contract MidnightRatifier is AccessControl {
     }
 
     /**********************************************************************************************/
-    /*** Freezer Functions                                                                      ***/
+    /*** Circuit Breakers                                                                       ***/
     /**********************************************************************************************/
 
     function freeze() external onlyRole(FREEZER_ROLE) {
@@ -174,10 +174,6 @@ contract MidnightRatifier is AccessControl {
         emit OfferUnblocked(offerDigest);
     }
 
-    /**********************************************************************************************/
-    /*** Admin Functions                                                                        ***/
-    /**********************************************************************************************/
-
     function unfreeze() external onlyRole(DEFAULT_ADMIN_ROLE) {
         require(frozen, NotFrozen());
 
@@ -187,7 +183,7 @@ contract MidnightRatifier is AccessControl {
     }
 
     /**********************************************************************************************/
-    /*** Midnight Ratification                                                                  ***/
+    /*** View Functions                                                                         ***/
     /**********************************************************************************************/
 
     function isRatified(Offer memory offer, bytes memory ratifierData, address)
@@ -213,10 +209,6 @@ contract MidnightRatifier is AccessControl {
 
         return CALLBACK_SUCCESS;
     }
-
-    /**********************************************************************************************/
-    /*** View Functions                                                                         ***/
-    /**********************************************************************************************/
 
     function domainSeparator() public view returns (bytes32) {
         return keccak256(
@@ -250,7 +242,7 @@ contract MidnightRatifier is AccessControl {
         require(offer.ratifier        == address(this), NotOurRatifier());
         require(offer.market.midnight == midnight,      InvalidMidnight());
 
-        // Upstream requires the unused receiver to be zero (Midnight.sol#L382-385).
+        // Midnight requires the unused receiver to be zero.
         require(
             offer.receiverIfMakerIsSeller == (offer.buy ? address(0) : proxy),
             InvalidReceiver()

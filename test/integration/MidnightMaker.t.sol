@@ -695,7 +695,7 @@ contract MidnightMakerAuthorizationIntegrationTests is MidnightMakerIntegrationT
         vm.prank(admin);
         ratifier.revokeRole(quoterRole, vm.addr(quoterKey));
 
-        vm.expectRevert("MidnightRatifier/invalid-signature");
+        vm.expectRevert(MidnightRatifier.InvalidSignature.selector);
         vm.prank(borrower);
         IMidnightStructs(midnight).take(
             offer, signature, FILL_UNITS, borrower, borrower, address(0), ""
@@ -709,7 +709,7 @@ contract MidnightMakerAuthorizationIntegrationTests is MidnightMakerIntegrationT
 
         offer.tick = TICK_98;
 
-        vm.expectRevert("MidnightRatifier/invalid-signature");
+        vm.expectRevert(MidnightRatifier.InvalidSignature.selector);
         vm.prank(borrower);
         IMidnightStructs(midnight).take(
             offer, signature, FILL_UNITS, borrower, borrower, address(0), ""
@@ -732,7 +732,10 @@ contract MidnightMakerAuthorizationIntegrationTests is MidnightMakerIntegrationT
         controller.setDesignatedGroups(_marketId(), keccak256("next-buy"), SELL_GROUP);
 
         _expectTakeRevert(
-            _buyOffer(BUY_TICK), FILL_UNITS, borrower, bytes("MidnightRatifier/wrong-group")
+            _buyOffer(BUY_TICK),
+            FILL_UNITS,
+            borrower,
+            abi.encodeWithSelector(MidnightRatifier.WrongGroup.selector)
         );
     }
 
@@ -743,7 +746,7 @@ contract MidnightMakerAuthorizationIntegrationTests is MidnightMakerIntegrationT
             _buyOffer(BUY_TICK),
             FILL_UNITS,
             borrower,
-            bytes("MidnightRatifier/callback-not-allowed")
+            abi.encodeWithSelector(MidnightRatifier.CallbackNotAllowed.selector)
         );
     }
 
@@ -753,7 +756,10 @@ contract MidnightMakerAuthorizationIntegrationTests is MidnightMakerIntegrationT
         offer.callback = address(0);
 
         _expectTakeRevert(
-            offer, FILL_UNITS, borrower, bytes("MidnightRatifier/callback-not-allowed")
+            offer,
+            FILL_UNITS,
+            borrower,
+            abi.encodeWithSelector(MidnightRatifier.CallbackNotAllowed.selector)
         );
     }
 
@@ -777,7 +783,10 @@ contract MidnightMakerAuthorizationIntegrationTests is MidnightMakerIntegrationT
         offer.expiry = offer.start + MAX_OFFER_WINDOW + 1;
 
         _expectTakeRevert(
-            offer, FILL_UNITS, borrower, bytes("MidnightRatifier/offer-window-too-long")
+            offer,
+            FILL_UNITS,
+            borrower,
+            abi.encodeWithSelector(MidnightRatifier.OfferWindowTooLong.selector)
         );
     }
 
@@ -791,7 +800,12 @@ contract MidnightMakerAuthorizationIntegrationTests is MidnightMakerIntegrationT
 
         offer.maker = attacker;
 
-        _expectTakeRevert(offer, FILL_UNITS, borrower, bytes("MidnightRatifier/maker-not-proxy"));
+        _expectTakeRevert(
+            offer,
+            FILL_UNITS,
+            borrower,
+            abi.encodeWithSelector(MidnightRatifier.MakerNotProxy.selector)
+        );
     }
 
     function test_attack_strangerTakerUsingOurStrategy() external {
@@ -808,7 +822,7 @@ contract MidnightMakerAuthorizationIntegrationTests is MidnightMakerIntegrationT
 
         uint256 proxyBefore = loanToken.balanceOf(proxy);
 
-        vm.expectRevert("ProxyBasicFillStrategy/buyer-not-proxy");
+        vm.expectRevert(ProxyBasicFillStrategy.BuyerNotProxy.selector);
         vm.prank(attacker);
         IMidnightStructs(midnight).take(
             offer, "", FILL_UNITS, attacker, address(0), address(strategy), ""
@@ -843,7 +857,10 @@ contract MidnightMakerCircuitBreakerIntegrationTests is MidnightMakerIntegration
         ratifier.freeze();
 
         _expectTakeRevert(
-            _buyOffer(BUY_TICK), FILL_UNITS, borrower, bytes("MidnightRatifier/frozen")
+            _buyOffer(BUY_TICK),
+            FILL_UNITS,
+            borrower,
+            abi.encodeWithSelector(MidnightRatifier.RatifierFrozen.selector)
         );
 
         vm.prank(admin);
@@ -859,7 +876,10 @@ contract MidnightMakerCircuitBreakerIntegrationTests is MidnightMakerIntegration
         ratifier.removeQuoter(vm.addr(quoterKey));
 
         _expectTakeRevert(
-            _buyOffer(BUY_TICK), FILL_UNITS, borrower, bytes("MidnightRatifier/invalid-signature")
+            _buyOffer(BUY_TICK),
+            FILL_UNITS,
+            borrower,
+            abi.encodeWithSelector(MidnightRatifier.InvalidSignature.selector)
         );
     }
 
@@ -871,7 +891,12 @@ contract MidnightMakerCircuitBreakerIntegrationTests is MidnightMakerIntegration
         vm.prank(freezer);
         ratifier.blockOffer(blocked);
 
-        _expectTakeRevert(offers[2], FILL_UNITS, borrower, bytes("MidnightRatifier/offer-blocked"));
+        _expectTakeRevert(
+            offers[2],
+            FILL_UNITS,
+            borrower,
+            abi.encodeWithSelector(MidnightRatifier.OfferIsBlocked.selector)
+        );
 
         for (uint256 i; i < 5; ++i) {
             if (i != 2) _take(offers[i], FILL_UNITS, borrower);
@@ -895,7 +920,10 @@ contract MidnightMakerCircuitBreakerIntegrationTests is MidnightMakerIntegration
         ratifier.freeze();
 
         _expectTakeRevert(
-            _sellOffer(TICK_99), FILL_UNITS, lender, bytes("MidnightRatifier/frozen")
+            _sellOffer(TICK_99),
+            FILL_UNITS,
+            lender,
+            abi.encodeWithSelector(MidnightRatifier.RatifierFrozen.selector)
         );
 
         assertEq(_credit(proxy), FILL_UNITS);

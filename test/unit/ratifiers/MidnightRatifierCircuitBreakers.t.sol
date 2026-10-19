@@ -111,15 +111,15 @@ contract MidnightRatifierFreezeTests is MidnightRatifierCircuitBreakerTestBase {
 
         assertTrue(ratifier.frozen());
 
-        _assertRejected(_buyOffer(),  "MidnightRatifier/frozen");
-        _assertRejected(_sellOffer(), "MidnightRatifier/frozen");
+        _assertRejected(_buyOffer(),  MidnightRatifier.RatifierFrozen.selector);
+        _assertRejected(_sellOffer(), MidnightRatifier.RatifierFrozen.selector);
     }
 
     function test_freeze_alreadyFrozen() external {
         _freeze();
 
         vm.prank(freezer);
-        vm.expectRevert("MidnightRatifier/already-frozen");
+        vm.expectRevert(MidnightRatifier.AlreadyFrozen.selector);
         ratifier.freeze();
     }
 
@@ -130,7 +130,7 @@ contract MidnightRatifierFreezeTests is MidnightRatifierCircuitBreakerTestBase {
 
         bytes memory signature = _signWith(offer, 0xBAD);
 
-        vm.expectRevert("MidnightRatifier/frozen");
+        vm.expectRevert(MidnightRatifier.RatifierFrozen.selector);
         ratifier.isRatified(offer, signature, taker);
     }
 
@@ -159,7 +159,7 @@ contract MidnightRatifierFreezeTests is MidnightRatifierCircuitBreakerTestBase {
 
     function test_unfreeze_notFrozen() external {
         vm.prank(admin);
-        vm.expectRevert("MidnightRatifier/not-frozen");
+        vm.expectRevert(MidnightRatifier.NotFrozen.selector);
         ratifier.unfreeze();
     }
 
@@ -204,7 +204,7 @@ contract MidnightRatifierRemoveQuoterTests is MidnightRatifierCircuitBreakerTest
 
         assertFalse(ratifier.hasRole(QUOTER_ROLE, quoter));
 
-        vm.expectRevert("MidnightRatifier/invalid-signature");
+        vm.expectRevert(MidnightRatifier.InvalidSignature.selector);
         ratifier.isRatified(offer, signature, taker);
 
         assertEq(ratifier.isRatified(offer, otherSignature, taker), ratifier.CALLBACK_SUCCESS());
@@ -212,7 +212,7 @@ contract MidnightRatifierRemoveQuoterTests is MidnightRatifierCircuitBreakerTest
 
     function test_removeQuoter_notLiveQuoter() external {
         vm.prank(freezer);
-        vm.expectRevert("MidnightRatifier/not-live-quoter");
+        vm.expectRevert(MidnightRatifier.NotLiveQuoter.selector);
         ratifier.removeQuoter(makeAddr("notAQuoter"));
     }
 
@@ -271,13 +271,13 @@ contract MidnightRatifierRemoveManagerTests is MidnightRatifierCircuitBreakerTes
 
     function test_removeManager_adminIsNotAManager() external {
         vm.prank(freezer);
-        vm.expectRevert("MidnightRatifier/not-live-manager");
+        vm.expectRevert(MidnightRatifier.NotLiveManager.selector);
         ratifier.removeManager(admin);
     }
 
     function test_removeManager_notLiveManager() external {
         vm.prank(freezer);
-        vm.expectRevert("MidnightRatifier/not-live-manager");
+        vm.expectRevert(MidnightRatifier.NotLiveManager.selector);
         ratifier.removeManager(makeAddr("notAManager"));
     }
 
@@ -312,7 +312,7 @@ contract MidnightRatifierBlockOfferTests is MidnightRatifierCircuitBreakerTestBa
 
         assertTrue(ratifier.isOfferBlocked(offerDigest));
 
-        _assertRejected(blocked, "MidnightRatifier/offer-blocked");
+        _assertRejected(blocked, MidnightRatifier.OfferIsBlocked.selector);
         _assertRatified(sibling);
         _assertRatified(_sellOffer());
     }
@@ -323,7 +323,7 @@ contract MidnightRatifierBlockOfferTests is MidnightRatifierCircuitBreakerTestBa
         _block(offerDigest);
 
         vm.prank(freezer);
-        vm.expectRevert("MidnightRatifier/offer-already-blocked");
+        vm.expectRevert(MidnightRatifier.OfferAlreadyBlocked.selector);
         ratifier.blockOffer(offerDigest);
     }
 
@@ -334,7 +334,7 @@ contract MidnightRatifierBlockOfferTests is MidnightRatifierCircuitBreakerTestBa
 
         bytes memory otherSignature = _signWith(offer, otherQuoterKey);
 
-        vm.expectRevert("MidnightRatifier/offer-blocked");
+        vm.expectRevert(MidnightRatifier.OfferIsBlocked.selector);
         ratifier.isRatified(offer, otherSignature, taker);
     }
 
@@ -355,7 +355,7 @@ contract MidnightRatifierBlockOfferTests is MidnightRatifierCircuitBreakerTestBa
 
         bytes memory signature = _signWith(offer, 0xBAD);
 
-        vm.expectRevert("MidnightRatifier/invalid-signature");
+        vm.expectRevert(MidnightRatifier.InvalidSignature.selector);
         ratifier.isRatified(offer, signature, taker);
     }
 
@@ -365,11 +365,11 @@ contract MidnightRatifierBlockOfferTests is MidnightRatifierCircuitBreakerTestBa
         _block(offerDigest);
 
         vm.prank(manager);
-        vm.expectRevert("MidnightRatifier/not-freezer-or-admin");
+        vm.expectRevert(MidnightRatifier.NotFreezerOrAdmin.selector);
         ratifier.unblockOffer(offerDigest);
 
         vm.prank(quoter);
-        vm.expectRevert("MidnightRatifier/not-freezer-or-admin");
+        vm.expectRevert(MidnightRatifier.NotFreezerOrAdmin.selector);
         ratifier.unblockOffer(offerDigest);
     }
 
@@ -408,7 +408,7 @@ contract MidnightRatifierBlockOfferTests is MidnightRatifierCircuitBreakerTestBa
         bytes32 offerDigest = ratifier.digest(_buyOffer());
 
         vm.prank(freezer);
-        vm.expectRevert("MidnightRatifier/offer-not-blocked");
+        vm.expectRevert(MidnightRatifier.OfferNotBlocked.selector);
         ratifier.unblockOffer(offerDigest);
     }
 

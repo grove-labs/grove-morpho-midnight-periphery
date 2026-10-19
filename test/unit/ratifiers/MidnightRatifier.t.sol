@@ -139,17 +139,17 @@ contract MidnightRatifierTestBase is Test {
         assertEq(ratifier.isRatified(offer, _sign(offer), taker), ratifier.CALLBACK_SUCCESS());
     }
 
-    function _assertRejected(Offer memory offer, string memory reason) internal {
+    function _assertRejected(Offer memory offer, bytes4 reason) internal {
         bytes memory signature = _sign(offer);
 
-        vm.expectRevert(bytes(reason));
+        vm.expectRevert(reason);
         ratifier.isRatified(offer, signature, taker);
     }
 
     function _assertTampered(Offer memory mutated) internal {
         bytes memory signature = _sign(_buyOffer());
 
-        vm.expectRevert("MidnightRatifier/invalid-signature");
+        vm.expectRevert(MidnightRatifier.InvalidSignature.selector);
         ratifier.isRatified(mutated, signature, taker);
     }
 
@@ -215,27 +215,27 @@ contract MidnightRatifierConstructorTests is MidnightRatifierTestBase {
     }
 
     function test_constructor_zeroAdmin() external {
-        vm.expectRevert("MidnightRatifier/zero-admin");
+        vm.expectRevert(MidnightRatifier.ZeroAdmin.selector);
         new MidnightRatifier(address(0), midnight, proxy, address(controller), quoter, 1);
     }
 
     function test_constructor_zeroMidnight() external {
-        vm.expectRevert("MidnightRatifier/zero-midnight");
+        vm.expectRevert(MidnightRatifier.ZeroMidnight.selector);
         new MidnightRatifier(admin, address(0), proxy, address(controller), quoter, 1);
     }
 
     function test_constructor_zeroProxy() external {
-        vm.expectRevert("MidnightRatifier/zero-proxy");
+        vm.expectRevert(MidnightRatifier.ZeroProxy.selector);
         new MidnightRatifier(admin, midnight, address(0), address(controller), quoter, 1);
     }
 
     function test_constructor_zeroController() external {
-        vm.expectRevert("MidnightRatifier/zero-controller");
+        vm.expectRevert(MidnightRatifier.ZeroController.selector);
         new MidnightRatifier(admin, midnight, proxy, address(0), quoter, 1);
     }
 
     function test_constructor_zeroMaxOfferWindow() external {
-        vm.expectRevert("MidnightRatifier/zero-max-offer-window");
+        vm.expectRevert(MidnightRatifier.ZeroMaxOfferWindow.selector);
         new MidnightRatifier(admin, midnight, proxy, address(controller), quoter, 0);
     }
 
@@ -392,7 +392,7 @@ contract MidnightRatifierRoleTests is MidnightRatifierTestBase {
 
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(quoterKey, bare.digest(offer));
 
-        vm.expectRevert("MidnightRatifier/invalid-signature");
+        vm.expectRevert(MidnightRatifier.InvalidSignature.selector);
         bare.isRatified(offer, abi.encodePacked(r, s, v), taker);
 
         vm.prank(admin);
@@ -415,10 +415,10 @@ contract MidnightRatifierRoleTests is MidnightRatifierTestBase {
         vm.prank(admin);
         ratifier.revokeRole(QUOTER_ROLE, quoter);
 
-        vm.expectRevert("MidnightRatifier/invalid-signature");
+        vm.expectRevert(MidnightRatifier.InvalidSignature.selector);
         ratifier.isRatified(buy, buySignature, taker);
 
-        vm.expectRevert("MidnightRatifier/invalid-signature");
+        vm.expectRevert(MidnightRatifier.InvalidSignature.selector);
         ratifier.isRatified(sell, sellSignature, taker);
 
         assertEq(
@@ -435,7 +435,7 @@ contract MidnightRatifierRoleTests is MidnightRatifierTestBase {
         vm.prank(quoter);
         ratifier.renounceRole(QUOTER_ROLE, quoter);
 
-        vm.expectRevert("MidnightRatifier/invalid-signature");
+        vm.expectRevert(MidnightRatifier.InvalidSignature.selector);
         ratifier.isRatified(offer, signature, taker);
     }
 
@@ -449,7 +449,7 @@ contract MidnightRatifierRoleTests is MidnightRatifierTestBase {
 
         bytes memory signature = _signWith(offer, admin2Key);
 
-        vm.expectRevert("MidnightRatifier/invalid-signature");
+        vm.expectRevert(MidnightRatifier.InvalidSignature.selector);
         ratifier.isRatified(offer, signature, taker);
     }
 
@@ -514,7 +514,7 @@ contract MidnightRatifierSignatureTests is MidnightRatifierTestBase {
 
         bytes memory signature = _signWith(offer, 0xBAD);
 
-        vm.expectRevert("MidnightRatifier/invalid-signature");
+        vm.expectRevert(MidnightRatifier.InvalidSignature.selector);
         ratifier.isRatified(offer, signature, taker);
     }
 
@@ -539,7 +539,7 @@ contract MidnightRatifierSignatureTests is MidnightRatifierTestBase {
 
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(quoterKey, other.digest(offer));
 
-        vm.expectRevert("MidnightRatifier/invalid-signature");
+        vm.expectRevert(MidnightRatifier.InvalidSignature.selector);
         ratifier.isRatified(offer, abi.encodePacked(r, s, v), taker);
     }
 
@@ -554,7 +554,7 @@ contract MidnightRatifierSignatureTests is MidnightRatifierTestBase {
 
         bytes memory signature = _signWith(offer, 0xBAD);
 
-        vm.expectRevert("MidnightRatifier/invalid-signature");
+        vm.expectRevert(MidnightRatifier.InvalidSignature.selector);
         ratifier.isRatified(offer, signature, taker);
     }
 
@@ -638,38 +638,38 @@ contract MidnightRatifierIdentityTests is MidnightRatifierTestBase {
         Offer memory offer = _buyOffer();
         offer.maker = makeAddr("attacker");
 
-        _assertRejected(offer, "MidnightRatifier/maker-not-proxy");
+        _assertRejected(offer, MidnightRatifier.MakerNotProxy.selector);
     }
 
     function test_isRatified_notOurRatifier() external {
         Offer memory offer = _buyOffer();
         offer.ratifier = makeAddr("otherRatifier");
 
-        _assertRejected(offer, "MidnightRatifier/not-our-ratifier");
+        _assertRejected(offer, MidnightRatifier.NotOurRatifier.selector);
     }
 
     function test_isRatified_invalidMidnight() external {
         Offer memory offer = _buyOffer();
         offer.market.midnight = makeAddr("otherMidnight");
 
-        _assertRejected(offer, "MidnightRatifier/invalid-midnight");
+        _assertRejected(offer, MidnightRatifier.InvalidMidnight.selector);
     }
 
     function test_isRatified_sellReceiverNotProxy() external {
         Offer memory offer = _sellOffer();
 
         offer.receiverIfMakerIsSeller = makeAddr("attacker");
-        _assertRejected(offer, "MidnightRatifier/invalid-receiver");
+        _assertRejected(offer, MidnightRatifier.InvalidReceiver.selector);
 
         offer.receiverIfMakerIsSeller = address(0);
-        _assertRejected(offer, "MidnightRatifier/invalid-receiver");
+        _assertRejected(offer, MidnightRatifier.InvalidReceiver.selector);
     }
 
     function test_isRatified_buyReceiverNotZero() external {
         Offer memory offer = _buyOffer();
 
         offer.receiverIfMakerIsSeller = proxy;
-        _assertRejected(offer, "MidnightRatifier/invalid-receiver");
+        _assertRejected(offer, MidnightRatifier.InvalidReceiver.selector);
     }
 
 }
@@ -683,14 +683,14 @@ contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
         _assertRatified(offer);
 
         vm.warp(offer.expiry + 1);
-        _assertRejected(offer, "MidnightRatifier/offer-expired");
+        _assertRejected(offer, MidnightRatifier.OfferExpired.selector);
     }
 
     function test_isRatified_offerWindowInverted() external {
         Offer memory offer = _buyOffer();
         offer.start = offer.expiry + 1;
 
-        _assertRejected(offer, "MidnightRatifier/offer-window-inverted");
+        _assertRejected(offer, MidnightRatifier.OfferWindowInverted.selector);
     }
 
     function test_isRatified_offerWindowTooLongBoundary() external {
@@ -700,7 +700,7 @@ contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
         _assertRatified(offer);
 
         offer.expiry = offer.start + MAX_OFFER_WINDOW + 1;
-        _assertRejected(offer, "MidnightRatifier/offer-window-too-long");
+        _assertRejected(offer, MidnightRatifier.OfferWindowTooLong.selector);
     }
 
     function test_isRatified_windowStraddlingMaturity() external {
@@ -740,7 +740,7 @@ contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
         Offer memory offer = _buyOffer();
         offer.group = 0;
 
-        _assertRejected(offer, "MidnightRatifier/group-not-designated");
+        _assertRejected(offer, MidnightRatifier.GroupNotDesignated.selector);
         _assertRatified(_sellOffer());
     }
 
@@ -750,7 +750,7 @@ contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
         Offer memory offer = _sellOffer();
         offer.group = 0;
 
-        _assertRejected(offer, "MidnightRatifier/group-not-designated");
+        _assertRejected(offer, MidnightRatifier.GroupNotDesignated.selector);
         _assertRatified(_buyOffer());
     }
 
@@ -758,27 +758,27 @@ contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
         Offer memory buy = _buyOffer();
         buy.group = SELL_GROUP;
 
-        _assertRejected(buy, "MidnightRatifier/wrong-group");
+        _assertRejected(buy, MidnightRatifier.WrongGroup.selector);
 
         Offer memory sell = _sellOffer();
         sell.group = BUY_GROUP;
 
-        _assertRejected(sell, "MidnightRatifier/wrong-group");
+        _assertRejected(sell, MidnightRatifier.WrongGroup.selector);
     }
 
     function test_isRatified_buyCallbackNotAllowed() external {
         Offer memory offer = _buyOffer();
         offer.callback = makeAddr("rogueStrategy");
 
-        _assertRejected(offer, "MidnightRatifier/callback-not-allowed");
+        _assertRejected(offer, MidnightRatifier.CallbackNotAllowed.selector);
     }
 
     function test_isRatified_callbackWhitelistIsPerMarket() external {
         controller.setCallbackAllowed(keccak256("otherMarket"), strategy, true);
         controller.setCallbackAllowed(_marketId(),              strategy, false);
 
-        _assertRejected(_buyOffer(),  "MidnightRatifier/callback-not-allowed");
-        _assertRejected(_sellOffer(), "MidnightRatifier/callback-not-allowed");
+        _assertRejected(_buyOffer(),  MidnightRatifier.CallbackNotAllowed.selector);
+        _assertRejected(_sellOffer(), MidnightRatifier.CallbackNotAllowed.selector);
     }
 
     function test_isRatified_secondAllowedCallback() external {
@@ -800,21 +800,21 @@ contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
         Offer memory offer = _buyOffer();
         offer.callback = address(0);
 
-        _assertRejected(offer, "MidnightRatifier/callback-not-allowed");
+        _assertRejected(offer, MidnightRatifier.CallbackNotAllowed.selector);
     }
 
     function test_isRatified_sellCallbackNotAllowed() external {
         Offer memory offer = _sellOffer();
         offer.callback = makeAddr("rogueStrategy");
 
-        _assertRejected(offer, "MidnightRatifier/callback-not-allowed");
+        _assertRejected(offer, MidnightRatifier.CallbackNotAllowed.selector);
     }
 
     function test_isRatified_sellNoCallback() external {
         Offer memory offer = _sellOffer();
         offer.callback = address(0);
 
-        _assertRejected(offer, "MidnightRatifier/callback-not-allowed");
+        _assertRejected(offer, MidnightRatifier.CallbackNotAllowed.selector);
     }
 
 }
@@ -830,25 +830,25 @@ contract MidnightRatifierRetroactiveTests is MidnightRatifierTestBase {
         buySignature  = _sign(_buyOffer());
         sellSignature = _sign(_sellOffer());
 
-        _assertRestingBuy("");
-        _assertRestingSell("");
+        _assertRestingBuy(bytes4(0));
+        _assertRestingSell(bytes4(0));
     }
 
-    function _assertRestingBuy(string memory reason) internal {
+    function _assertRestingBuy(bytes4 reason) internal {
         _assertResting(_buyOffer(), buySignature, reason);
     }
 
-    function _assertRestingSell(string memory reason) internal {
+    function _assertRestingSell(bytes4 reason) internal {
         _assertResting(_sellOffer(), sellSignature, reason);
     }
 
-    function _assertResting(Offer memory offer, bytes memory signature, string memory reason)
+    function _assertResting(Offer memory offer, bytes memory signature, bytes4 reason)
         internal
     {
-        if (bytes(reason).length == 0) {
+        if (reason == bytes4(0)) {
             assertEq(ratifier.isRatified(offer, signature, taker), ratifier.CALLBACK_SUCCESS());
         } else {
-            vm.expectRevert(bytes(reason));
+            vm.expectRevert(reason);
             ratifier.isRatified(offer, signature, taker);
         }
     }
@@ -856,15 +856,15 @@ contract MidnightRatifierRetroactiveTests is MidnightRatifierTestBase {
     function test_rotatingGroupsVoidsRestingOffers() external {
         controller.setDesignatedGroups(_marketId(), keccak256("buy-2"), keccak256("sell-2"));
 
-        _assertRestingBuy("MidnightRatifier/wrong-group");
-        _assertRestingSell("MidnightRatifier/wrong-group");
+        _assertRestingBuy(MidnightRatifier.WrongGroup.selector);
+        _assertRestingSell(MidnightRatifier.WrongGroup.selector);
     }
 
     function test_delistingCallbackVoidsRestingOffers() external {
         controller.setCallbackAllowed(_marketId(), strategy, false);
 
-        _assertRestingBuy("MidnightRatifier/callback-not-allowed");
-        _assertRestingSell("MidnightRatifier/callback-not-allowed");
+        _assertRestingBuy(MidnightRatifier.CallbackNotAllowed.selector);
+        _assertRestingSell(MidnightRatifier.CallbackNotAllowed.selector);
     }
 
 }
@@ -887,7 +887,7 @@ contract MidnightRatifierFuzzTests is MidnightRatifierTestBase {
 
         bytes memory signature = _signWith(offer, key);
 
-        vm.expectRevert("MidnightRatifier/invalid-signature");
+        vm.expectRevert(MidnightRatifier.InvalidSignature.selector);
         ratifier.isRatified(offer, signature, taker);
     }
 
@@ -931,11 +931,11 @@ contract MidnightRatifierFuzzTests is MidnightRatifierTestBase {
         offer.expiry = expiry;
 
         if (expiry < timestamp) {
-            _assertRejected(offer, "MidnightRatifier/offer-expired");
+            _assertRejected(offer, MidnightRatifier.OfferExpired.selector);
         } else if (expiry < start) {
-            _assertRejected(offer, "MidnightRatifier/offer-window-inverted");
+            _assertRejected(offer, MidnightRatifier.OfferWindowInverted.selector);
         } else if (expiry - start > MAX_OFFER_WINDOW) {
-            _assertRejected(offer, "MidnightRatifier/offer-window-too-long");
+            _assertRejected(offer, MidnightRatifier.OfferWindowTooLong.selector);
         } else {
             _assertRatified(offer);
         }
@@ -949,7 +949,7 @@ contract MidnightRatifierFuzzTests is MidnightRatifierTestBase {
         if (receiver == (buy ? address(0) : proxy)) {
             _assertRatified(offer);
         } else {
-            _assertRejected(offer, "MidnightRatifier/invalid-receiver");
+            _assertRejected(offer, MidnightRatifier.InvalidReceiver.selector);
         }
     }
 
@@ -960,7 +960,7 @@ contract MidnightRatifierFuzzTests is MidnightRatifierTestBase {
 
         offer.maker = maker;
 
-        _assertRejected(offer, "MidnightRatifier/maker-not-proxy");
+        _assertRejected(offer, MidnightRatifier.MakerNotProxy.selector);
     }
 
     function testFuzz_isRatified_group(bytes32 group, bool buy) external {
@@ -971,7 +971,7 @@ contract MidnightRatifierFuzzTests is MidnightRatifierTestBase {
         if (group == (buy ? BUY_GROUP : SELL_GROUP)) {
             _assertRatified(offer);
         } else {
-            _assertRejected(offer, "MidnightRatifier/wrong-group");
+            _assertRejected(offer, MidnightRatifier.WrongGroup.selector);
         }
     }
 
@@ -982,7 +982,7 @@ contract MidnightRatifierFuzzTests is MidnightRatifierTestBase {
 
         offer.callback = callback;
 
-        _assertRejected(offer, "MidnightRatifier/callback-not-allowed");
+        _assertRejected(offer, MidnightRatifier.CallbackNotAllowed.selector);
 
         controller.setCallbackAllowed(_marketId(), callback, true);
 
@@ -1019,7 +1019,7 @@ contract MidnightRatifierFuzzTests is MidnightRatifierTestBase {
 
         bytes memory signature = _sign(signed);
 
-        vm.expectRevert("MidnightRatifier/invalid-signature");
+        vm.expectRevert(MidnightRatifier.InvalidSignature.selector);
         ratifier.isRatified(other, signature, taker);
     }
 

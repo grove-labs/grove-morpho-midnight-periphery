@@ -26,6 +26,20 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
     event Rescued(address indexed token, uint256 amount);
 
     /**********************************************************************************************/
+    /*** Errors                                                                                 ***/
+    /**********************************************************************************************/
+
+    error ZeroController();
+    error ZeroMidnight();
+    error ZeroProxy();
+
+    error BuyerNotProxy();
+    error NotMidnight();
+    error NothingToRescue();
+    error ReceiverNotProxy();
+    error SellerNotProxy();
+
+    /**********************************************************************************************/
     /*** Constants and Immutables                                                               ***/
     /**********************************************************************************************/
 
@@ -36,9 +50,9 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
     address public immutable controller;
 
     constructor(address midnight_, address proxy_, address controller_) {
-        require(midnight_   != address(0), "ProxyBasicFillStrategy/zero-midnight");
-        require(proxy_      != address(0), "ProxyBasicFillStrategy/zero-proxy");
-        require(controller_ != address(0), "ProxyBasicFillStrategy/zero-controller");
+        require(midnight_   != address(0), ZeroMidnight());
+        require(proxy_      != address(0), ZeroProxy());
+        require(controller_ != address(0), ZeroController());
 
         midnight   = midnight_;
         proxy      = proxy_;
@@ -50,7 +64,7 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
     /**********************************************************************************************/
 
     modifier onlyMidnight() {
-        require(msg.sender == midnight, "ProxyBasicFillStrategy/not-midnight");
+        require(msg.sender == midnight, NotMidnight());
         _;
     }
 
@@ -72,7 +86,7 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
         onlyMidnight
         returns (bytes32)
     {
-        require(buyer == proxy, "ProxyBasicFillStrategy/buyer-not-proxy");
+        require(buyer == proxy, BuyerNotProxy());
 
         // Midnight calls back with zero on a consumed offer; reverting would fail the taker.
         if (buyerAssets == 0) return CALLBACK_SUCCESS;
@@ -105,8 +119,8 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
         onlyMidnight
         returns (bytes32)
     {
-        require(seller   == proxy, "ProxyBasicFillStrategy/seller-not-proxy");
-        require(receiver == proxy, "ProxyBasicFillStrategy/receiver-not-proxy");
+        require(seller   == proxy, SellerNotProxy());
+        require(receiver == proxy, ReceiverNotProxy());
 
         // Midnight calls back with zero on a consumed offer; reverting would fail the taker.
         if (units == 0) return CALLBACK_SUCCESS;
@@ -125,7 +139,7 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
     function rescue(address token) external nonReentrant {
         uint256 amount = IERC20(token).balanceOf(address(this));
 
-        require(amount != 0, "ProxyBasicFillStrategy/nothing-to-rescue");
+        require(amount != 0, NothingToRescue());
 
         IERC20(token).safeTransfer(proxy, amount);
 

@@ -27,6 +27,38 @@ contract MidnightRatifier is AccessControl {
     event OfferUnblocked(bytes32 indexed offerDigest);
 
     /**********************************************************************************************/
+    /*** Errors                                                                                 ***/
+    /**********************************************************************************************/
+
+    error ZeroAdmin();
+    error ZeroController();
+    error ZeroMaxOfferWindow();
+    error ZeroMidnight();
+    error ZeroProxy();
+
+    error AlreadyFrozen();
+    error NotFreezerOrAdmin();
+    error NotFrozen();
+    error NotLiveManager();
+    error NotLiveQuoter();
+    error OfferAlreadyBlocked();
+    error OfferNotBlocked();
+
+    error CallbackNotAllowed();
+    error GroupNotDesignated();
+    error InvalidMidnight();
+    error InvalidReceiver();
+    error InvalidSignature();
+    error MakerNotProxy();
+    error NotOurRatifier();
+    error OfferExpired();
+    error OfferIsBlocked();
+    error OfferWindowInverted();
+    error OfferWindowTooLong();
+    error RatifierFrozen();
+    error WrongGroup();
+
+    /**********************************************************************************************/
     /*** Constants and Immutables                                                               ***/
     /**********************************************************************************************/
 
@@ -65,11 +97,11 @@ contract MidnightRatifier is AccessControl {
         address quoter_,
         uint256 maxOfferWindow_
     ) {
-        require(admin_          != address(0), "MidnightRatifier/zero-admin");
-        require(midnight_       != address(0), "MidnightRatifier/zero-midnight");
-        require(proxy_          != address(0), "MidnightRatifier/zero-proxy");
-        require(controller_     != address(0), "MidnightRatifier/zero-controller");
-        require(maxOfferWindow_ != 0,          "MidnightRatifier/zero-max-offer-window");
+        require(admin_          != address(0), ZeroAdmin());
+        require(midnight_       != address(0), ZeroMidnight());
+        require(proxy_          != address(0), ZeroProxy());
+        require(controller_     != address(0), ZeroController());
+        require(maxOfferWindow_ != 0,          ZeroMaxOfferWindow());
 
         midnight   = midnight_;
         proxy      = proxy_;
@@ -103,7 +135,7 @@ contract MidnightRatifier is AccessControl {
     /**********************************************************************************************/
 
     function freeze() external onlyRole(FREEZER_ROLE) {
-        require(!frozen, "MidnightRatifier/already-frozen");
+        require(!frozen, AlreadyFrozen());
 
         frozen = true;
 
@@ -111,19 +143,19 @@ contract MidnightRatifier is AccessControl {
     }
 
     function removeQuoter(address quoter) external onlyRole(FREEZER_ROLE) {
-        require(_revokeRole(QUOTER_ROLE, quoter), "MidnightRatifier/not-live-quoter");
+        require(_revokeRole(QUOTER_ROLE, quoter), NotLiveQuoter());
 
         emit QuoterRemoved(quoter);
     }
 
     function removeManager(address manager) external onlyRole(FREEZER_ROLE) {
-        require(_revokeRole(MANAGER_ROLE, manager), "MidnightRatifier/not-live-manager");
+        require(_revokeRole(MANAGER_ROLE, manager), NotLiveManager());
 
         emit ManagerRemoved(manager);
     }
 
     function blockOffer(bytes32 offerDigest) external onlyRole(FREEZER_ROLE) {
-        require(!isOfferBlocked[offerDigest], "MidnightRatifier/offer-already-blocked");
+        require(!isOfferBlocked[offerDigest], OfferAlreadyBlocked());
 
         isOfferBlocked[offerDigest] = true;
 
@@ -133,9 +165,9 @@ contract MidnightRatifier is AccessControl {
     function unblockOffer(bytes32 offerDigest) external {
         require(
             hasRole(FREEZER_ROLE, msg.sender) || hasRole(DEFAULT_ADMIN_ROLE, msg.sender),
-            "MidnightRatifier/not-freezer-or-admin"
+            NotFreezerOrAdmin()
         );
-        require(isOfferBlocked[offerDigest], "MidnightRatifier/offer-not-blocked");
+        require(isOfferBlocked[offerDigest], OfferNotBlocked());
 
         isOfferBlocked[offerDigest] = false;
 
@@ -147,7 +179,7 @@ contract MidnightRatifier is AccessControl {
     /**********************************************************************************************/
 
     function unfreeze() external onlyRole(DEFAULT_ADMIN_ROLE) {
-        require(frozen, "MidnightRatifier/not-frozen");
+        require(frozen, NotFrozen());
 
         frozen = false;
 
@@ -163,13 +195,13 @@ contract MidnightRatifier is AccessControl {
         view
         returns (bytes32)
     {
-        require(!frozen, "MidnightRatifier/frozen");
+        require(!frozen, RatifierFrozen());
 
         bytes32 offerDigest = digest(offer);
 
         _requireSignature(offerDigest, ratifierData);
 
-        require(!isOfferBlocked[offerDigest], "MidnightRatifier/offer-blocked");
+        require(!isOfferBlocked[offerDigest], OfferIsBlocked());
 
         _requireParties(offer);
         _requireLifetime(offer);
@@ -209,28 +241,28 @@ contract MidnightRatifier is AccessControl {
     function _requireSignature(bytes32 offerDigest, bytes memory ratifierData) internal view {
         require(
             hasRole(QUOTER_ROLE, ECDSA.recover(offerDigest, ratifierData)),
-            "MidnightRatifier/invalid-signature"
+            InvalidSignature()
         );
     }
 
     function _requireParties(Offer memory offer) internal view {
-        require(offer.maker           == proxy,         "MidnightRatifier/maker-not-proxy");
-        require(offer.ratifier        == address(this), "MidnightRatifier/not-our-ratifier");
-        require(offer.market.midnight == midnight,      "MidnightRatifier/invalid-midnight");
+        require(offer.maker           == proxy,         MakerNotProxy());
+        require(offer.ratifier        == address(this), NotOurRatifier());
+        require(offer.market.midnight == midnight,      InvalidMidnight());
 
         // Upstream requires the unused receiver to be zero (Midnight.sol#L382-385).
         require(
             offer.receiverIfMakerIsSeller == (offer.buy ? address(0) : proxy),
-            "MidnightRatifier/invalid-receiver"
+            InvalidReceiver()
         );
     }
 
     function _requireLifetime(Offer memory offer) internal view {
-        require(offer.expiry >= block.timestamp, "MidnightRatifier/offer-expired");
-        require(offer.expiry >= offer.start,     "MidnightRatifier/offer-window-inverted");
+        require(offer.expiry >= block.timestamp, OfferExpired());
+        require(offer.expiry >= offer.start,     OfferWindowInverted());
         require(
             offer.expiry - offer.start <= maxOfferWindow,
-            "MidnightRatifier/offer-window-too-long"
+            OfferWindowTooLong()
         );
     }
 
@@ -240,14 +272,14 @@ contract MidnightRatifier is AccessControl {
 
         bytes32 expectedGroup = offer.buy ? groups.buyGroup : groups.sellGroup;
 
-        require(expectedGroup != 0,           "MidnightRatifier/group-not-designated");
-        require(offer.group == expectedGroup, "MidnightRatifier/wrong-group");
+        require(expectedGroup != 0,           GroupNotDesignated());
+        require(offer.group == expectedGroup, WrongGroup());
     }
 
     function _requireCallback(Offer memory offer, bytes32 marketId) internal view {
         require(
             IMidnightController(controller).midnight_isCallbackAllowed(marketId, offer.callback),
-            "MidnightRatifier/callback-not-allowed"
+            CallbackNotAllowed()
         );
     }
 

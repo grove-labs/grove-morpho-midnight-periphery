@@ -8,8 +8,8 @@ import { IMidnightController } from "../interfaces/IMidnightController.sol";
 
 import { CALLBACK_SUCCESS as CALLBACK_SUCCESS_, Offer } from "../interfaces/MidnightTypes.sol";
 
-import { MidnightMath }      from "../libraries/MidnightMath.sol";
-import { MidnightOfferHash } from "../libraries/MidnightOfferHash.sol";
+import { MidnightHashLib } from "../libraries/MidnightHashLib.sol";
+import { MidnightMath }    from "../libraries/MidnightMath.sol";
 
 contract MidnightRatifier is AccessControl {
 
@@ -194,7 +194,7 @@ contract MidnightRatifier is AccessControl {
 
     function digest(Offer memory offer) public view returns (bytes32) {
         return keccak256(
-            abi.encodePacked(hex"1901", domainSeparator(), MidnightOfferHash.hashOffer(offer))
+            abi.encodePacked(hex"1901", domainSeparator(), MidnightHashLib.hash(offer))
         );
     }
 

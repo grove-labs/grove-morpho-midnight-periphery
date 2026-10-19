@@ -13,8 +13,8 @@ import {
     COLLATERAL_PARAMS_TYPEHASH,
     MARKET_TYPEHASH,
     OFFER_TYPEHASH,
-    MidnightOfferHash
-} from "../../src/libraries/MidnightOfferHash.sol";
+    MidnightHashLib
+} from "../../src/libraries/MidnightHashLib.sol";
 
 // Foundry cheatcodes that forge-std 1.9.6 does not declare yet.
 interface IEip712Cheats {
@@ -38,7 +38,7 @@ interface IUpstreamHashes {
 
 }
 
-abstract contract MidnightOfferHashTestBase is Test {
+abstract contract MidnightHashLibTestBase is Test {
 
     string internal constant DOMAIN_TYPE =
         "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)";
@@ -196,7 +196,7 @@ abstract contract MidnightOfferHashTestBase is Test {
 
 }
 
-contract MidnightOfferHashTests is MidnightOfferHashTestBase {
+contract MidnightHashLibTests is MidnightHashLibTestBase {
 
     IUpstreamHashes internal upstream;
 
@@ -229,7 +229,7 @@ contract MidnightOfferHashTests is MidnightOfferHashTestBase {
         Offer memory offer = _offer(uint8(bound(collateralCount, 0, 5)), callbackData, seed);
 
         assertEq(
-            MidnightOfferHash.hashOffer(offer),
+            MidnightHashLib.hash(offer),
             eip712.eip712HashStruct(
                 string.concat(OFFER_TYPE, COLLATERAL_PARAMS_TYPE, MARKET_TYPE),
                 abi.encode(offer)
@@ -246,7 +246,7 @@ contract MidnightOfferHashTests is MidnightOfferHashTestBase {
     {
         Offer memory offer = _offer(uint8(bound(collateralCount, 0, 5)), callbackData, seed);
 
-        assertEq(MidnightOfferHash.hashOffer(offer), upstream.hashOffer(offer));
+        assertEq(MidnightHashLib.hash(offer), upstream.hashOffer(offer));
     }
 
     function testFuzz_toId_matchesUpstream(uint8 collateralCount, uint256 seed) external {
@@ -257,7 +257,7 @@ contract MidnightOfferHashTests is MidnightOfferHashTestBase {
 
 }
 
-contract MidnightRatifierEip712Tests is MidnightOfferHashTestBase {
+contract MidnightRatifierEip712Tests is MidnightHashLibTestBase {
 
     struct EIP712Domain {
         string  name;

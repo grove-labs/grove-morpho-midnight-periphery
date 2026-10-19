@@ -13,9 +13,9 @@ bytes32 constant MARKET_TYPEHASH =
 bytes32 constant OFFER_TYPEHASH =
     0x9905214264a9fb7b6cc1b0e33db7a04687c6e4185a84755d29914314aa9d8906;
 
-library MidnightOfferHash {
+library MidnightHashLib {
 
-    function hashCollateralParams(CollateralParams memory collateralParams)
+    function hash(CollateralParams memory collateralParams)
         internal
         pure
         returns (bytes32)
@@ -31,11 +31,11 @@ library MidnightOfferHash {
         );
     }
 
-    function hashMarket(Market memory market) internal pure returns (bytes32) {
+    function hash(Market memory market) internal pure returns (bytes32) {
         bytes32[] memory hashes = new bytes32[](market.collateralParams.length);
 
         for (uint256 i; i < market.collateralParams.length; ++i) {
-            hashes[i] = hashCollateralParams(market.collateralParams[i]);
+            hashes[i] = hash(market.collateralParams[i]);
         }
 
         return keccak256(
@@ -54,12 +54,12 @@ library MidnightOfferHash {
     }
 
     // Two encodes of one-word fields avoid stack-too-deep without via_ir; same bytes as one encode.
-    function hashOffer(Offer memory offer) internal pure returns (bytes32) {
+    function hash(Offer memory offer) internal pure returns (bytes32) {
         return keccak256(
             bytes.concat(
                 abi.encode(
                     OFFER_TYPEHASH,
-                    hashMarket(offer.market),
+                    hash(offer.market),
                     offer.buy,
                     offer.maker,
                     offer.start,

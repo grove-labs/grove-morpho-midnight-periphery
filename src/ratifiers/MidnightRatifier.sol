@@ -11,7 +11,6 @@ import { CALLBACK_SUCCESS as CALLBACK_SUCCESS_, Offer } from "../interfaces/Midn
 import { MidnightMath }      from "../libraries/MidnightMath.sol";
 import { MidnightOfferHash } from "../libraries/MidnightOfferHash.sol";
 
-// Must never make a non-static call: Midnight's isAuthorized grant covers the whole position.
 contract MidnightRatifier is AccessControl {
 
     /**********************************************************************************************/
@@ -57,10 +56,6 @@ contract MidnightRatifier is AccessControl {
     bool public frozen;
 
     mapping(bytes32 offerDigest => bool) public isOfferBlocked;
-
-    /**********************************************************************************************/
-    /*** Constructor                                                                            ***/
-    /**********************************************************************************************/
 
     constructor(
         address admin_,
@@ -184,15 +179,11 @@ contract MidnightRatifier is AccessControl {
         _requireGroup(offer, marketId);
         _requireCallback(offer, marketId);
 
-        // Confirms only that the offer is legitimate and well-formed, not that it is economically
-        // sound. Price, size, fees and make-enabled are enforced per fill by the controller in
-        // midnight_fundFill, which every fill reaches through the whitelisted callback above.
-
         return CALLBACK_SUCCESS;
     }
 
     /**********************************************************************************************/
-    /*** Views                                                                                  ***/
+    /*** View Functions                                                                         ***/
     /**********************************************************************************************/
 
     function domainSeparator() public view returns (bytes32) {

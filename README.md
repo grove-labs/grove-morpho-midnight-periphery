@@ -8,7 +8,9 @@ ALM `ForeignController` and the diamond-pau `MidnightFacet`.
 
 - **`MidnightRatifier`** approves the proxy's offers on Midnight. It accepts an offer only if
   an authorized quoter signed it and its basic terms are valid: the right parties, a bounded
-  lifetime, the designated offer group and a callback the controller allows.
+  lifetime, the designated offer group and a callback the controller allows. The proxy
+  authorizes the ratifier on Midnight, and that authorization covers the proxy's whole position,
+  so the ratifier must only ever make static calls.
 - **`ProxyBasicFillStrategy`** is the callback Midnight calls when one of the proxy's offers is
   filled. It reports each fill to the controller, which funds buys from the proxy and records
   sells.

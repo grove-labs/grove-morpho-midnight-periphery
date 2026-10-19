@@ -35,10 +35,6 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
     address public immutable proxy;
     address public immutable controller;
 
-    /**********************************************************************************************/
-    /*** Constructor                                                                            ***/
-    /**********************************************************************************************/
-
     constructor(address midnight_, address proxy_, address controller_) {
         require(midnight_   != address(0), "ProxyBasicFillStrategy/zero-midnight");
         require(proxy_      != address(0), "ProxyBasicFillStrategy/zero-proxy");
@@ -59,17 +55,17 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
     }
 
     /**********************************************************************************************/
-    /*** External Interactive Functions                                                         ***/
+    /*** External Functions                                                                     ***/
     /**********************************************************************************************/
 
     function onBuy(
-        bytes32 marketId,
-        Market memory market,
-        uint256 buyerAssets,
-        uint256 units,
-        uint256 pendingFeeIncrease,
-        address buyer,
-        bytes memory
+        bytes32        marketId,
+        Market  memory market,
+        uint256        buyerAssets,
+        uint256        units,
+        uint256        pendingFeeIncrease,
+        address        buyer,
+        bytes   memory
     )
         external
         nonReentrant
@@ -95,14 +91,14 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
     }
 
     function onSell(
-        bytes32 marketId,
-        Market memory,
-        uint256 sellerAssets,
-        uint256 units,
-        uint256 pendingFeeDecrease,
-        address seller,
-        address receiver,
-        bytes memory
+        bytes32        marketId,
+        Market  memory,
+        uint256        sellerAssets,
+        uint256        units,
+        uint256        pendingFeeDecrease,
+        address        seller,
+        address        receiver,
+        bytes   memory
     )
         external
         nonReentrant

@@ -2,8 +2,6 @@
 // Copyright (c) 2026 Morpho Association
 pragma solidity ^0.8.34;
 
-// Verbatim from morpho-org/midnight@70607569 src/interfaces/IMidnight.sol; drift changes every id.
-
 struct CollateralParams {
     address token;
     uint256 lltv;

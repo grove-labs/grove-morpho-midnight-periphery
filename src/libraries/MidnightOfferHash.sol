@@ -4,8 +4,6 @@ pragma solidity ^0.8.34;
 
 import { CollateralParams, Market, Offer } from "../interfaces/MidnightTypes.sol";
 
-// Vendored from morpho-org/midnight@70607569 src/ratifiers/libraries/HashLib.sol, byte for byte.
-
 bytes32 constant COLLATERAL_PARAMS_TYPEHASH =
     0x39ed3f928d24fd00574b1a02aba9c2483abcf5d9a3a366118c9a5aa29885b841;
 

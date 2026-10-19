@@ -131,7 +131,7 @@ contract MidnightRatifier is AccessControl {
     }
 
     /**********************************************************************************************/
-    /*** Circuit Breakers                                                                       ***/
+    /*** Freezer Functions                                                                      ***/
     /**********************************************************************************************/
 
     function freeze() external onlyRole(FREEZER_ROLE) {
@@ -173,6 +173,10 @@ contract MidnightRatifier is AccessControl {
 
         emit OfferUnblocked(offerDigest);
     }
+
+    /**********************************************************************************************/
+    /*** Admin Functions                                                                        ***/
+    /**********************************************************************************************/
 
     function unfreeze() external onlyRole(DEFAULT_ADMIN_ROLE) {
         require(frozen, NotFrozen());

@@ -77,7 +77,6 @@ contract ProxyBasicFillStrategyTestBase is Test {
 
         rateLimits.setRateLimitData(_buyKey(),  MAX_OFFER_SIZE);
         rateLimits.setRateLimitData(_sellKey(), MAX_OFFER_SIZE);
-        rateLimits.setRateLimitData(_makeKey(), 2 * MAX_OFFER_SIZE);
 
         loanToken.mint(proxy, MAX_OFFER_SIZE);
 
@@ -112,10 +111,6 @@ contract ProxyBasicFillStrategyTestBase is Test {
 
     function _sellKey() internal view returns (bytes32) {
         return controller.getSellRateLimitKey(_marketId());
-    }
-
-    function _makeKey() internal view returns (bytes32) {
-        return controller.getMakeRateLimitKey(_marketId());
     }
 
     function _setMaxOfferSize(uint256 maxOfferSize) internal {
@@ -360,7 +355,6 @@ contract ProxyBasicFillStrategyFundingTests is ProxyBasicFillStrategyTestBase {
         assertEq(_allowance(),                assets);
 
         assertEq(rateLimits.getCurrentRateLimit(_buyKey()),  MAX_OFFER_SIZE - assets);
-        assertEq(rateLimits.getCurrentRateLimit(_makeKey()), 2 * MAX_OFFER_SIZE - assets);
         assertEq(rateLimits.getCurrentRateLimit(_sellKey()), MAX_OFFER_SIZE);
     }
 
@@ -480,7 +474,6 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
         assertEq(_onSell(assets, FILL_UNITS, 0), strategy.CALLBACK_SUCCESS());
 
         assertEq(rateLimits.getCurrentRateLimit(_sellKey()), MAX_OFFER_SIZE - assets);
-        assertEq(rateLimits.getCurrentRateLimit(_makeKey()), 2 * MAX_OFFER_SIZE - assets);
         assertEq(rateLimits.getCurrentRateLimit(_buyKey()),  MAX_OFFER_SIZE);
 
         assertEq(_balance(proxy),             MAX_OFFER_SIZE);
@@ -789,7 +782,6 @@ contract ProxyBasicFillStrategyFuzzTests is ProxyBasicFillStrategyTestBase {
         assertEq(_allowance(),                assets);
 
         assertEq(rateLimits.getCurrentRateLimit(_buyKey()),  MAX_OFFER_SIZE - assets);
-        assertEq(rateLimits.getCurrentRateLimit(_makeKey()), 2 * MAX_OFFER_SIZE - assets);
         assertEq(rateLimits.getCurrentRateLimit(_sellKey()), MAX_OFFER_SIZE);
     }
 
@@ -840,7 +832,6 @@ contract ProxyBasicFillStrategyFuzzTests is ProxyBasicFillStrategyTestBase {
         assertEq(_allowance(),                0);
 
         assertEq(rateLimits.getCurrentRateLimit(_sellKey()), MAX_OFFER_SIZE - assets);
-        assertEq(rateLimits.getCurrentRateLimit(_makeKey()), 2 * MAX_OFFER_SIZE - assets);
         assertEq(rateLimits.getCurrentRateLimit(_buyKey()),  MAX_OFFER_SIZE);
     }
 

@@ -143,7 +143,6 @@ contract MidnightMakerIntegrationTestBase is Test {
 
         rateLimits.setRateLimitData(_buyKey(),  LIMIT);
         rateLimits.setRateLimitData(_sellKey(), LIMIT);
-        rateLimits.setRateLimitData(_makeKey(), 2 * LIMIT);
 
         loanToken.mint(proxy, LIMIT);
 
@@ -201,10 +200,6 @@ contract MidnightMakerIntegrationTestBase is Test {
 
     function _sellKey() internal view returns (bytes32) {
         return controller.getSellRateLimitKey(_marketId());
-    }
-
-    function _makeKey() internal view returns (bytes32) {
-        return controller.getMakeRateLimitKey(_marketId());
     }
 
     function _limit(bytes32 key) internal view returns (uint256) {
@@ -342,7 +337,6 @@ contract MidnightMakerBuyIntegrationTests is MidnightMakerIntegrationTestBase {
         assertEq(_debt(borrower),  FILL_UNITS);
 
         assertEq(_limit(_buyKey()),  LIMIT - buyerAssets);
-        assertEq(_limit(_makeKey()), 2 * LIMIT - buyerAssets);
         assertEq(_limit(_sellKey()), LIMIT);
 
         assertEq(IMidnight(midnight).consumed(proxy, BUY_GROUP), FILL_UNITS);
@@ -378,8 +372,7 @@ contract MidnightMakerBuyIntegrationTests is MidnightMakerIntegrationTestBase {
         ( uint256 second, ) = _take(offer, OFFER_UNITS / 2, borrower);
 
         assertEq(IMidnight(midnight).consumed(proxy, BUY_GROUP), OFFER_UNITS);
-        assertEq(_limit(_buyKey()),  LIMIT - first - second);
-        assertEq(_limit(_makeKey()), 2 * LIMIT - first - second);
+        assertEq(_limit(_buyKey()), LIMIT - first - second);
 
         _expectTakeRevert(
             offer, 1, borrower, abi.encodeWithSelector(IMidnight.ConsumedUnits.selector)
@@ -390,7 +383,6 @@ contract MidnightMakerBuyIntegrationTests is MidnightMakerIntegrationTestBase {
         _take(_buyOffer(BUY_TICK), 0, borrower);
 
         assertEq(_limit(_buyKey()),  LIMIT);
-        assertEq(_limit(_makeKey()), 2 * LIMIT);
         assertEq(_credit(proxy),     0);
 
         _assertStrategyEmpty();
@@ -430,14 +422,6 @@ contract MidnightMakerBuyIntegrationTests is MidnightMakerIntegrationTestBase {
         );
     }
 
-    function test_makerBuy_makeLimitExhausted() external {
-        rateLimits.setRateLimitData(_makeKey(), FILL_UNITS / 2);
-
-        _expectTakeRevert(
-            _buyOffer(BUY_TICK), FILL_UNITS, borrower, bytes("RateLimits/rate-limit-exceeded")
-        );
-    }
-
     function test_makerBuy_proxyCannotCoverFill() external {
         vm.prank(proxy);
         loanToken.transfer(attacker, LIMIT);
@@ -469,7 +453,6 @@ contract MidnightMakerBuyIntegrationTests is MidnightMakerIntegrationTestBase {
         assertEq(loanToken.balanceOf(proxy), proxyBefore - buyerAssets);
         assertEq(_credit(proxy),             units);
         assertEq(_limit(_buyKey()),          LIMIT - buyerAssets);
-        assertEq(_limit(_makeKey()),         2 * LIMIT - buyerAssets);
 
         _assertStrategyEmpty();
     }
@@ -492,7 +475,6 @@ contract MidnightMakerSellIntegrationTests is MidnightMakerIntegrationTestBase {
         uint256 proxyBefore  = loanToken.balanceOf(proxy);
         uint256 lenderBefore = loanToken.balanceOf(lender);
         uint256 buyBefore    = _limit(_buyKey());
-        uint256 makeBefore   = _limit(_makeKey());
 
         vm.expectCall(
             address(controller),
@@ -516,7 +498,6 @@ contract MidnightMakerSellIntegrationTests is MidnightMakerIntegrationTestBase {
         assertEq(_credit(lender), FILL_UNITS);
 
         assertEq(_limit(_sellKey()), LIMIT - sellerAssets);
-        assertEq(_limit(_makeKey()), makeBefore - sellerAssets);
         assertEq(_limit(_buyKey()),  buyBefore + sellerAssets);
 
         assertEq(IMidnight(midnight).consumed(proxy, SELL_GROUP), FILL_UNITS);
@@ -582,14 +563,6 @@ contract MidnightMakerSellIntegrationTests is MidnightMakerIntegrationTestBase {
         );
     }
 
-    function test_makerSell_makeLimitExhausted() external {
-        rateLimits.setRateLimitData(_makeKey(), FILL_UNITS / 2);
-
-        _expectTakeRevert(
-            _sellOffer(TICK_99), FILL_UNITS, lender, bytes("RateLimits/rate-limit-exceeded")
-        );
-    }
-
     function test_makerSell_reduceOnlyStopsOverSell() external {
         loanToken.mint(lender, OFFER_UNITS);
 
@@ -645,7 +618,6 @@ contract MidnightMakerSellIntegrationTests is MidnightMakerIntegrationTestBase {
 
         uint256 proxyBefore = loanToken.balanceOf(proxy);
         uint256 buyBefore   = _limit(_buyKey());
-        uint256 makeBefore  = _limit(_makeKey());
 
         ( , uint256 sellerAssets ) = _take(_sellOffer(tick), units, lender);
 
@@ -655,7 +627,6 @@ contract MidnightMakerSellIntegrationTests is MidnightMakerIntegrationTestBase {
         assertEq(_credit(proxy),             HOLDING - units);
         assertEq(_debt(proxy),               0);
         assertEq(_limit(_sellKey()),         LIMIT - sellerAssets);
-        assertEq(_limit(_makeKey()),         makeBefore - sellerAssets);
         assertEq(_limit(_buyKey()),          _min(buyBefore + sellerAssets, LIMIT));
 
         _assertStrategyEmpty();

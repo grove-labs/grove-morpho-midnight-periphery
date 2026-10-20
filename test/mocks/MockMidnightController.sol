@@ -103,8 +103,7 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
                 "MockMidnightController/fill-price-too-high"
             );
 
-            rateLimits.decrease(getBuyRateLimitKey(marketId),  assets);
-            rateLimits.decrease(getMakeRateLimitKey(marketId), assets);
+            rateLimits.decrease(getBuyRateLimitKey(marketId), assets);
 
             IERC20(makeConfig.loanToken).transferFrom(proxy, msg.sender, assets);
         } else {
@@ -122,7 +121,6 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
             );
 
             rateLimits.decrease(getSellRateLimitKey(marketId), assets);
-            rateLimits.decrease(getMakeRateLimitKey(marketId), assets);
 
             bytes32 buyKey = getBuyRateLimitKey(marketId);
 
@@ -175,10 +173,6 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
 
     function getSellRateLimitKey(bytes32 marketId) public pure returns (bytes32) {
         return keccak256(abi.encode("SELL", marketId));
-    }
-
-    function getMakeRateLimitKey(bytes32 marketId) public pure returns (bytes32) {
-        return keccak256(abi.encode("MAKE", marketId));
     }
 
     function midnight_getDesignatedGroups(bytes32 marketId)

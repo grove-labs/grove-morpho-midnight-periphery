@@ -498,7 +498,7 @@ contract MidnightMakerSellIntegrationTests is MidnightMakerIntegrationTestBase {
         assertEq(_credit(lender), FILL_UNITS);
 
         assertEq(_limit(_sellKey()), LIMIT - sellerAssets);
-        assertEq(_limit(_buyKey()),  buyBefore + sellerAssets);
+        assertEq(_limit(_buyKey()),  buyBefore);
 
         assertEq(IMidnight(midnight).consumed(proxy, SELL_GROUP), FILL_UNITS);
 
@@ -627,17 +627,13 @@ contract MidnightMakerSellIntegrationTests is MidnightMakerIntegrationTestBase {
         assertEq(_credit(proxy),             HOLDING - units);
         assertEq(_debt(proxy),               0);
         assertEq(_limit(_sellKey()),         LIMIT - sellerAssets);
-        assertEq(_limit(_buyKey()),          _min(buyBefore + sellerAssets, LIMIT));
+        assertEq(_limit(_buyKey()),          buyBefore);
 
         _assertStrategyEmpty();
     }
 
     function _ceilDiv(uint256 x) internal pure returns (uint256) {
         return (x + WAD - 1) / WAD;
-    }
-
-    function _min(uint256 a, uint256 b) internal pure returns (uint256) {
-        return a < b ? a : b;
     }
 
 }

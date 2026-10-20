@@ -481,17 +481,15 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
         assertEq(_allowance(),                0);
     }
 
-    function test_onSell_restoresBuyCapacity() external {
+    function test_onSell_doesNotRestoreBuyCapacity() external {
         uint256 buyAssets  = _honestAssets(FILL_UNITS);
         uint256 sellAssets = _honestSellAssets(FILL_UNITS / 2, 0);
 
         _onBuy(buyAssets, FILL_UNITS);
         _onSell(sellAssets, FILL_UNITS / 2, 0);
 
-        assertEq(
-            rateLimits.getCurrentRateLimit(_buyKey()),
-            MAX_OFFER_SIZE - buyAssets + sellAssets
-        );
+        assertEq(rateLimits.getCurrentRateLimit(_buyKey()),  MAX_OFFER_SIZE - buyAssets);
+        assertEq(rateLimits.getCurrentRateLimit(_sellKey()), MAX_OFFER_SIZE - sellAssets);
     }
 
     function test_onSell_withoutBuyLimit() external {

@@ -121,12 +121,6 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
             );
 
             rateLimits.decrease(getSellRateLimitKey(marketId), assets);
-
-            bytes32 buyKey = getBuyRateLimitKey(marketId);
-
-            if (rateLimits.getRateLimitData(buyKey).maxAmount != 0) {
-                rateLimits.increase(buyKey, assets);
-            }
         }
     }
 

@@ -28,22 +28,6 @@ contract MockRateLimits {
         data.lastAmount -= amount;
     }
 
-    function increase(bytes32 key, uint256 amount) external {
-        RateLimitData storage data = _data[key];
-
-        require(data.maxAmount != 0, "RateLimits/zero-maxAmount");
-
-        if (data.maxAmount == type(uint256).max) return;
-
-        data.lastAmount = data.lastAmount + amount > data.maxAmount
-            ? data.maxAmount
-            : data.lastAmount + amount;
-    }
-
-    function getRateLimitData(bytes32 key) external view returns (RateLimitData memory) {
-        return _data[key];
-    }
-
     function getCurrentRateLimit(bytes32 key) external view returns (uint256) {
         return _data[key].lastAmount;
     }

@@ -35,6 +35,14 @@ jobs:
               with:
                   submodules: true
 
+            - name: Init controller dependencies
+              run: |
+                  git -C lib/grove-alm-controller submodule update --init --depth 1 \
+                      lib/aave-v3-origin lib/devtools lib/dss-allocator lib/erc20-helpers \
+                      lib/layerzero-v2 lib/solidity-bytes-utils lib/spark-psm
+                  git -C lib/diamond-pau submodule update --init --depth 1 \
+                      lib/openzeppelin-contracts lib/oz-upgradeable
+
             - name: Install Foundry
               uses: foundry-rs/foundry-toolchain@v1
               with:
@@ -56,6 +64,14 @@ jobs:
             - uses: actions/checkout@v3
               with:
                   submodules: true
+
+            - name: Init controller dependencies
+              run: |
+                  git -C lib/grove-alm-controller submodule update --init --depth 1 \
+                      lib/aave-v3-origin lib/devtools lib/dss-allocator lib/erc20-helpers \
+                      lib/layerzero-v2 lib/solidity-bytes-utils lib/spark-psm
+                  git -C lib/diamond-pau submodule update --init --depth 1 \
+                      lib/openzeppelin-contracts lib/oz-upgradeable
 
             - name: Install Foundry
               uses: foundry-rs/foundry-toolchain@v1

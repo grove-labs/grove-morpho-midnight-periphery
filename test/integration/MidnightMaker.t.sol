@@ -15,35 +15,13 @@ import { MidnightMath } from "../../src/libraries/MidnightMath.sol";
 import { MidnightRatifier }       from "../../src/ratifiers/MidnightRatifier.sol";
 import { ProxyBasicFillStrategy } from "../../src/strategies/ProxyBasicFillStrategy.sol";
 
+import { AcceptAllRatifier }      from "../mocks/AcceptAllRatifier.sol";
 import { MockMidnightController } from "../mocks/MockMidnightController.sol";
 import { MockRateLimits }         from "../mocks/MockRateLimits.sol";
 import { ReentrantToken }         from "../mocks/ReentrantToken.sol";
 
-import { MidnightPricing } from "../utils/MidnightPricing.sol";
-
-// Struct-taking entrypoints, typed with the vendored structs (same ABI as upstream).
-interface IMidnightStructs {
-
-    function take(
-        Offer memory offer,
-        bytes memory ratifierData,
-        uint256      units,
-        address      taker,
-        address      receiverIfTakerIsSeller,
-        address      takerCallback,
-        bytes memory takerCallbackData
-    ) external returns (uint256 buyerAssets, uint256 sellerAssets);
-
-    function touchMarket(Market memory market) external returns (bytes32);
-
-    function supplyCollateral(
-        Market memory market,
-        uint256      collateralIndex,
-        uint256      assets,
-        address      onBehalf
-    ) external;
-
-}
+import { IMidnightStructs } from "../utils/IMidnightStructs.sol";
+import { MidnightPricing }  from "../utils/MidnightPricing.sol";
 
 contract MidnightMakerIntegrationTestBase is Test {
 
@@ -894,14 +872,6 @@ contract MidnightMakerCircuitBreakerIntegrationTests is MidnightMakerIntegration
         );
 
         assertEq(_credit(proxy), FILL_UNITS);
-    }
-
-}
-
-contract AcceptAllRatifier {
-
-    function isRatified(Offer memory, bytes memory, address) external pure returns (bytes32) {
-        return keccak256("morpho.midnight.callbackSuccess");
     }
 
 }

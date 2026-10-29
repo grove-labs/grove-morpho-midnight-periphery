@@ -1,10 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 pragma solidity ^0.8.34;
 
+import {
+    IAccessControl
+} from "../../../lib/openzeppelin-contracts/contracts/access/IAccessControl.sol";
+
+import { IMidnight } from "../../../lib/midnight/src/interfaces/IMidnight.sol";
+
 import { Beacon }        from "diamond-pau/Beacon.sol";
 import { PAUFactory }    from "diamond-pau/PAUFactory.sol";
 import { BeaconConfig }  from "diamond-pau/libraries/BeaconConfig.sol";
+import { ERC4626Facet }  from "diamond-pau/facets/erc4626/ERC4626Facet.sol";
 import { MidnightFacet } from "diamond-pau/facets/midnight/MidnightFacet.sol";
+
+import { IERC4626Controller } from "diamond-pau/facets/erc4626/IERC4626Controller.sol";
 
 import {
     IMidnightController as IDiamondMidnightController
@@ -19,7 +28,10 @@ import { Market, Offer } from "../../../src/interfaces/MidnightTypes.sol";
 
 import { MidnightMath } from "../../../src/libraries/MidnightMath.sol";
 
-import { ControllerFeeScenarios }    from "./ControllerFeeScenarios.sol";
+import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
+
+import { ControllerCallbackScenarios } from "./ControllerCallbackScenarios.sol";
+import { ControllerFeeScenarios }      from "./ControllerFeeScenarios.sol";
 import { ControllerKeyScenarios }    from "./ControllerKeyScenarios.sol";
 import { ControllerMakerScenarios }  from "./ControllerMakerScenarios.sol";
 import { ControllerSafetyScenarios } from "./ControllerSafetyScenarios.sol";
@@ -79,6 +91,7 @@ interface IDiamondMidnight {
 }
 
 contract DiamondPauMidnightFacetIntegrationTest is
+    ControllerCallbackScenarios,
     ControllerMakerScenarios,
     ControllerFeeScenarios,
     ControllerKeyScenarios,
@@ -89,6 +102,8 @@ contract DiamondPauMidnightFacetIntegrationTest is
 
     address internal beaconAdmin = makeAddr("beaconAdmin");
 
+    address internal accessControls;
+
     function _deployController()
         internal override returns (address controller_, address proxy_, address rateLimits_)
     {
@@ -98,7 +113,7 @@ contract DiamondPauMidnightFacetIntegrationTest is
         rateLimits_ = factory.deployRateLimits(admin);
         proxy_      = factory.deployALMProxy(admin);
 
-        address accessControls = factory.deployAccessControls(admin);
+        accessControls = factory.deployAccessControls(admin);
 
         controller_ = factory.deployController(accessControls, proxy_, rateLimits_);
 
@@ -115,10 +130,12 @@ contract DiamondPauMidnightFacetIntegrationTest is
 
         vm.startPrank(beaconAdmin);
         BeaconConfig.setMidnightIntegration(address(beacon), facet);
+        BeaconConfig.setERC4626Integration(address(beacon), address(new ERC4626Facet()));
         vm.stopPrank();
 
-        bytes32[] memory integrationIds = new bytes32[](1);
+        bytes32[] memory integrationIds = new bytes32[](2);
         integrationIds[0] = "MIDNIGHT_FACET";
+        integrationIds[1] = "ERC4626_FACET";
 
         vm.prank(admin);
         IController(payable(controller_)).updateIntegrations(integrationIds);
@@ -231,6 +248,72 @@ contract DiamondPauMidnightFacetIntegrationTest is
             IDiamondMidnightController.midnight_fundFill.selector,
             IDiamondMidnightController.midnight_isCallbackAllowed.selector,
             IDiamondMidnightController.midnight_getDesignatedGroups.selector
+        );
+    }
+
+    function _grantOperatorRole(address account) internal override {
+        vm.prank(admin);
+        IAccessControls(accessControls).grantRole(ALLOCATOR_ROLE, account);
+    }
+
+    function _setVaultMaxExchangeRate(address vault) internal override {
+        vm.prank(admin);
+        IERC4626Controller(controller).erc4626_setMaxExchangeRate(vault, 1, 1);
+    }
+
+    function _vaultDepositKey(address vault) internal view override returns (bytes32) {
+        return IERC4626Controller(controller).erc4626_getDepositRateLimitKey(
+            vault, address(loanToken)
+        );
+    }
+
+    function _vaultDepositSelector() internal pure override returns (bytes4) {
+        return IERC4626Controller.erc4626_deposit.selector;
+    }
+
+    /**********************************************************************************************/
+    /*** Diamond proxy freeze                                                                   ***/
+    /**********************************************************************************************/
+
+    // Revoking the controller on the proxy stops maker buys, which pull from the proxy, but not
+    // maker sells, and it blocks the group cancel and ratifier deauthorization the proxy sends.
+    function test_diamond_proxyFreezeLeavesMakerSellsLive() external {
+        _buyIn(2 * FILL_UNITS);
+
+        bytes32 controllerRole = IALMProxy(proxy).CONTROLLER();
+
+        vm.prank(admin);
+        IAccessControl(proxy).revokeRole(controllerRole, controller);
+
+        bytes memory frozen = abi.encodeWithSelector(
+            IAccessControl.AccessControlUnauthorizedAccount.selector, controller, controllerRole
+        );
+
+        _expectTakeRevert(_buyOffer(BUY_TICK), FILL_UNITS, borrower, frozen);
+
+        ( , uint256 sellerAssets ) = _take(_sellOffer(TICK_99), FILL_UNITS, lender);
+
+        assertGt(sellerAssets,   0);
+        assertEq(_credit(proxy), FILL_UNITS);
+
+        vm.expectRevert(frozen);
+        vm.prank(relayer);
+        _diamond().midnight_cancelOfferGroup(SELL_GROUP);
+
+        vm.expectRevert(frozen);
+        vm.prank(admin);
+        _diamond().midnight_setRatifierAuthorization(address(ratifier), false);
+
+        assertTrue(IMidnight(midnight).isAuthorized(proxy, address(ratifier)));
+
+        vm.prank(freezer);
+        ratifier.freeze();
+
+        _expectTakeRevert(
+            _sellOffer(TICK_99),
+            FILL_UNITS,
+            lender,
+            abi.encodeWithSelector(MidnightRatifier.RatifierFrozen.selector)
         );
     }
 

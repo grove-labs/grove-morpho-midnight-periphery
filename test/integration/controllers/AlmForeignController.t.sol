@@ -1,17 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 pragma solidity ^0.8.34;
 
+import {
+    IAccessControl
+} from "../../../lib/openzeppelin-contracts/contracts/access/IAccessControl.sol";
+
+import { IERC4626 } from "../../../lib/openzeppelin-contracts/contracts/interfaces/IERC4626.sol";
+
+import { IMidnight } from "../../../lib/midnight/src/interfaces/IMidnight.sol";
+
 import { ALMProxy }          from "lib/grove-alm-controller/src/ALMProxy.sol";
 import { ForeignController } from "lib/grove-alm-controller/src/ForeignController.sol";
+import { RateLimitHelpers }  from "lib/grove-alm-controller/src/RateLimitHelpers.sol";
 import { RateLimits }        from "lib/grove-alm-controller/src/RateLimits.sol";
 
+import { ERC4626Lib }  from "lib/grove-alm-controller/src/libraries/ERC4626Lib.sol";
 import { MidnightLib } from "lib/grove-alm-controller/src/libraries/MidnightLib.sol";
 
 import { Market, Offer } from "../../../src/interfaces/MidnightTypes.sol";
 
 import { MidnightMath } from "../../../src/libraries/MidnightMath.sol";
 
-import { ControllerFeeScenarios }    from "./ControllerFeeScenarios.sol";
+import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
+
+import { ControllerCallbackScenarios } from "./ControllerCallbackScenarios.sol";
+import { ControllerFeeScenarios }      from "./ControllerFeeScenarios.sol";
 import { ControllerKeyScenarios }    from "./ControllerKeyScenarios.sol";
 import { ControllerMakerScenarios }  from "./ControllerMakerScenarios.sol";
 import { ControllerSafetyScenarios } from "./ControllerSafetyScenarios.sol";
@@ -52,6 +65,10 @@ interface IAlmForeignController is IAccessControlLike {
 
     function cancelMidnightOfferGroup(bytes32 group) external;
 
+    function removeRelayer(address relayer) external;
+
+    function setMaxExchangeRate(address token, uint256 shares, uint256 maxExpectedAssets) external;
+
     function redeemMidnight(bytes32 marketId, uint256 units, uint256 minAssetsOut)
         external returns (uint256 assetsWithdrawn);
 
@@ -74,6 +91,7 @@ interface IAlmForeignController is IAccessControlLike {
 }
 
 contract AlmForeignControllerIntegrationTest is
+    ControllerCallbackScenarios,
     ControllerMakerScenarios,
     ControllerFeeScenarios,
     ControllerKeyScenarios,
@@ -224,6 +242,71 @@ contract AlmForeignControllerIntegrationTest is
             ForeignController.midnight_fundFill.selector,
             ForeignController.midnight_isCallbackAllowed.selector,
             ForeignController.midnight_getDesignatedGroups.selector
+        );
+    }
+
+    function _grantOperatorRole(address account) internal override {
+        bytes32 relayerRole = _fc().RELAYER();
+
+        vm.prank(admin);
+        _fc().grantRole(relayerRole, account);
+    }
+
+    function _setVaultMaxExchangeRate(address vault) internal override {
+        vm.prank(admin);
+        _fc().setMaxExchangeRate(vault, 1, 1);
+    }
+
+    function _vaultDepositKey(address vault) internal view override returns (bytes32) {
+        return RateLimitHelpers.makeAddressAddressKey(
+            ERC4626Lib.LIMIT_4626_DEPOSIT, IERC4626(vault).asset(), vault
+        );
+    }
+
+    function _vaultDepositSelector() internal pure override returns (bytes4) {
+        return ForeignController.depositERC4626.selector;
+    }
+
+    /**********************************************************************************************/
+    /*** ALM kill switches                                                                      ***/
+    /**********************************************************************************************/
+
+    // ALM has no proxy freeze, and removing a relayer stops its takes but no maker fill.
+    function test_alm_removeRelayerLeavesMakerFillsLive() external {
+        bytes32 relayerRole = _fc().RELAYER();
+
+        vm.prank(controllerFreezer);
+        _fc().removeRelayer(relayer);
+
+        Offer memory offer = _externalOffer(borrower, false, TICK_98);
+
+        vm.expectRevert(abi.encodeWithSelector(
+            IAccessControl.AccessControlUnauthorizedAccount.selector, relayer, relayerRole
+        ));
+        _relayerBuy(offer, FILL_UNITS, LIMIT);
+
+        _buyIn(2 * FILL_UNITS);
+        _take(_sellOffer(TICK_99), FILL_UNITS, lender);
+
+        assertEq(_credit(proxy), FILL_UNITS);
+
+        _cancelGroup(BUY_GROUP);
+
+        _expectTakeRevert(
+            _buyOffer(BUY_TICK),
+            FILL_UNITS,
+            borrower,
+            abi.encodeWithSelector(IMidnight.ConsumedUnits.selector)
+        );
+
+        vm.prank(freezer);
+        ratifier.freeze();
+
+        _expectTakeRevert(
+            _sellOffer(TICK_99),
+            FILL_UNITS,
+            lender,
+            abi.encodeWithSelector(MidnightRatifier.RatifierFrozen.selector)
         );
     }
 

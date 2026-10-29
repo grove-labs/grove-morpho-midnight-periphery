@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+pragma solidity ^0.8.34;
+
+import {
+    IAccessControl
+} from "../../../lib/openzeppelin-contracts/contracts/access/IAccessControl.sol";
+
+import { IMidnight } from "../../../lib/midnight/src/interfaces/IMidnight.sol";
+
+import { IMidnightController } from "../../../src/interfaces/IMidnightController.sol";
+
+import { Offer } from "../../../src/interfaces/MidnightTypes.sol";
+
+import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
+
+import { UnfilledFundingStrategy } from "../../mocks/UnfilledFundingStrategy.sol";
+
+import { ControllerIntegrationBase } from "./ControllerIntegrationBase.sol";
+
+// Kill switches, offer-shape guards and the trust boundary of an onboarded strategy.
+abstract contract ControllerSafetyScenarios is ControllerIntegrationBase {
+
+    function _expectRatifierRevert(Offer memory offer, address taker, bytes4 selector) internal {
+        _expectTakeRevert(offer, FILL_UNITS, taker, abi.encodeWithSelector(selector));
+    }
+
+    /**********************************************************************************************/
+    /*** T-FREEZE                                                                               ***/
+    /**********************************************************************************************/
+
+    function test_freeze_stopsMakerBuysAndSells() external {
+        _buyIn(FILL_UNITS);
+
+        vm.prank(freezer);
+        ratifier.freeze();
+
+        _expectRatifierRevert(_buyOffer(BUY_TICK), borrower, MidnightRatifier.RatifierFrozen.selector);
+        _expectRatifierRevert(_sellOffer(TICK_99), lender,   MidnightRatifier.RatifierFrozen.selector);
+    }
+
+    function test_freeze_onlyTheFreezerFreezes() external {
+        bytes32 freezerRole = ratifier.FREEZER_ROLE();
+
+        vm.expectRevert(abi.encodeWithSelector(
+            IAccessControl.AccessControlUnauthorizedAccount.selector, admin, freezerRole
+        ));
+        vm.prank(admin);
+        ratifier.freeze();
+    }
+
+    function test_freeze_onlyTheAdminUnfreezes() external {
+        vm.prank(freezer);
+        ratifier.freeze();
+
+        bytes32 adminRole = ratifier.DEFAULT_ADMIN_ROLE();
+
+        vm.expectRevert(abi.encodeWithSelector(
+            IAccessControl.AccessControlUnauthorizedAccount.selector, freezer, adminRole
+        ));
+        vm.prank(freezer);
+        ratifier.unfreeze();
+
+        vm.prank(admin);
+        ratifier.unfreeze();
+
+        _buyIn(FILL_UNITS);
+
+        assertEq(_credit(proxy), FILL_UNITS);
+    }
+
+    function test_disableMake_stopsMakerBuysAndSells() external {
+        _buyIn(FILL_UNITS);
+
+        _disableMake();
+
+        assertFalse(IMidnightController(controller).midnight_isCallbackAllowed(
+            _marketId(), address(strategy), true
+        ));
+        assertFalse(IMidnightController(controller).midnight_isCallbackAllowed(
+            _marketId(), address(strategy), false
+        ));
+
+        _expectRatifierRevert(
+            _buyOffer(BUY_TICK), borrower, MidnightRatifier.CallbackNotAllowed.selector
+        );
+        _expectRatifierRevert(
+            _sellOffer(TICK_99), lender, MidnightRatifier.CallbackNotAllowed.selector
+        );
+    }
+
+    /**********************************************************************************************/
+    /*** Offer shape                                                                            ***/
+    /**********************************************************************************************/
+
+    function test_offer_zeroCallbackRejected() external {
+        _buyIn(FILL_UNITS);
+
+        Offer memory buy  = _buyOffer(BUY_TICK);
+        Offer memory sell = _sellOffer(TICK_99);
+
+        buy.callback  = address(0);
+        sell.callback = address(0);
+
+        _expectRatifierRevert(buy,  borrower, MidnightRatifier.NoCallback.selector);
+        _expectRatifierRevert(sell, lender,   MidnightRatifier.NoCallback.selector);
+    }
+
+    function test_offer_reduceOnlyMustMatchTheDirection() external {
+        _buyIn(FILL_UNITS);
+
+        Offer memory buy  = _buyOffer(BUY_TICK);
+        Offer memory sell = _sellOffer(TICK_99);
+
+        buy.reduceOnly  = true;
+        sell.reduceOnly = false;
+
+        _expectRatifierRevert(buy,  borrower, MidnightRatifier.InvalidReduceOnly.selector);
+        _expectRatifierRevert(sell, lender,   MidnightRatifier.InvalidReduceOnly.selector);
+    }
+
+    function test_offer_aboveMaxOfferSize() external {
+        _buyIn(FILL_UNITS);
+
+        _setMakeConfig(FILL_UNITS / 2);
+
+        _expectTakeRevert(_buyOffer(BUY_TICK), FILL_UNITS, borrower, _err("offer-size-too-large"));
+        _expectTakeRevert(_sellOffer(TICK_99), FILL_UNITS, lender,   _err("offer-size-too-large"));
+
+        _take(_buyOffer(BUY_TICK),  FILL_UNITS / 2, borrower);
+        _take(_sellOffer(TICK_99), FILL_UNITS / 2, lender);
+    }
+
+    function test_offer_dustBuyShortCircuitsBeforeTheController() external {
+        Offer memory offer = _buyOffer(BUY_TICK);
+
+        vm.expectCall(
+            controller,
+            abi.encodeWithSelector(IMidnightController.midnight_fundFill.selector),
+            0
+        );
+
+        ( uint256 buyerAssets, ) = _take(offer, 1, borrower);
+
+        assertEq(buyerAssets,                    0);
+        assertEq(_credit(proxy),                 1);
+        assertEq(_limit(_buyKey()),              LIMIT);
+        assertEq(_limit(_strategyBuyKey(address(strategy))), LIMIT);
+
+        _assertStrategyEmpty();
+    }
+
+    /**********************************************************************************************/
+    /*** Groups                                                                                 ***/
+    /**********************************************************************************************/
+
+    function test_groups_redesignationRetiresOldOffers() external {
+        bytes32 newBuyGroup = keccak256("new-buy-group");
+
+        _setGroups(newBuyGroup, SELL_GROUP);
+
+        _expectRatifierRevert(_buyOffer(BUY_TICK), borrower, MidnightRatifier.WrongGroup.selector);
+
+        Offer memory offer = _buyOffer(BUY_TICK);
+
+        offer.group = newBuyGroup;
+
+        _take(offer, FILL_UNITS, borrower);
+
+        assertEq(_credit(proxy), FILL_UNITS);
+    }
+
+    // Midnight tracks consumption per (maker, group), so a group shared across markets is
+    // cancelled on all of them at once.
+    function test_groups_sharedAcrossMarketsCancelTogether() external {
+        _onboardMarketB();
+
+        _setGroupsFor(_marketB(), BUY_GROUP, SELL_GROUP);
+
+        _setRateLimit(_strategyBuyKeyFor(address(strategy), _marketBId()), LIMIT);
+
+        Offer memory onB = _onMarketB(_buyOffer(BUY_TICK));
+
+        onB.group = BUY_GROUP;
+
+        _cancelGroup(BUY_GROUP);
+
+        _expectTakeRevert(
+            onB, FILL_UNITS, borrower, abi.encodeWithSelector(IMidnight.ConsumedUnits.selector)
+        );
+    }
+
+    /**********************************************************************************************/
+    /*** Strategy trust                                                                         ***/
+    /**********************************************************************************************/
+
+    // The host cannot see Midnight's fill, so an onboarded strategy is trusted with up to its keys.
+    function test_trust_onboardedStrategyCanFundWithoutAFill() external {
+        UnfilledFundingStrategy rogue = new UnfilledFundingStrategy(controller);
+
+        uint256 assets = FILL_UNITS / 2;
+
+        vm.expectRevert(bytes("RateLimits/zero-maxAmount"));
+        rogue.fund(_marketId(), assets, FILL_UNITS);
+
+        _onboard(address(rogue), assets);
+
+        uint256 proxyBefore = loanToken.balanceOf(proxy);
+
+        rogue.fund(_marketId(), assets, FILL_UNITS);
+
+        assertEq(loanToken.balanceOf(address(rogue)), assets);
+        assertEq(loanToken.balanceOf(proxy),          proxyBefore - assets);
+        assertEq(_limit(_strategyBuyKey(address(rogue))), 0);
+        assertEq(_limit(_buyKey()),                       LIMIT - assets);
+
+        vm.expectRevert(bytes("RateLimits/rate-limit-exceeded"));
+        rogue.fund(_marketId(), 1, 2);
+    }
+
+}

@@ -6,6 +6,10 @@ import { PAUFactory }    from "diamond-pau/PAUFactory.sol";
 import { BeaconConfig }  from "diamond-pau/libraries/BeaconConfig.sol";
 import { MidnightFacet } from "diamond-pau/facets/midnight/MidnightFacet.sol";
 
+import {
+    IMidnightController as IDiamondMidnightController
+} from "diamond-pau/facets/midnight/IMidnightController.sol";
+
 import { IAccessControls } from "diamond-pau/interfaces/IAccessControls.sol";
 import { IALMProxy }       from "diamond-pau/interfaces/IALMProxy.sol";
 import { IController }     from "diamond-pau/interfaces/IController.sol";
@@ -15,7 +19,10 @@ import { Market, Offer } from "../../../src/interfaces/MidnightTypes.sol";
 
 import { MidnightMath } from "../../../src/libraries/MidnightMath.sol";
 
-import { ControllerMakerScenarios } from "./ControllerMakerScenarios.sol";
+import { ControllerFeeScenarios }    from "./ControllerFeeScenarios.sol";
+import { ControllerKeyScenarios }    from "./ControllerKeyScenarios.sol";
+import { ControllerMakerScenarios }  from "./ControllerMakerScenarios.sol";
+import { ControllerSafetyScenarios } from "./ControllerSafetyScenarios.sol";
 
 interface IDiamondMidnight {
 
@@ -71,7 +78,12 @@ interface IDiamondMidnight {
 
 }
 
-contract DiamondPauMidnightFacetIntegrationTest is ControllerMakerScenarios {
+contract DiamondPauMidnightFacetIntegrationTest is
+    ControllerMakerScenarios,
+    ControllerFeeScenarios,
+    ControllerKeyScenarios,
+    ControllerSafetyScenarios
+{
 
     bytes32 internal constant ALLOCATOR_ROLE = keccak256("ALLOCATOR_ROLE");
 
@@ -210,6 +222,16 @@ contract DiamondPauMidnightFacetIntegrationTest is ControllerMakerScenarios {
 
     function _err(string memory reason) internal pure override returns (bytes memory) {
         return bytes(string.concat("MidnightFacet/", reason));
+    }
+
+    function _hostSelectors()
+        internal pure override returns (bytes4 fundFill, bytes4 isCallbackAllowed, bytes4 groups)
+    {
+        return (
+            IDiamondMidnightController.midnight_fundFill.selector,
+            IDiamondMidnightController.midnight_isCallbackAllowed.selector,
+            IDiamondMidnightController.midnight_getDesignatedGroups.selector
+        );
     }
 
 }

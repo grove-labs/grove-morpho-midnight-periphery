@@ -11,7 +11,10 @@ import { Market, Offer } from "../../../src/interfaces/MidnightTypes.sol";
 
 import { MidnightMath } from "../../../src/libraries/MidnightMath.sol";
 
-import { ControllerMakerScenarios } from "./ControllerMakerScenarios.sol";
+import { ControllerFeeScenarios }    from "./ControllerFeeScenarios.sol";
+import { ControllerKeyScenarios }    from "./ControllerKeyScenarios.sol";
+import { ControllerMakerScenarios }  from "./ControllerMakerScenarios.sol";
+import { ControllerSafetyScenarios } from "./ControllerSafetyScenarios.sol";
 
 interface IAccessControlLike {
 
@@ -70,7 +73,12 @@ interface IAlmForeignController is IAccessControlLike {
 
 }
 
-contract AlmForeignControllerIntegrationTest is ControllerMakerScenarios {
+contract AlmForeignControllerIntegrationTest is
+    ControllerMakerScenarios,
+    ControllerFeeScenarios,
+    ControllerKeyScenarios,
+    ControllerSafetyScenarios
+{
 
     address internal controllerFreezer = makeAddr("controllerFreezer");
 
@@ -209,25 +217,13 @@ contract AlmForeignControllerIntegrationTest is ControllerMakerScenarios {
         return bytes(string.concat("MidnightLib/", reason));
     }
 
-    /**********************************************************************************************/
-    /*** ALM only                                                                               ***/
-    /**********************************************************************************************/
-
-    function test_makerBuy_aboveMaxOfferSize() external {
-        _setMakeConfig(FILL_UNITS / 2);
-
-        _expectTakeRevert(
-            _buyOffer(BUY_TICK), FILL_UNITS, borrower, _err("offer-size-too-large")
-        );
-    }
-
-    function test_makerSell_aboveMaxOfferSize() external {
-        _buyIn(FILL_UNITS);
-
-        _setMakeConfig(FILL_UNITS / 2);
-
-        _expectTakeRevert(
-            _sellOffer(TICK_99), FILL_UNITS, lender, _err("offer-size-too-large")
+    function _hostSelectors()
+        internal pure override returns (bytes4 fundFill, bytes4 isCallbackAllowed, bytes4 groups)
+    {
+        return (
+            ForeignController.midnight_fundFill.selector,
+            ForeignController.midnight_isCallbackAllowed.selector,
+            ForeignController.midnight_getDesignatedGroups.selector
         );
     }
 

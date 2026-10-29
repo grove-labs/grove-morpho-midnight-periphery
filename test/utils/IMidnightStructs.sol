@@ -18,6 +18,9 @@ interface IMidnightStructs {
 
     function touchMarket(Market memory market) external returns (bytes32);
 
+    function updatePositionView(Market memory market, bytes32 id, address user)
+        external view returns (uint128 credit, uint128 pendingFee, uint128 accruedFee);
+
     function supplyCollateral(
         Market memory market,
         uint256      collateralIndex,

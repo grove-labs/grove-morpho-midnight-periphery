@@ -17,6 +17,7 @@ import { AcceptAllRatifier } from "../../mocks/AcceptAllRatifier.sol";
 import { ReentrantToken }    from "../../mocks/ReentrantToken.sol";
 
 import { IMidnightStructs } from "../../utils/IMidnightStructs.sol";
+import { MidnightPricing }  from "../../utils/MidnightPricing.sol";
 
 interface IRateLimitsLike {
 
@@ -63,6 +64,11 @@ abstract contract ControllerIntegrationBase is Test {
     bytes32 internal constant SELL_GROUP     = keccak256("sell-group");
     bytes32 internal constant EXTERNAL_GROUP = keccak256("external-group");
 
+    bytes32 internal constant B_BUY_GROUP  = keccak256("b-buy-group");
+    bytes32 internal constant B_SELL_GROUP = keccak256("b-sell-group");
+
+    uint256 internal constant TICK_SPACING = 4;
+
     address internal admin    = makeAddr("admin");
     address internal relayer  = makeAddr("relayer");
     address internal freezer  = makeAddr("freezer");
@@ -86,6 +92,7 @@ abstract contract ControllerIntegrationBase is Test {
     AcceptAllRatifier      internal openRatifier;
 
     uint256 internal marketMaturity;
+    uint256 internal marketBMaturity;
 
     function setUp() public virtual {
         midnight = deployCode("Midnight.sol:Midnight");
@@ -102,7 +109,8 @@ abstract contract ControllerIntegrationBase is Test {
             IMidnight(midnight).setDefaultSettlementFee(address(loanToken), i, SETTLEMENT_FEE);
         }
 
-        marketMaturity = block.timestamp + 180 days;
+        marketMaturity  = block.timestamp + 180 days;
+        marketBMaturity = block.timestamp + 270 days;
 
         IMidnightStructs(midnight).touchMarket(_market());
 
@@ -255,7 +263,19 @@ abstract contract ControllerIntegrationBase is Test {
         return IRateLimitsLike(rateLimits).getCurrentRateLimit(key);
     }
 
-    function _market() internal view returns (Market memory market) {
+    function _market() internal view returns (Market memory) {
+        return _marketAt(marketMaturity);
+    }
+
+    function _marketB() internal view returns (Market memory) {
+        return _marketAt(marketBMaturity);
+    }
+
+    function _marketBId() internal view returns (bytes32) {
+        return MidnightMath.toId(_marketB());
+    }
+
+    function _marketAt(uint256 maturity) internal view returns (Market memory market) {
         CollateralParams[] memory collateralParams = new CollateralParams[](1);
 
         collateralParams[0] = CollateralParams({
@@ -270,7 +290,7 @@ abstract contract ControllerIntegrationBase is Test {
             midnight         : midnight,
             loanToken        : address(loanToken),
             collateralParams : collateralParams,
-            maturity         : marketMaturity,
+            maturity         : maturity,
             rcfThreshold     : 0,
             enterGate        : address(0),
             liquidatorGate   : address(0)
@@ -367,6 +387,83 @@ abstract contract ControllerIntegrationBase is Test {
 
     function _debt(address user) internal view returns (uint256) {
         return IMidnight(midnight).debt(_marketId(), user);
+    }
+
+    function _onboardMarketB() internal {
+        IMidnightStructs(midnight).touchMarket(_marketB());
+
+        _setMarketConfigFor(_marketB(), TICK_99, TICK_98, MAX_CONTINUOUS_FEE_CBPS);
+        _setMakeConfigFor(_marketB(), LIMIT);
+        _setGroupsFor(_marketB(), B_BUY_GROUP, B_SELL_GROUP);
+
+        _setRateLimit(_buyKeyFor(_marketBId()),  LIMIT);
+        _setRateLimit(_sellKeyFor(_marketBId()), LIMIT);
+
+        collateralToken.mint(borrower, 10 * LIMIT);
+
+        vm.prank(borrower);
+        IMidnightStructs(midnight).supplyCollateral(_marketB(), 0, 10 * LIMIT, borrower);
+    }
+
+    function _onMarketB(Offer memory offer) internal view returns (Offer memory) {
+        offer.market = _marketB();
+        offer.group  = offer.buy ? B_BUY_GROUP : B_SELL_GROUP;
+
+        return offer;
+    }
+
+    function _specKey(string memory id, bytes32 marketId) internal pure returns (bytes32) {
+        return keccak256(abi.encode(keccak256(bytes(id)), marketId));
+    }
+
+    function _specKey(string memory id, address strategy_, bytes32 marketId)
+        internal pure returns (bytes32)
+    {
+        return keccak256(abi.encode(keccak256(bytes(id)), strategy_, marketId));
+    }
+
+    function _position(address user) internal view returns (uint256 credit, uint256 pendingFee) {
+        ( credit, pendingFee, ) =
+            IMidnightStructs(midnight).updatePositionView(_market(), _marketId(), user);
+    }
+
+    // Both hosts: the lower of the reported and carried fee per unit, zero on a full exit.
+    function _sellFloor(
+        uint16  minSellTick,
+        uint256 units,
+        uint256 reportedFee,
+        uint256 creditPost,
+        uint256 carriedPost
+    )
+        internal view returns (uint256)
+    {
+        uint256 feePerUnit = reportedFee * WAD / units;
+
+        uint256 carriedPerUnit = creditPost == 0 ? 0 : carriedPost * WAD / creditPost;
+
+        if (carriedPerUnit < feePerUnit) feePerUnit = carriedPerUnit;
+
+        return _sellFloorAt(minSellTick, feePerUnit);
+    }
+
+    function _sellFloorAt(uint16 minSellTick, uint256 feePerUnit) internal view returns (uint256) {
+        uint256 floor = MidnightPricing.tickToPrice(minSellTick);
+
+        uint256 yieldFloor = MidnightPricing.minSellPrice(
+            MAX_SELL_YIELD, marketMaturity - block.timestamp, WAD, feePerUnit
+        );
+
+        return yieldFloor > floor ? yieldFloor : floor;
+    }
+
+    function _clears(uint256 units, uint256 tick, uint256 floor) internal pure returns (bool) {
+        uint256 sellerAssets = (units * MidnightPricing.tickToPrice(tick) + WAD - 1) / WAD;
+
+        return sellerAssets * WAD >= units * floor;
+    }
+
+    function _lowestClearingTick(uint256 units, uint256 floor) internal pure returns (uint256 tick) {
+        while (!_clears(units, tick, floor)) tick += TICK_SPACING;
     }
 
     function _assertStrategyEmpty() internal view {

@@ -32,42 +32,92 @@ expected controller interface is in `src/interfaces/IMidnightController.sol`:
 
 Each strategy is onboarded per market and direction by setting
 `keccak256(abi.encode(LIMIT_MIDNIGHT_STRATEGY_BUY, strategy, marketId))` and its `SELL` twin on
-the controller's rate limits, and offboarded by zeroing them.
+the controller's rate limits, and offboarded by zeroing them. A key set to `type(uint256).max` is
+unlimited; that is intended configuration, and it still counts as onboarded.
 
-### Dust fills
+### Dust callbacks
 
-Midnight calls the maker's callback even when a fill moves nothing: a take of zero units, or a
-buy so small that it rounds to zero assets. The strategy returns success on these without calling
-the controller, which would reject zero amounts and fail the taker.
+Midnight places no lower bound on `units`, so any offer can be taken for zero units and the
+callback still fires, and a small enough buy rounds `buyerAssets` down to zero. The strategy
+returns success without calling `fundFill` when `buyerAssets == 0` on a buy, or when `units == 0`
+on a sell or a zero-unit take. Nothing is metered and nothing moves. A zero-asset buy gives the
+proxy free dust credit. This is a conformance rule: `fundFill` refuses both cases, so a strategy
+that called it would fail an unrelated taker's transaction.
+
+A group cancel sets the group's consumed amount to the `uint128` maximum, so afterwards even a
+zero-unit take of an offer with a smaller `maxUnits` reverts in Midnight before any callback.
+
+### Exits near the end of a position
+
+A full exit has no carried fee to read, so the controllers price it at the zero-fee yield floor,
+not at par. A near-full exit whose carried fee rounds to zero gets the same floor, because
+Midnight rounds the fee a fill sheds up. Both only tighten the floor, but a quoter that prices
+such an exit at the fee-adjusted floor will see the taker's fill revert with
+`fill-price-too-low`.
 
 ## Strategy conformance rules
 
-The controller cannot see Midnight's fill, so an onboarded strategy is trusted code: it can draw
-up to its keys from the proxy. Every strategy must:
+The controller cannot see Midnight's fill, so an onboarded strategy is trusted code. Every
+strategy must:
 
 - be callable only by the Midnight singleton;
 - check that the buyer, seller and receiver are the proxy;
-- call `midnight_fundFill` with the callback's direction and exactly Midnight's `assets`, `units`
-  and pending fee value;
-- leave no allowance and no balance behind;
+- call `midnight_fundFill` once per callback, with the callback's direction and exactly Midnight's
+  `assets`, `units` and pending fee value;
+- return success without calling `midnight_fundFill` on a dust callback (see above);
+- leave no allowance behind, and no balance in the strategy itself;
 - never take amounts, venues or slippage from callback data.
 
-Pass-through strategies hold no role. Strategies that hold an operator role on the controller
-must also be immutable, follow one hardcoded sourcing sequence, source no more than the fill's
-`assets`, hardcode or derive their slippage bounds on-chain, and be audited each. They are
-onboarded per market and direction by key, and offboarded by zeroing their keys and revoking the
-role.
+**Pass-through strategies** hold no role.
 
-`test/conformance/StrategyConformanceBase.sol` checks the rules a test can check. A new strategy
-inherits it and implements `_deployStrategy`; see `ProxyBasicFillStrategyConformance.t.sol`.
+**Operator-role strategies** (phase 3) source liquidity inside the callback through the host's
+own venues and hold its operator role: `RELAYER` on the ALM, granted and revoked by the FC admin
+(the FC `FREEZER` can also `removeRelayer`), and `ALLOCATOR_ROLE` on the diamond, granted and
+revoked by the allocator role admin in `AccessControls`. Each must be immutable, run one
+hardcoded sourcing sequence, and be audited on its own. Governance onboards it per market and
+direction by key; to offboard it, zero its keys and revoke the role. Sourcing may leave residual
+dust on the proxy, or run a cleanup step after `midnight_fundFill`; the strategy itself still ends
+every callback empty. Midnight pays a sell's proceeds to the proxy before `onSell`, so a sell
+strategy can redeploy them in the same callback.
+
+The role is the whole operator surface, not just the sequence the strategy runs, so its code and
+the keys on its path are what bound it. Per fill, its exposure is at most the lowest of its
+strategy key, the market key for the direction, and each venue key its sourcing touches.
+
+**Phase 3 design considerations.** These describe risks, not restrictions; which strategies phase
+3 builds is not decided.
+
+- The taker chooses the timing and size of a fill, so sourcing inside the callback runs when the
+  taker wants. Sourcing with price impact can be sandwiched inside the same transaction, and a
+  slippage bound derived from a spot price the taker can move protects nothing.
+- Sourcing paths share venue rate limits with human operators, and a taker can consume that
+  capacity.
+- USDS minting exists only on mainnet. The ALM's Midnight integration lives on
+  `ForeignController`, which has no mint integration, so mint-based sourcing is diamond-only.
+
+`test/conformance/StrategyConformanceBase.sol` checks the rules a test can check, against a
+stand-in controller and a separate proxy that funds buys. A new strategy inherits it, implements
+`_deployStrategy` and names the errors its guards revert with; it extends `_tokens` and
+`_spenders` if it touches more than the loan token. See
+`ProxyBasicFillStrategyConformance.t.sol`. The base covers pass-through strategies; a variant that
+runs operator-role strategies against the real hosts is future work.
+
+### Trust boundary
+
+`midnight_fundFill` holds no role on either host; on the diamond this is a documented exception
+to the facet rulebook's role requirement for callback entry points reached from a third party's
+transaction. The strategy key bounds it per market and direction exactly as a role would. A
+keyed strategy can still call it with no fill behind it: a fabricated buy can draw up to the
+lower of the strategy buy key and the market buy key, and a fabricated sell only spends the sell
+budgets. Neither a ratifier freeze nor a group cancel stops this; zeroing the strategy's keys
+does.
 
 ## Circuit breakers
 
 The ratifier has a freezer role, granted by the admin, for fast incident response:
 
-- **Freeze** stops the ratifier from approving any offer, so no maker buy or sell can fill on
-  either controller. Only the freezer can freeze; the admin must grant itself the role first.
-  Only the admin can unfreeze.
+- **Freeze** stops the ratifier from approving any offer. Only the freezer can freeze; the admin
+  must grant itself the role first. Only the admin can unfreeze.
 - **Block** rejects one specific offer by its EIP-712 digest. The freezer or the admin can
   unblock it.
 - **Remove a quoter or manager** revokes the role without a governance vote.
@@ -78,12 +128,24 @@ manager role.
 Anyone can call `rescue(token)` on the strategy. It only ever sends the strategy's whole balance
 of that token to the proxy.
 
+**Ratifier freeze.** The ratifier's `freeze()`, held by its `FREEZER_ROLE`, is the maker kill
+switch on both hosts: it stops new ratified maker fills in both directions, and only the
+ratifier admin can `unfreeze()`. It does not stop a keyed strategy calling `fundFill` directly;
+only zeroing that strategy's keys does.
+
 ### Incident runbook
 
-1. Freeze the ratifier. This is the maker kill switch on both controllers.
-2. Then freeze the proxy or controller as the incident requires. On diamond-pau, freezing the
-   proxy alone does not stop maker sells, which move no proxy funds, and it also blocks group
-   cancels, which the proxy sends.
+1. Freeze the ratifier.
+2. Then the host step:
+   - **ALM:** the FC `FREEZER` zeroes `maxOfferSize` on each affected market, cancels the
+     designated groups, and calls `removeRelayer` for operator-role strategies. ALM has no proxy
+     freeze, and removing relayers does not stop maker fills, because pass-through strategies
+     hold no role.
+   - **diamond-pau:** the admin zeroes `maxOfferSize` or deauthorizes the ratifier, and an
+     allocator cancels the designated groups, all before any proxy freeze. A proxy freeze stops
+     maker buys but not maker sells, which move no proxy funds, and it blocks
+     `cancelOfferGroup` and `setRatifierAuthorization`, which reach Midnight through the proxy.
+3. Governance zeroes the strategy keys and revokes any operator role a strategy holds.
 
 The controllers differ on the per-market switch: zeroing `maxOfferSize` disables making on that
 market, and on ALM the freezer can do it, while on diamond-pau only the admin can.
@@ -98,3 +160,6 @@ for the old ones.
 forge build
 forge test
 ```
+
+`test/integration/controllers/` runs the cross-host scenarios against both real controllers, and
+`test/invariant/` runs handler-based rate-limit and strategy invariants on both.

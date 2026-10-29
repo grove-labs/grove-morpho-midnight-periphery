@@ -15,6 +15,8 @@ import { IMidnightController } from "../interfaces/IMidnightController.sol";
 
 import { CALLBACK_SUCCESS as CALLBACK_SUCCESS_, Market } from "../interfaces/MidnightTypes.sol";
 
+/// @notice Pass-through maker callback: reports each fill of the proxy's offers to the controller,
+///         which funds buys from the proxy. Holds no role.
 contract ProxyBasicFillStrategy is ReentrancyGuard {
 
     using SafeERC20 for IERC20;

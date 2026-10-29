@@ -13,6 +13,9 @@ interface IMidnightController {
     /// @notice Checks a maker fill against the controller's bounds and debits the strategy key,
     ///         then the market key, for its direction. A buy pulls `assets` from the proxy to the
     ///         caller.
+    /// @dev    Roleless on both hosts: the caller's strategy key is its whitelist and its bound. A
+    ///         keyed caller can call it with no fill behind it, which a ratifier freeze does not
+    ///         stop; zeroing its keys does.
     /// @param  pendingFee The pending fee change Midnight passed to the callback. Ignored on buys;
     ///                    on sells it can only tighten the floor.
     function midnight_fundFill(

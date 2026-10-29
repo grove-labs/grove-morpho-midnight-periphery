@@ -32,6 +32,7 @@ import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
 
 import { ControllerCallbackScenarios } from "./ControllerCallbackScenarios.sol";
 import { ControllerFeeScenarios }      from "./ControllerFeeScenarios.sol";
+import { ControllerIntegrationBase }   from "./ControllerIntegrationBase.sol";
 import { ControllerKeyScenarios }    from "./ControllerKeyScenarios.sol";
 import { ControllerMakerScenarios }  from "./ControllerMakerScenarios.sol";
 import { ControllerSafetyScenarios } from "./ControllerSafetyScenarios.sol";
@@ -90,13 +91,7 @@ interface IDiamondMidnight {
 
 }
 
-contract DiamondPauMidnightFacetIntegrationTest is
-    ControllerCallbackScenarios,
-    ControllerMakerScenarios,
-    ControllerFeeScenarios,
-    ControllerKeyScenarios,
-    ControllerSafetyScenarios
-{
+abstract contract DiamondPauMidnightFacetHost is ControllerIntegrationBase {
 
     bytes32 internal constant ALLOCATOR_ROLE = keccak256("ALLOCATOR_ROLE");
 
@@ -240,6 +235,17 @@ contract DiamondPauMidnightFacetIntegrationTest is
     function _err(string memory reason) internal pure override returns (bytes memory) {
         return bytes(string.concat("MidnightFacet/", reason));
     }
+
+}
+
+contract DiamondPauMidnightFacetIntegrationTest is
+    DiamondPauMidnightFacetHost,
+    ControllerCallbackScenarios,
+    ControllerMakerScenarios,
+    ControllerFeeScenarios,
+    ControllerKeyScenarios,
+    ControllerSafetyScenarios
+{
 
     function _hostSelectors()
         internal pure override returns (bytes4 fundFill, bytes4 isCallbackAllowed, bytes4 groups)

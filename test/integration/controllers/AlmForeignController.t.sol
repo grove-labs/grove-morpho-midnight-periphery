@@ -25,6 +25,7 @@ import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
 
 import { ControllerCallbackScenarios } from "./ControllerCallbackScenarios.sol";
 import { ControllerFeeScenarios }      from "./ControllerFeeScenarios.sol";
+import { ControllerIntegrationBase }   from "./ControllerIntegrationBase.sol";
 import { ControllerKeyScenarios }    from "./ControllerKeyScenarios.sol";
 import { ControllerMakerScenarios }  from "./ControllerMakerScenarios.sol";
 import { ControllerSafetyScenarios } from "./ControllerSafetyScenarios.sol";
@@ -90,13 +91,7 @@ interface IAlmForeignController is IAccessControlLike {
 
 }
 
-contract AlmForeignControllerIntegrationTest is
-    ControllerCallbackScenarios,
-    ControllerMakerScenarios,
-    ControllerFeeScenarios,
-    ControllerKeyScenarios,
-    ControllerSafetyScenarios
-{
+abstract contract AlmForeignControllerHost is ControllerIntegrationBase {
 
     address internal controllerFreezer = makeAddr("controllerFreezer");
 
@@ -234,6 +229,17 @@ contract AlmForeignControllerIntegrationTest is
     function _err(string memory reason) internal pure override returns (bytes memory) {
         return bytes(string.concat("MidnightLib/", reason));
     }
+
+}
+
+contract AlmForeignControllerIntegrationTest is
+    AlmForeignControllerHost,
+    ControllerCallbackScenarios,
+    ControllerMakerScenarios,
+    ControllerFeeScenarios,
+    ControllerKeyScenarios,
+    ControllerSafetyScenarios
+{
 
     function _hostSelectors()
         internal pure override returns (bytes4 fundFill, bytes4 isCallbackAllowed, bytes4 groups)

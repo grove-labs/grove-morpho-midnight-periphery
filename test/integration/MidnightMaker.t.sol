@@ -111,16 +111,16 @@ contract MidnightMakerIntegrationTestBase is Test {
         controller.setMakeConfig(
             _marketId(),
             MockMidnightController.MakeConfig({
-                maxOfferSize : 1,
+                maxOfferSize : LIMIT,
                 maturity     : uint64(marketMaturity),
                 loanToken    : address(loanToken)
             })
         );
         controller.setDesignatedGroups(_marketId(), BUY_GROUP, SELL_GROUP);
-        controller.setCallbackAllowed(_marketId(), address(strategy), true);
-
-        rateLimits.setRateLimitData(_buyKey(),  LIMIT);
-        rateLimits.setRateLimitData(_sellKey(), LIMIT);
+        rateLimits.setRateLimitData(_strategyBuyKey(),  LIMIT);
+        rateLimits.setRateLimitData(_strategySellKey(), LIMIT);
+        rateLimits.setRateLimitData(_buyKey(),          LIMIT);
+        rateLimits.setRateLimitData(_sellKey(),         LIMIT);
 
         loanToken.mint(proxy, LIMIT);
 
@@ -178,6 +178,14 @@ contract MidnightMakerIntegrationTestBase is Test {
 
     function _sellKey() internal view returns (bytes32) {
         return controller.getSellRateLimitKey(_marketId());
+    }
+
+    function _strategyBuyKey() internal view returns (bytes32) {
+        return controller.getStrategyBuyRateLimitKey(address(strategy), _marketId());
+    }
+
+    function _strategySellKey() internal view returns (bytes32) {
+        return controller.getStrategySellRateLimitKey(address(strategy), _marketId());
     }
 
     function _limit(bytes32 key) internal view returns (uint256) {
@@ -314,8 +322,10 @@ contract MidnightMakerBuyIntegrationTests is MidnightMakerIntegrationTestBase {
         assertEq(_debt(proxy),     0);
         assertEq(_debt(borrower),  FILL_UNITS);
 
-        assertEq(_limit(_buyKey()),  LIMIT - buyerAssets);
-        assertEq(_limit(_sellKey()), LIMIT);
+        assertEq(_limit(_strategyBuyKey()),  LIMIT - buyerAssets);
+        assertEq(_limit(_buyKey()),          LIMIT - buyerAssets);
+        assertEq(_limit(_strategySellKey()), LIMIT);
+        assertEq(_limit(_sellKey()),         LIMIT);
 
         assertEq(IMidnight(midnight).consumed(proxy, BUY_GROUP), FILL_UNITS);
 
@@ -475,8 +485,9 @@ contract MidnightMakerSellIntegrationTests is MidnightMakerIntegrationTestBase {
         assertEq(_debt(proxy),    0);
         assertEq(_credit(lender), FILL_UNITS);
 
-        assertEq(_limit(_sellKey()), LIMIT - sellerAssets);
-        assertEq(_limit(_buyKey()),  buyBefore);
+        assertEq(_limit(_strategySellKey()), LIMIT - sellerAssets);
+        assertEq(_limit(_sellKey()),         LIMIT - sellerAssets);
+        assertEq(_limit(_buyKey()),          buyBefore);
 
         assertEq(IMidnight(midnight).consumed(proxy, SELL_GROUP), FILL_UNITS);
 
@@ -684,8 +695,8 @@ contract MidnightMakerAuthorizationIntegrationTests is MidnightMakerIntegrationT
         );
     }
 
-    function test_callbackDelisted() external {
-        controller.setCallbackAllowed(_marketId(), address(strategy), false);
+    function test_strategyKeyZeroed() external {
+        rateLimits.setRateLimitData(_strategyBuyKey(), 0);
 
         _expectTakeRevert(
             _buyOffer(BUY_TICK),

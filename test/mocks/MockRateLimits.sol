@@ -32,4 +32,8 @@ contract MockRateLimits {
         return _data[key].lastAmount;
     }
 
+    function getRateLimitData(bytes32 key) external view returns (RateLimitData memory) {
+        return _data[key];
+    }
+
 }

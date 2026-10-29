@@ -72,12 +72,42 @@ contract MidnightRatifierTestBase is Test {
 
         controller.setDesignatedGroups(_marketId(), BUY_GROUP, SELL_GROUP);
 
-        controller.setCallbackAllowed(_marketId(), strategy, true);
+        _setMaxOfferSize(_marketId(), MAX_OFFER_SIZE);
+
+        rateLimits.setRateLimitData(controller.getBuyRateLimitKey(_marketId()),  MAX_OFFER_SIZE);
+        rateLimits.setRateLimitData(controller.getSellRateLimitKey(_marketId()), MAX_OFFER_SIZE);
+
+        _onboard(_marketId(), strategy, true,  true);
+        _onboard(_marketId(), strategy, false, true);
     }
 
     /**********************************************************************************************/
     /*** Helpers                                                                                ***/
     /**********************************************************************************************/
+
+    function _onboard(bytes32 marketId, address callback, bool buy, bool onboarded) internal {
+        bytes32 key = buy
+            ? controller.getStrategyBuyRateLimitKey(callback, marketId)
+            : controller.getStrategySellRateLimitKey(callback, marketId);
+
+        rateLimits.setRateLimitData(key, onboarded ? MAX_OFFER_SIZE : 0);
+    }
+
+    function _onboard(bytes32 marketId, address callback, bool onboarded) internal {
+        _onboard(marketId, callback, true,  onboarded);
+        _onboard(marketId, callback, false, onboarded);
+    }
+
+    function _setMaxOfferSize(bytes32 marketId, uint256 maxOfferSize) internal {
+        controller.setMakeConfig(
+            marketId,
+            MockMidnightController.MakeConfig({
+                maxOfferSize : maxOfferSize,
+                maturity     : uint64(marketMaturity),
+                loanToken    : loanToken
+            })
+        );
+    }
 
     function _market() internal view returns (Market memory) {
         return Market({
@@ -773,9 +803,36 @@ contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
         _assertRejected(offer, MidnightRatifier.CallbackNotAllowed.selector);
     }
 
-    function test_isRatified_callbackWhitelistIsPerMarket() external {
-        controller.setCallbackAllowed(keccak256("otherMarket"), strategy, true);
-        controller.setCallbackAllowed(_marketId(),              strategy, false);
+    function test_isRatified_strategyKeysArePerMarket() external {
+        _onboard(keccak256("otherMarket"), strategy, true);
+        _onboard(_marketId(),              strategy, false);
+
+        _assertRejected(_buyOffer(),  MidnightRatifier.CallbackNotAllowed.selector);
+        _assertRejected(_sellOffer(), MidnightRatifier.CallbackNotAllowed.selector);
+    }
+
+    function test_isRatified_strategyKeysArePerDirection() external {
+        _onboard(_marketId(), strategy, false, false);
+
+        _assertRatified(_buyOffer());
+        _assertRejected(_sellOffer(), MidnightRatifier.CallbackNotAllowed.selector);
+
+        _onboard(_marketId(), strategy, false, true);
+        _onboard(_marketId(), strategy, true,  false);
+
+        _assertRejected(_buyOffer(), MidnightRatifier.CallbackNotAllowed.selector);
+        _assertRatified(_sellOffer());
+    }
+
+    function test_isRatified_marketKeyUnset() external {
+        rateLimits.setRateLimitData(controller.getBuyRateLimitKey(_marketId()), 0);
+
+        _assertRejected(_buyOffer(), MidnightRatifier.CallbackNotAllowed.selector);
+        _assertRatified(_sellOffer());
+    }
+
+    function test_isRatified_makeDisabled() external {
+        _setMaxOfferSize(_marketId(), 0);
 
         _assertRejected(_buyOffer(),  MidnightRatifier.CallbackNotAllowed.selector);
         _assertRejected(_sellOffer(), MidnightRatifier.CallbackNotAllowed.selector);
@@ -784,7 +841,7 @@ contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
     function test_isRatified_secondAllowedCallback() external {
         address other = makeAddr("otherStrategy");
 
-        controller.setCallbackAllowed(_marketId(), other, true);
+        _onboard(_marketId(), other, true);
 
         Offer memory buy  = _buyOffer();
         Offer memory sell = _sellOffer();
@@ -860,8 +917,8 @@ contract MidnightRatifierRetroactiveTests is MidnightRatifierTestBase {
         _assertRestingSell(MidnightRatifier.WrongGroup.selector);
     }
 
-    function test_delistingCallbackVoidsRestingOffers() external {
-        controller.setCallbackAllowed(_marketId(), strategy, false);
+    function test_zeroingStrategyKeysVoidsRestingOffers() external {
+        _onboard(_marketId(), strategy, false);
 
         _assertRestingBuy(MidnightRatifier.CallbackNotAllowed.selector);
         _assertRestingSell(MidnightRatifier.CallbackNotAllowed.selector);
@@ -984,9 +1041,13 @@ contract MidnightRatifierFuzzTests is MidnightRatifierTestBase {
 
         _assertRejected(offer, MidnightRatifier.CallbackNotAllowed.selector);
 
-        controller.setCallbackAllowed(_marketId(), callback, true);
+        _onboard(_marketId(), callback, buy, true);
 
-        _assertRatified(offer);
+        if (callback == address(0)) {
+            _assertRejected(offer, MidnightRatifier.CallbackNotAllowed.selector);
+        } else {
+            _assertRatified(offer);
+        }
     }
 
     function testFuzz_isRatified_ignoresEconomicTerms(

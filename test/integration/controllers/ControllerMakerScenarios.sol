@@ -31,7 +31,12 @@ abstract contract ControllerMakerScenarios is ControllerIntegrationBase {
 
         assertTrue(
             IMidnightController(controller).midnight_isCallbackAllowed(
-                _marketId(), address(strategy)
+                _marketId(), address(strategy), true
+            )
+        );
+        assertTrue(
+            IMidnightController(controller).midnight_isCallbackAllowed(
+                _marketId(), address(strategy), false
             )
         );
         assertTrue(IMidnight(midnight).isAuthorized(proxy, address(ratifier)));
@@ -240,7 +245,16 @@ abstract contract ControllerMakerScenarios is ControllerIntegrationBase {
     function test_makerBuy_makeDisabled() external {
         _setMakeConfig(0);
 
-        _expectTakeRevert(_buyOffer(BUY_TICK), FILL_UNITS, borrower, _err("make-not-enabled"));
+        _expectTakeRevert(
+            _buyOffer(BUY_TICK),
+            FILL_UNITS,
+            borrower,
+            abi.encodeWithSelector(MidnightRatifier.CallbackNotAllowed.selector)
+        );
+
+        vm.expectRevert(_err("make-not-enabled"));
+        vm.prank(address(strategy));
+        IMidnightController(controller).midnight_fundFill(_marketId(), true, 1, 2, 0);
     }
 
     function test_makerBuy_priceAboveControllerCeiling() external {
@@ -270,17 +284,17 @@ abstract contract ControllerMakerScenarios is ControllerIntegrationBase {
     }
 
     function test_strangerCannotFundAFill() external {
-        vm.expectRevert(_errStrangerFundFill());
+        vm.expectRevert(bytes("RateLimits/zero-maxAmount"));
         vm.prank(attacker);
-        IMidnightController(controller).midnight_fundFill(_marketId(), true, 1, 1, 0);
+        IMidnightController(controller).midnight_fundFill(_marketId(), true, 1, 2, 0);
     }
 
     /**********************************************************************************************/
     /*** Circuit breakers                                                                       ***/
     /**********************************************************************************************/
 
-    function test_controllerRemovesStrategy_stopsFills() external {
-        _removeStrategy();
+    function test_zeroingStrategyKeys_stopsFills() external {
+        _onboard(address(strategy), 0);
 
         _expectTakeRevert(
             _buyOffer(BUY_TICK),

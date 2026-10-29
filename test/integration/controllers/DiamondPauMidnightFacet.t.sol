@@ -13,6 +13,8 @@ import { IRateLimits }     from "diamond-pau/interfaces/IRateLimits.sol";
 
 import { Market, Offer } from "../../../src/interfaces/MidnightTypes.sol";
 
+import { MidnightMath } from "../../../src/libraries/MidnightMath.sol";
+
 import { ControllerMakerScenarios } from "./ControllerMakerScenarios.sol";
 
 interface IDiamondMidnight {
@@ -31,11 +33,6 @@ interface IDiamondMidnight {
 
     function midnight_setDesignatedGroups(bytes32 marketId, bytes32 buyGroup, bytes32 sellGroup)
         external;
-
-    function midnight_setCallbackAllowed(bytes32 marketId, address callback, bool allowed)
-        external;
-
-    function midnight_removeCallback(bytes32 marketId, address callback) external;
 
     function midnight_setRatifierAuthorization(address ratifier, bool authorized) external;
 
@@ -65,6 +62,12 @@ interface IDiamondMidnight {
     function midnight_getSellRateLimitKey(bytes32 marketId) external view returns (bytes32);
 
     function midnight_getRedeemRateLimitKey(bytes32 marketId) external view returns (bytes32);
+
+    function midnight_getStrategyBuyRateLimitKey(address strategy, bytes32 marketId)
+        external view returns (bytes32);
+
+    function midnight_getStrategySellRateLimitKey(address strategy, bytes32 marketId)
+        external view returns (bytes32);
 
 }
 
@@ -113,33 +116,41 @@ contract DiamondPauMidnightFacetIntegrationTest is ControllerMakerScenarios {
         return IDiamondMidnight(controller);
     }
 
-    function _setMarketConfig(uint16 maxBuyTick, uint16 minSellTick, uint16 maxContinuousFee)
+    function _setMarketConfigFor(
+        Market memory market,
+        uint16        maxBuyTick,
+        uint16        minSellTick,
+        uint16        maxContinuousFee
+    )
         internal override
     {
         vm.prank(admin);
         _diamond().midnight_setMarketConfig(
-            _marketId(), maxBuyTick, minSellTick, MIN_BUY_YIELD, MAX_SELL_YIELD, maxContinuousFee, 0
+            MidnightMath.toId(market),
+            maxBuyTick,
+            minSellTick,
+            MIN_BUY_YIELD,
+            MAX_SELL_YIELD,
+            maxContinuousFee,
+            0
         );
     }
 
-    function _setMakeConfig(uint256 maxOfferSize) internal override {
+    function _setMakeConfigFor(Market memory market, uint256 maxOfferSize) internal override {
         vm.prank(admin);
-        _diamond().midnight_setMakeConfig(_market(), maxOfferSize);
+        _diamond().midnight_setMakeConfig(market, maxOfferSize);
     }
 
-    function _setGroups(bytes32 buyGroup, bytes32 sellGroup) internal override {
+    function _setGroupsFor(Market memory market, bytes32 buyGroup, bytes32 sellGroup)
+        internal override
+    {
         vm.prank(admin);
-        _diamond().midnight_setDesignatedGroups(_marketId(), buyGroup, sellGroup);
+        _diamond().midnight_setDesignatedGroups(MidnightMath.toId(market), buyGroup, sellGroup);
     }
 
-    function _setStrategy(bool allowed) internal override {
+    function _disableMake() internal override {
         vm.prank(admin);
-        _diamond().midnight_setCallbackAllowed(_marketId(), address(strategy), allowed);
-    }
-
-    function _removeStrategy() internal override {
-        vm.prank(relayer);
-        _diamond().midnight_removeCallback(_marketId(), address(strategy));
+        _diamond().midnight_setMakeConfig(_market(), 0);
     }
 
     function _authorizeRatifier(address ratifier_, bool authorized) internal override {
@@ -173,24 +184,32 @@ contract DiamondPauMidnightFacetIntegrationTest is ControllerMakerScenarios {
         return _diamond().midnight_redeem(_marketId(), units, minAssetsOut);
     }
 
-    function _buyKey() internal view override returns (bytes32) {
-        return _diamond().midnight_getBuyRateLimitKey(_marketId());
+    function _buyKeyFor(bytes32 marketId) internal view override returns (bytes32) {
+        return _diamond().midnight_getBuyRateLimitKey(marketId);
     }
 
-    function _sellKey() internal view override returns (bytes32) {
-        return _diamond().midnight_getSellRateLimitKey(_marketId());
+    function _sellKeyFor(bytes32 marketId) internal view override returns (bytes32) {
+        return _diamond().midnight_getSellRateLimitKey(marketId);
     }
 
-    function _redeemKey() internal view override returns (bytes32) {
-        return _diamond().midnight_getRedeemRateLimitKey(_marketId());
+    function _redeemKeyFor(bytes32 marketId) internal view override returns (bytes32) {
+        return _diamond().midnight_getRedeemRateLimitKey(marketId);
+    }
+
+    function _strategyBuyKeyFor(address strategy_, bytes32 marketId)
+        internal view override returns (bytes32)
+    {
+        return _diamond().midnight_getStrategyBuyRateLimitKey(strategy_, marketId);
+    }
+
+    function _strategySellKeyFor(address strategy_, bytes32 marketId)
+        internal view override returns (bytes32)
+    {
+        return _diamond().midnight_getStrategySellRateLimitKey(strategy_, marketId);
     }
 
     function _err(string memory reason) internal pure override returns (bytes memory) {
         return bytes(string.concat("MidnightFacet/", reason));
-    }
-
-    function _errStrangerFundFill() internal pure override returns (bytes memory) {
-        return bytes("MidnightFacet/callback-not-allowed");
     }
 
 }

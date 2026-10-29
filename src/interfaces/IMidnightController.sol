@@ -19,7 +19,7 @@ interface IMidnightController {
     function midnight_getDesignatedGroups(bytes32 marketId)
         external view returns (DesignatedGroups memory);
 
-    function midnight_isCallbackAllowed(bytes32 marketId, address callback)
+    function midnight_isCallbackAllowed(bytes32 marketId, address callback, bool buy)
         external view returns (bool);
 
 }

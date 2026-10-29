@@ -126,12 +126,13 @@ abstract contract ControllerIntegrationBase is Test {
         _setMarketConfig(TICK_99, TICK_98, MAX_CONTINUOUS_FEE_CBPS);
         _setMakeConfig(LIMIT);
         _setGroups(BUY_GROUP, SELL_GROUP);
-        _setStrategy(true);
         _authorizeRatifier(address(ratifier), true);
 
         _setRateLimit(_buyKey(),    LIMIT);
         _setRateLimit(_sellKey(),   LIMIT);
         _setRateLimit(_redeemKey(), LIMIT);
+
+        _onboard(address(strategy), LIMIT);
 
         loanToken.mint(proxy, LIMIT);
 
@@ -160,16 +161,20 @@ abstract contract ControllerIntegrationBase is Test {
     function _deployController()
         internal virtual returns (address controller_, address proxy_, address rateLimits_);
 
-    function _setMarketConfig(uint16 maxBuyTick, uint16 minSellTick, uint16 maxContinuousFee)
+    function _setMarketConfigFor(
+        Market memory market,
+        uint16        maxBuyTick,
+        uint16        minSellTick,
+        uint16        maxContinuousFee
+    ) internal virtual;
+
+    function _setMakeConfigFor(Market memory market, uint256 maxOfferSize) internal virtual;
+
+    function _setGroupsFor(Market memory market, bytes32 buyGroup, bytes32 sellGroup)
         internal virtual;
 
-    function _setMakeConfig(uint256 maxOfferSize) internal virtual;
-
-    function _setGroups(bytes32 buyGroup, bytes32 sellGroup) internal virtual;
-
-    function _setStrategy(bool allowed) internal virtual;
-
-    function _removeStrategy() internal virtual;
+    // The freezer on ALM, the admin on the diamond.
+    function _disableMake() internal virtual;
 
     function _authorizeRatifier(address ratifier_, bool authorized) internal virtual;
 
@@ -184,19 +189,62 @@ abstract contract ControllerIntegrationBase is Test {
     function _relayerRedeem(uint256 units, uint256 minAssetsOut)
         internal virtual returns (uint256 assetsWithdrawn);
 
-    function _buyKey() internal view virtual returns (bytes32);
+    function _buyKeyFor(bytes32 marketId) internal view virtual returns (bytes32);
 
-    function _sellKey() internal view virtual returns (bytes32);
+    function _sellKeyFor(bytes32 marketId) internal view virtual returns (bytes32);
 
-    function _redeemKey() internal view virtual returns (bytes32);
+    function _redeemKeyFor(bytes32 marketId) internal view virtual returns (bytes32);
+
+    function _strategyBuyKeyFor(address strategy_, bytes32 marketId)
+        internal view virtual returns (bytes32);
+
+    function _strategySellKeyFor(address strategy_, bytes32 marketId)
+        internal view virtual returns (bytes32);
 
     function _err(string memory reason) internal pure virtual returns (bytes memory);
-
-    function _errStrangerFundFill() internal pure virtual returns (bytes memory);
 
     /**********************************************************************************************/
     /*** Helpers                                                                                ***/
     /**********************************************************************************************/
+
+    function _setMarketConfig(uint16 maxBuyTick, uint16 minSellTick, uint16 maxContinuousFee)
+        internal
+    {
+        _setMarketConfigFor(_market(), maxBuyTick, minSellTick, maxContinuousFee);
+    }
+
+    function _setMakeConfig(uint256 maxOfferSize) internal {
+        _setMakeConfigFor(_market(), maxOfferSize);
+    }
+
+    function _setGroups(bytes32 buyGroup, bytes32 sellGroup) internal {
+        _setGroupsFor(_market(), buyGroup, sellGroup);
+    }
+
+    function _buyKey() internal view returns (bytes32) {
+        return _buyKeyFor(_marketId());
+    }
+
+    function _sellKey() internal view returns (bytes32) {
+        return _sellKeyFor(_marketId());
+    }
+
+    function _redeemKey() internal view returns (bytes32) {
+        return _redeemKeyFor(_marketId());
+    }
+
+    function _strategyBuyKey(address strategy_) internal view returns (bytes32) {
+        return _strategyBuyKeyFor(strategy_, _marketId());
+    }
+
+    function _strategySellKey(address strategy_) internal view returns (bytes32) {
+        return _strategySellKeyFor(strategy_, _marketId());
+    }
+
+    function _onboard(address strategy_, uint256 amount) internal {
+        _setRateLimit(_strategyBuyKey(strategy_),  amount);
+        _setRateLimit(_strategySellKey(strategy_), amount);
+    }
 
     function _setRateLimit(bytes32 key, uint256 amount) internal {
         vm.prank(admin);

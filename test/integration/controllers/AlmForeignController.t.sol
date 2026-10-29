@@ -5,7 +5,11 @@ import { ALMProxy }          from "lib/grove-alm-controller/src/ALMProxy.sol";
 import { ForeignController } from "lib/grove-alm-controller/src/ForeignController.sol";
 import { RateLimits }        from "lib/grove-alm-controller/src/RateLimits.sol";
 
-import { Offer } from "../../../src/interfaces/MidnightTypes.sol";
+import { MidnightLib } from "lib/grove-alm-controller/src/libraries/MidnightLib.sol";
+
+import { Market, Offer } from "../../../src/interfaces/MidnightTypes.sol";
+
+import { MidnightMath } from "../../../src/libraries/MidnightMath.sol";
 
 import { ControllerMakerScenarios } from "./ControllerMakerScenarios.sol";
 
@@ -27,12 +31,6 @@ interface IAlmForeignController is IAccessControlLike {
 
     function RELAYER() external view returns (bytes32);
 
-    function LIMIT_MIDNIGHT_BUY() external view returns (bytes32);
-
-    function LIMIT_MIDNIGHT_REDEEM() external view returns (bytes32);
-
-    function LIMIT_MIDNIGHT_SELL() external view returns (bytes32);
-
     function setMidnightMarketConfig(
         bytes32 marketId,
         uint16  maxBuyTick,
@@ -48,8 +46,6 @@ interface IAlmForeignController is IAccessControlLike {
     function setMidnightGroups(bytes32 marketId, bytes32 buyGroup, bytes32 sellGroup) external;
 
     function setMidnightRatifierAuthorization(address ratifier, bool authorized) external;
-
-    function setMidnightStrategy(bytes32 marketId, address strategy, bool allowed) external;
 
     function cancelMidnightOfferGroup(bytes32 group) external;
 
@@ -115,37 +111,41 @@ contract AlmForeignControllerIntegrationTest is ControllerMakerScenarios {
         return IAlmForeignController(controller);
     }
 
-    function _key(bytes32 limitId) internal view returns (bytes32) {
-        return keccak256(abi.encode(limitId, _marketId()));
-    }
-
-    function _setMarketConfig(uint16 maxBuyTick, uint16 minSellTick, uint16 maxContinuousFee)
+    function _setMarketConfigFor(
+        Market memory market,
+        uint16        maxBuyTick,
+        uint16        minSellTick,
+        uint16        maxContinuousFee
+    )
         internal override
     {
         vm.prank(admin);
         _fc().setMidnightMarketConfig(
-            _marketId(), maxBuyTick, minSellTick, MIN_BUY_YIELD, MAX_SELL_YIELD, maxContinuousFee, 0
+            MidnightMath.toId(market),
+            maxBuyTick,
+            minSellTick,
+            MIN_BUY_YIELD,
+            MAX_SELL_YIELD,
+            maxContinuousFee,
+            0
         );
     }
 
-    function _setMakeConfig(uint256 maxOfferSize) internal override {
+    function _setMakeConfigFor(Market memory market, uint256 maxOfferSize) internal override {
         vm.prank(admin);
-        _fc().setMidnightMakeConfig(_marketId(), maxOfferSize);
+        _fc().setMidnightMakeConfig(MidnightMath.toId(market), maxOfferSize);
     }
 
-    function _setGroups(bytes32 buyGroup, bytes32 sellGroup) internal override {
+    function _setGroupsFor(Market memory market, bytes32 buyGroup, bytes32 sellGroup)
+        internal override
+    {
         vm.prank(admin);
-        _fc().setMidnightGroups(_marketId(), buyGroup, sellGroup);
+        _fc().setMidnightGroups(MidnightMath.toId(market), buyGroup, sellGroup);
     }
 
-    function _setStrategy(bool allowed) internal override {
-        vm.prank(admin);
-        _fc().setMidnightStrategy(_marketId(), address(strategy), allowed);
-    }
-
-    function _removeStrategy() internal override {
+    function _disableMake() internal override {
         vm.prank(controllerFreezer);
-        _fc().setMidnightStrategy(_marketId(), address(strategy), false);
+        _fc().setMidnightMakeConfig(_marketId(), 0);
     }
 
     function _authorizeRatifier(address ratifier_, bool authorized) internal override {
@@ -181,24 +181,32 @@ contract AlmForeignControllerIntegrationTest is ControllerMakerScenarios {
         return _fc().redeemMidnight(_marketId(), units, minAssetsOut);
     }
 
-    function _buyKey() internal view override returns (bytes32) {
-        return _key(_fc().LIMIT_MIDNIGHT_BUY());
+    function _buyKeyFor(bytes32 marketId) internal pure override returns (bytes32) {
+        return keccak256(abi.encode(MidnightLib.LIMIT_MIDNIGHT_BUY, marketId));
     }
 
-    function _sellKey() internal view override returns (bytes32) {
-        return _key(_fc().LIMIT_MIDNIGHT_SELL());
+    function _sellKeyFor(bytes32 marketId) internal pure override returns (bytes32) {
+        return keccak256(abi.encode(MidnightLib.LIMIT_MIDNIGHT_SELL, marketId));
     }
 
-    function _redeemKey() internal view override returns (bytes32) {
-        return _key(_fc().LIMIT_MIDNIGHT_REDEEM());
+    function _redeemKeyFor(bytes32 marketId) internal pure override returns (bytes32) {
+        return keccak256(abi.encode(MidnightLib.LIMIT_MIDNIGHT_REDEEM, marketId));
+    }
+
+    function _strategyBuyKeyFor(address strategy_, bytes32 marketId)
+        internal pure override returns (bytes32)
+    {
+        return keccak256(abi.encode(MidnightLib.LIMIT_MIDNIGHT_STRATEGY_BUY, strategy_, marketId));
+    }
+
+    function _strategySellKeyFor(address strategy_, bytes32 marketId)
+        internal pure override returns (bytes32)
+    {
+        return keccak256(abi.encode(MidnightLib.LIMIT_MIDNIGHT_STRATEGY_SELL, strategy_, marketId));
     }
 
     function _err(string memory reason) internal pure override returns (bytes memory) {
         return bytes(string.concat("MidnightLib/", reason));
-    }
-
-    function _errStrangerFundFill() internal pure override returns (bytes memory) {
-        return bytes("MidnightLib/strategy-not-allowed");
     }
 
     /**********************************************************************************************/

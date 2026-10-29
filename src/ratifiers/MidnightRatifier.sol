@@ -209,7 +209,7 @@ contract MidnightRatifier is AccessControl {
         bytes32 marketId = MidnightMath.toId(offer.market);
 
         _requireGroup(offer, marketId);
-        _requireCallback(offer, marketId);
+        _requireCallback(marketId, offer.callback, offer.buy);
 
         return CALLBACK_SUCCESS;
     }
@@ -272,9 +272,9 @@ contract MidnightRatifier is AccessControl {
         require(offer.group == expectedGroup, WrongGroup());
     }
 
-    function _requireCallback(Offer memory offer, bytes32 marketId) internal view {
+    function _requireCallback(bytes32 marketId, address callback, bool buy) internal view {
         require(
-            IMidnightController(controller).midnight_isCallbackAllowed(marketId, offer.callback),
+            IMidnightController(controller).midnight_isCallbackAllowed(marketId, callback, buy),
             CallbackNotAllowed()
         );
     }

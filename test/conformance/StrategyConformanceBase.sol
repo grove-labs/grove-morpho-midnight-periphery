@@ -43,7 +43,8 @@ interface IStrategyCallbacks {
 /// @notice The strategy conformance rules every maker callback must pass before it is onboarded.
 ///         The stand-in controller and the proxy are separate addresses, and buys are funded from
 ///         the proxy. Each strategy names the exact errors its guards revert with, and lists any
-///         extra tokens and spenders it touches so the residual checks cover them.
+///         extra tokens and spenders it touches so the residual checks cover them. The caller
+///         and party guards must also hold on dust callbacks, so they precede the dust exit.
 /// @dev    Covers pass-through strategies. Strategies holding an operator role source liquidity
 ///         through host venues this stand-in does not implement; a variant backed by the real
 ///         hosts is future work, and until then such strategies also need host fork tests.
@@ -179,70 +180,103 @@ abstract contract StrategyConformanceBase is Test {
     /*** Caller and parties                                                                     ***/
     /**********************************************************************************************/
 
-    function testFuzz_conf_onlyMidnightCallsOnBuy(address caller) external {
+    // The guards hold on dust callbacks too, so they must run before the dust exit.
+    function _buyAssets(bool dust) internal pure returns (uint256) {
+        return dust ? 0 : 1;
+    }
+
+    function _sellUnits(bool dust) internal pure returns (uint256) {
+        return dust ? 0 : 1;
+    }
+
+    function testFuzz_conf_onlyMidnightCallsOnBuy(address caller, bool dust) external {
         vm.assume(caller != midnight);
 
         _expectFundFills(0);
         vm.expectRevert(_notMidnightError());
         vm.prank(caller);
-        _onBuy(1, 1, 0, proxy, "");
+        _onBuy(_buyAssets(dust), 1, 0, proxy, "");
     }
 
-    function testFuzz_conf_onlyMidnightCallsOnSell(address caller) external {
+    function testFuzz_conf_onlyMidnightCallsOnSell(address caller, bool dust) external {
         vm.assume(caller != midnight);
 
         _expectFundFills(0);
         vm.expectRevert(_notMidnightError());
         vm.prank(caller);
-        _onSell(1, 1, 0, proxy, proxy, "");
+        _onSell(_sellUnits(dust), _sellUnits(dust), 0, proxy, proxy, "");
     }
 
-    function testFuzz_conf_buyerMustBeTheProxy(address buyer) external {
+    function testFuzz_conf_buyerMustBeTheProxy(address buyer, bool dust) external {
         vm.assume(buyer != proxy);
 
         _expectFundFills(0);
         vm.expectRevert(_buyerNotProxyError());
         vm.prank(midnight);
-        _onBuy(1, 1, 0, buyer, "");
+        _onBuy(_buyAssets(dust), 1, 0, buyer, "");
     }
 
-    function test_conf_buyerCannotBeTheController() external {
-        _expectFundFills(0);
-        vm.expectRevert(_buyerNotProxyError());
-        vm.prank(midnight);
-        _onBuy(1, 1, 0, address(controller), "");
-    }
-
-    function testFuzz_conf_sellerMustBeTheProxy(address seller) external {
+    function testFuzz_conf_sellerMustBeTheProxy(address seller, bool dust) external {
         vm.assume(seller != proxy);
 
         _expectFundFills(0);
         vm.expectRevert(_sellerNotProxyError());
         vm.prank(midnight);
-        _onSell(1, 1, 0, seller, proxy, "");
+        _onSell(_sellUnits(dust), _sellUnits(dust), 0, seller, proxy, "");
     }
 
-    function testFuzz_conf_receiverMustBeTheProxy(address receiver) external {
+    function testFuzz_conf_receiverMustBeTheProxy(address receiver, bool dust) external {
         vm.assume(receiver != proxy);
 
         _expectFundFills(0);
         vm.expectRevert(_receiverNotProxyError());
         vm.prank(midnight);
-        _onSell(1, 1, 0, proxy, receiver, "");
+        _onSell(_sellUnits(dust), _sellUnits(dust), 0, proxy, receiver, "");
     }
 
-    function test_conf_sellerCannotBeTheController() external {
+    function _assertBuyerCannotBeTheController(bool dust) internal {
+        _expectFundFills(0);
+        vm.expectRevert(_buyerNotProxyError());
+        vm.prank(midnight);
+        _onBuy(_buyAssets(dust), 1, 0, address(controller), "");
+    }
+
+    function _assertSellerCannotBeTheController(bool dust) internal {
         _expectFundFills(0);
         vm.expectRevert(_sellerNotProxyError());
         vm.prank(midnight);
-        _onSell(1, 1, 0, address(controller), proxy, "");
+        _onSell(_sellUnits(dust), _sellUnits(dust), 0, address(controller), proxy, "");
     }
 
-    function test_conf_receiverCannotBeTheController() external {
+    function _assertReceiverCannotBeTheController(bool dust) internal {
         _expectFundFills(0);
         vm.expectRevert(_receiverNotProxyError());
         vm.prank(midnight);
-        _onSell(1, 1, 0, proxy, address(controller), "");
+        _onSell(_sellUnits(dust), _sellUnits(dust), 0, proxy, address(controller), "");
+    }
+
+    function test_conf_buyerCannotBeTheController() external {
+        _assertBuyerCannotBeTheController(false);
+    }
+
+    function test_conf_buyerCannotBeTheControllerOnDust() external {
+        _assertBuyerCannotBeTheController(true);
+    }
+
+    function test_conf_sellerCannotBeTheController() external {
+        _assertSellerCannotBeTheController(false);
+    }
+
+    function test_conf_sellerCannotBeTheControllerOnDust() external {
+        _assertSellerCannotBeTheController(true);
+    }
+
+    function test_conf_receiverCannotBeTheController() external {
+        _assertReceiverCannotBeTheController(false);
+    }
+
+    function test_conf_receiverCannotBeTheControllerOnDust() external {
+        _assertReceiverCannotBeTheController(true);
     }
 
     /**********************************************************************************************/
@@ -290,6 +324,47 @@ abstract contract StrategyConformanceBase is Test {
         assertEq(_onSell(assets, units, fee, proxy, proxy, data), CALLBACK_SUCCESS);
 
         assertEq(loanToken.balanceOf(proxy), MAX_ASSETS);
+
+        _assertNothingLeft();
+    }
+
+    function test_conf_minimalBuyIsFunded() external {
+        _expectExactlyOneFundFill(true, 1, 1, 0);
+
+        vm.prank(midnight);
+        assertEq(_onBuy(1, 1, 0, proxy, ""), CALLBACK_SUCCESS);
+
+        _settleBuy(1);
+
+        assertEq(loanToken.balanceOf(proxy), MAX_ASSETS - 1);
+
+        _assertNothingLeft();
+    }
+
+    function test_conf_minimalSellIsReported() external {
+        _expectExactlyOneFundFill(false, 1, 1, 0);
+
+        vm.prank(midnight);
+        assertEq(_onSell(1, 1, 0, proxy, proxy, ""), CALLBACK_SUCCESS);
+
+        _assertNothingLeft();
+    }
+
+    // The sell dust rule is `units == 0`: a sell at a zero price still sheds credit, so the host
+    // must see it.
+    function testFuzz_conf_zeroAssetSellStillReportsTheFill(
+        uint256        units,
+        uint256        fee,
+        bytes   memory data
+    )
+        external
+    {
+        units = bound(units, 1, type(uint128).max);
+
+        _expectExactlyOneFundFill(false, 0, units, fee);
+
+        vm.prank(midnight);
+        assertEq(_onSell(0, units, fee, proxy, proxy, data), CALLBACK_SUCCESS);
 
         _assertNothingLeft();
     }

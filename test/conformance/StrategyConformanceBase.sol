@@ -40,30 +40,58 @@ interface IStrategyCallbacks {
 
 }
 
-// The strategy conformance rules every maker callback must pass before it is onboarded.
+/// @notice The strategy conformance rules every maker callback must pass before it is onboarded.
+///         The stand-in controller and the proxy are separate addresses, and buys are funded from
+///         the proxy. Each strategy names the exact errors its guards revert with, and lists any
+///         extra tokens and spenders it touches so the residual checks cover them.
+/// @dev    Covers pass-through strategies. Strategies holding an operator role source liquidity
+///         through host venues this stand-in does not implement; a variant backed by the real
+///         hosts is future work, and until then such strategies also need host fork tests.
 abstract contract StrategyConformanceBase is Test {
 
     uint256 internal constant MAX_ASSETS = 1e30;
 
     address internal midnight = makeAddr("midnight");
+    address internal proxy    = makeAddr("proxy");
 
     ReentrantToken        internal loanToken;
     ConformanceController internal controller;
 
-    address internal proxy;
     address internal strategy;
 
     function _deployStrategy(address midnight_, address proxy_, address controller_)
         internal virtual returns (address);
 
+    function _notMidnightError() internal view virtual returns (bytes memory);
+
+    function _buyerNotProxyError() internal view virtual returns (bytes memory);
+
+    function _sellerNotProxyError() internal view virtual returns (bytes memory);
+
+    function _receiverNotProxyError() internal view virtual returns (bytes memory);
+
+    function _tokens() internal view virtual returns (address[] memory tokens) {
+        tokens = new address[](1);
+        tokens[0] = address(loanToken);
+    }
+
+    function _spenders() internal view virtual returns (address[] memory spenders) {
+        spenders = new address[](3);
+        spenders[0] = midnight;
+        spenders[1] = address(controller);
+        spenders[2] = proxy;
+    }
+
     function setUp() public virtual {
         loanToken  = new ReentrantToken();
-        controller = new ConformanceController(IERC20(address(loanToken)));
+        controller = new ConformanceController(IERC20(address(loanToken)), proxy);
 
-        proxy    = address(controller);
         strategy = _deployStrategy(midnight, proxy, address(controller));
 
-        loanToken.mint(address(controller), MAX_ASSETS);
+        loanToken.mint(proxy, MAX_ASSETS);
+
+        vm.prank(proxy);
+        loanToken.approve(address(controller), type(uint256).max);
     }
 
     function _market() internal view returns (Market memory) {
@@ -106,7 +134,19 @@ abstract contract StrategyConformanceBase is Test {
         );
     }
 
-    function _expectFundFill(bool buy, uint256 assets, uint256 units, uint256 fee) internal {
+    function _expectFundFills(uint64 count) internal {
+        vm.expectCall(
+            address(controller),
+            abi.encodeWithSelector(IMidnightController.midnight_fundFill.selector),
+            count
+        );
+    }
+
+    function _expectExactlyOneFundFill(bool buy, uint256 assets, uint256 units, uint256 fee)
+        internal
+    {
+        _expectFundFills(1);
+
         vm.expectCall(
             address(controller),
             abi.encodeCall(
@@ -117,14 +157,33 @@ abstract contract StrategyConformanceBase is Test {
     }
 
     function _assertNothingLeft() internal view {
-        assertEq(loanToken.balanceOf(strategy),          0, "residual balance");
-        assertEq(loanToken.allowance(strategy, midnight), 0, "residual allowance");
+        address[] memory tokens   = _tokens();
+        address[] memory spenders = _spenders();
+
+        for (uint256 i; i < tokens.length; ++i) {
+            assertEq(IERC20(tokens[i]).balanceOf(strategy), 0, "residual balance");
+
+            for (uint256 j; j < spenders.length; ++j) {
+                assertEq(IERC20(tokens[i]).allowance(strategy, spenders[j]), 0, "residual allowance");
+            }
+        }
     }
+
+    // Midnight settles a buy by pulling `assets` from the payer, which is the strategy.
+    function _settleBuy(uint256 assets) internal {
+        vm.prank(midnight);
+        loanToken.transferFrom(strategy, midnight, assets);
+    }
+
+    /**********************************************************************************************/
+    /*** Caller and parties                                                                     ***/
+    /**********************************************************************************************/
 
     function testFuzz_conf_onlyMidnightCallsOnBuy(address caller) external {
         vm.assume(caller != midnight);
 
-        vm.expectRevert();
+        _expectFundFills(0);
+        vm.expectRevert(_notMidnightError());
         vm.prank(caller);
         _onBuy(1, 1, 0, proxy, "");
     }
@@ -132,7 +191,8 @@ abstract contract StrategyConformanceBase is Test {
     function testFuzz_conf_onlyMidnightCallsOnSell(address caller) external {
         vm.assume(caller != midnight);
 
-        vm.expectRevert();
+        _expectFundFills(0);
+        vm.expectRevert(_notMidnightError());
         vm.prank(caller);
         _onSell(1, 1, 0, proxy, proxy, "");
     }
@@ -140,15 +200,24 @@ abstract contract StrategyConformanceBase is Test {
     function testFuzz_conf_buyerMustBeTheProxy(address buyer) external {
         vm.assume(buyer != proxy);
 
-        vm.expectRevert();
+        _expectFundFills(0);
+        vm.expectRevert(_buyerNotProxyError());
         vm.prank(midnight);
         _onBuy(1, 1, 0, buyer, "");
+    }
+
+    function test_conf_buyerCannotBeTheController() external {
+        _expectFundFills(0);
+        vm.expectRevert(_buyerNotProxyError());
+        vm.prank(midnight);
+        _onBuy(1, 1, 0, address(controller), "");
     }
 
     function testFuzz_conf_sellerMustBeTheProxy(address seller) external {
         vm.assume(seller != proxy);
 
-        vm.expectRevert();
+        _expectFundFills(0);
+        vm.expectRevert(_sellerNotProxyError());
         vm.prank(midnight);
         _onSell(1, 1, 0, seller, proxy, "");
     }
@@ -156,10 +225,29 @@ abstract contract StrategyConformanceBase is Test {
     function testFuzz_conf_receiverMustBeTheProxy(address receiver) external {
         vm.assume(receiver != proxy);
 
-        vm.expectRevert();
+        _expectFundFills(0);
+        vm.expectRevert(_receiverNotProxyError());
         vm.prank(midnight);
         _onSell(1, 1, 0, proxy, receiver, "");
     }
+
+    function test_conf_sellerCannotBeTheController() external {
+        _expectFundFills(0);
+        vm.expectRevert(_sellerNotProxyError());
+        vm.prank(midnight);
+        _onSell(1, 1, 0, address(controller), proxy, "");
+    }
+
+    function test_conf_receiverCannotBeTheController() external {
+        _expectFundFills(0);
+        vm.expectRevert(_receiverNotProxyError());
+        vm.prank(midnight);
+        _onSell(1, 1, 0, proxy, address(controller), "");
+    }
+
+    /**********************************************************************************************/
+    /*** Fills                                                                                  ***/
+    /**********************************************************************************************/
 
     function testFuzz_conf_buyFundsExactlyMidnightsFill(
         uint256        assets,
@@ -172,13 +260,15 @@ abstract contract StrategyConformanceBase is Test {
         assets = bound(assets, 1, MAX_ASSETS);
         units  = bound(units,  1, type(uint128).max);
 
-        _expectFundFill(true, assets, units, fee);
+        _expectExactlyOneFundFill(true, assets, units, fee);
 
         vm.prank(midnight);
         assertEq(_onBuy(assets, units, fee, proxy, data), CALLBACK_SUCCESS);
 
-        vm.prank(midnight);
-        loanToken.transferFrom(strategy, midnight, assets);
+        _settleBuy(assets);
+
+        assertEq(loanToken.balanceOf(proxy),    MAX_ASSETS - assets);
+        assertEq(loanToken.balanceOf(midnight), assets);
 
         _assertNothingLeft();
     }
@@ -194,10 +284,49 @@ abstract contract StrategyConformanceBase is Test {
         assets = bound(assets, 1, MAX_ASSETS);
         units  = bound(units,  1, type(uint128).max);
 
-        _expectFundFill(false, assets, units, fee);
+        _expectExactlyOneFundFill(false, assets, units, fee);
 
         vm.prank(midnight);
         assertEq(_onSell(assets, units, fee, proxy, proxy, data), CALLBACK_SUCCESS);
+
+        assertEq(loanToken.balanceOf(proxy), MAX_ASSETS);
+
+        _assertNothingLeft();
+    }
+
+    /**********************************************************************************************/
+    /*** Dust                                                                                   ***/
+    /**********************************************************************************************/
+
+    // A buy that rounds to zero assets, including a zero-unit take, still calls back.
+    function testFuzz_conf_dustBuySucceedsWithoutFunding(
+        uint256        units,
+        uint256        fee,
+        bytes   memory data
+    )
+        external
+    {
+        units = bound(units, 0, type(uint128).max);
+
+        _expectFundFills(0);
+
+        vm.prank(midnight);
+        assertEq(_onBuy(0, units, fee, proxy, data), CALLBACK_SUCCESS);
+
+        assertEq(loanToken.balanceOf(proxy), MAX_ASSETS);
+
+        _assertNothingLeft();
+    }
+
+    function testFuzz_conf_zeroUnitSellSucceedsWithoutFunding(uint256 fee, bytes memory data)
+        external
+    {
+        _expectFundFills(0);
+
+        vm.prank(midnight);
+        assertEq(_onSell(0, 0, fee, proxy, proxy, data), CALLBACK_SUCCESS);
+
+        assertEq(loanToken.balanceOf(proxy), MAX_ASSETS);
 
         _assertNothingLeft();
     }

@@ -5,17 +5,19 @@ import { IERC20 } from "../../lib/openzeppelin-contracts/contracts/token/ERC20/I
 
 import { IMidnightController } from "../../src/interfaces/IMidnightController.sol";
 
-// Stands in for the host and the proxy: funds a buy from its own balance, accepts any sell.
+// Stands in for the host: funds a buy from the proxy, which approves it, and accepts any sell.
 contract ConformanceController is IMidnightController {
 
-    IERC20 public immutable loanToken;
+    IERC20  public immutable loanToken;
+    address public immutable proxy;
 
-    constructor(IERC20 loanToken_) {
+    constructor(IERC20 loanToken_, address proxy_) {
         loanToken = loanToken_;
+        proxy     = proxy_;
     }
 
     function midnight_fundFill(bytes32, bool buy, uint256 assets, uint256, uint256) external {
-        if (buy) loanToken.transfer(msg.sender, assets);
+        if (buy) require(loanToken.transferFrom(proxy, msg.sender, assets), "transfer-failed");
     }
 
     function midnight_getDesignatedGroups(bytes32) external pure returns (DesignatedGroups memory) {}

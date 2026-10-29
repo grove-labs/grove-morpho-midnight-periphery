@@ -13,4 +13,20 @@ contract ProxyBasicFillStrategyConformanceTest is StrategyConformanceBase {
         return address(new ProxyBasicFillStrategy(midnight_, proxy_, controller_));
     }
 
+    function _notMidnightError() internal pure override returns (bytes memory) {
+        return abi.encodeWithSelector(ProxyBasicFillStrategy.NotMidnight.selector);
+    }
+
+    function _buyerNotProxyError() internal pure override returns (bytes memory) {
+        return abi.encodeWithSelector(ProxyBasicFillStrategy.BuyerNotProxy.selector);
+    }
+
+    function _sellerNotProxyError() internal pure override returns (bytes memory) {
+        return abi.encodeWithSelector(ProxyBasicFillStrategy.SellerNotProxy.selector);
+    }
+
+    function _receiverNotProxyError() internal pure override returns (bytes memory) {
+        return abi.encodeWithSelector(ProxyBasicFillStrategy.ReceiverNotProxy.selector);
+    }
+
 }

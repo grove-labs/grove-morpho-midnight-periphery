@@ -277,7 +277,49 @@ contract AlmForeignControllerIntegrationTest is
     /*** ALM kill switches                                                                      ***/
     /**********************************************************************************************/
 
-    // ALM has no proxy freeze, and removing a relayer stops its takes but no maker fill.
+    // Revoking the controller on the proxy stops maker buys, which pull from the proxy, but not
+    // maker sells, and it blocks the group cancel and ratifier deauthorization the proxy sends.
+    function test_alm_proxyControllerRevokeLeavesMakerSellsLive() external {
+        _buyIn(2 * FILL_UNITS);
+
+        bytes32 controllerRole = IAlmControlledLike(proxy).CONTROLLER();
+
+        vm.prank(admin);
+        IAccessControl(proxy).revokeRole(controllerRole, controller);
+
+        bytes memory frozen = abi.encodeWithSelector(
+            IAccessControl.AccessControlUnauthorizedAccount.selector, controller, controllerRole
+        );
+
+        _expectTakeRevert(_buyOffer(BUY_TICK), FILL_UNITS, borrower, frozen);
+
+        ( , uint256 sellerAssets ) = _take(_sellOffer(TICK_99), FILL_UNITS, lender);
+
+        assertGt(sellerAssets,   0);
+        assertEq(_credit(proxy), FILL_UNITS);
+
+        vm.expectRevert(frozen);
+        vm.prank(controllerFreezer);
+        _fc().cancelMidnightOfferGroup(SELL_GROUP);
+
+        vm.expectRevert(frozen);
+        vm.prank(admin);
+        _fc().setMidnightRatifierAuthorization(address(ratifier), false);
+
+        assertTrue(IMidnight(midnight).isAuthorized(proxy, address(ratifier)));
+
+        vm.prank(freezer);
+        ratifier.freeze();
+
+        _expectTakeRevert(
+            _sellOffer(TICK_99),
+            FILL_UNITS,
+            lender,
+            abi.encodeWithSelector(MidnightRatifier.RatifierFrozen.selector)
+        );
+    }
+
+    // Removing a relayer stops its takes but no maker fill.
     function test_alm_removeRelayerLeavesMakerFillsLive() external {
         bytes32 relayerRole = _fc().RELAYER();
 

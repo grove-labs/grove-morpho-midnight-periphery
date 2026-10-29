@@ -132,6 +132,17 @@ abstract contract ControllerMakerScenarios is ControllerIntegrationBase {
 
         offer.reduceOnly = false;
 
+        _expectTakeRevert(
+            offer,
+            FILL_UNITS + 1,
+            lender,
+            abi.encodeWithSelector(MidnightRatifier.InvalidReduceOnly.selector)
+        );
+
+        _authorizeRatifier(address(openRatifier), true);
+
+        offer.ratifier = address(openRatifier);
+
         _expectTakeRevert(offer, FILL_UNITS + 1, lender, _err("debt-not-zero"));
 
         assertEq(_debt(proxy), 0);

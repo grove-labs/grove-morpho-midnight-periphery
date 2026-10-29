@@ -583,6 +583,20 @@ contract MidnightMakerSellIntegrationTests is MidnightMakerIntegrationTestBase {
         offer.reduceOnly = false;
 
         _expectTakeRevert(
+            offer,
+            HOLDING + 1,
+            lender,
+            abi.encodeWithSelector(MidnightRatifier.InvalidReduceOnly.selector)
+        );
+
+        AcceptAllRatifier openRatifier = new AcceptAllRatifier();
+
+        vm.prank(proxy);
+        IMidnight(midnight).setIsAuthorized(address(openRatifier), true, proxy);
+
+        offer.ratifier = address(openRatifier);
+
+        _expectTakeRevert(
             offer, HOLDING + 1, lender, bytes("MockMidnightController/debt-not-zero")
         );
 
@@ -715,7 +729,7 @@ contract MidnightMakerAuthorizationIntegrationTests is MidnightMakerIntegrationT
             offer,
             FILL_UNITS,
             borrower,
-            abi.encodeWithSelector(MidnightRatifier.CallbackNotAllowed.selector)
+            abi.encodeWithSelector(MidnightRatifier.NoCallback.selector)
         );
     }
 

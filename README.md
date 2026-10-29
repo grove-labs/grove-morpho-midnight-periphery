@@ -33,7 +33,9 @@ expected controller interface is in `src/interfaces/IMidnightController.sol`:
 Each strategy is onboarded per market and direction by setting
 `keccak256(abi.encode(LIMIT_MIDNIGHT_STRATEGY_BUY, strategy, marketId))` and its `SELL` twin on
 the controller's rate limits, and offboarded by zeroing them. A key set to `type(uint256).max` is
-unlimited; that is intended configuration, and it still counts as onboarded.
+unlimited; that is intended configuration, and it still counts as onboarded. If the market key for
+that direction is unlimited too, a keyed strategy's buys, fabricated ones included, are bounded only
+by the proxy's loan-token balance.
 
 ### Dust callbacks
 
@@ -44,8 +46,10 @@ on a sell or a zero-unit take. Nothing is metered and nothing moves. A zero-asse
 proxy free dust credit. This is a conformance rule: `fundFill` refuses both cases, so a strategy
 that called it would fail an unrelated taker's transaction.
 
-A group cancel sets the group's consumed amount to the `uint128` maximum, so afterwards even a
-zero-unit take of an offer with a smaller `maxUnits` reverts in Midnight before any callback.
+A group cancel sets the group's consumed amount to the `uint128` maximum. Afterwards a take of an
+offer whose `maxUnits` (or `maxAssets`, when set) is below that maximum reverts in Midnight with
+`ConsumedUnits()` (or `ConsumedAssets()`) before any callback, even at zero units. An offer capped
+at the maximum still reaches its callback at zero units, which is a dust no-op.
 
 ### Exits near the end of a position
 
@@ -80,9 +84,10 @@ dust on the proxy, or run a cleanup step after `midnight_fundFill`; the strategy
 every callback empty. Midnight pays a sell's proceeds to the proxy before `onSell`, so a sell
 strategy can redeploy them in the same callback.
 
-The role is the whole operator surface, not just the sequence the strategy runs, so its code and
-the keys on its path are what bound it. Per fill, its exposure is at most the lowest of its
-strategy key, the market key for the direction, and each venue key its sourcing touches.
+The role is the whole operator surface, not just the sequence the strategy runs: the strategy can
+spend every rate limit the role can, and only revoking the role ends that. Per fill, the outflow is
+at most the lowest of `maxOfferSize`, the strategy key and the market key for the direction; a
+venue key binds only the amount the sequence sources through that venue.
 
 **Phase 3 design considerations.** These describe risks, not restrictions; which strategies phase
 3 builds is not decided.
@@ -109,8 +114,11 @@ to the facet rulebook's role requirement for callback entry points reached from 
 transaction. The strategy key bounds it per market and direction exactly as a role would. A
 keyed strategy can still call it with no fill behind it: a fabricated buy can draw up to the
 lower of the strategy buy key and the market buy key, and a fabricated sell only spends the sell
-budgets. Neither a ratifier freeze nor a group cancel stops this; zeroing the strategy's keys
-does.
+budgets. If the market buy key is also unlimited, a fabricated buy is bounded only by the proxy's
+loan-token balance. Neither a ratifier freeze nor a group cancel stops this. Zeroing a strategy's
+keys stops that strategy; zeroing `maxOfferSize` (by the FC `FREEZER` or admin on ALM, by the admin
+on diamond-pau) stops every strategy on that market, fabricated `fundFill` calls included, because
+it is `fundFill`'s first check.
 
 ## Circuit breakers
 
@@ -129,13 +137,15 @@ Anyone can call `rescue(token)` on the strategy. It only ever sends the strategy
 of that token to the proxy.
 
 **Ratifier freeze.** The ratifier's `freeze()`, held by its `FREEZER_ROLE`, is the maker kill
-switch on both hosts: it stops new ratified maker fills in both directions, and only the
-ratifier admin can `unfreeze()`. It does not stop a keyed strategy calling `fundFill` directly;
-only zeroing that strategy's keys does.
+switch: it stops new ratified maker fills in both directions, and only the ratifier admin can
+`unfreeze()`. Each host, on each chain, has its own ratifier deployment bound to one proxy and one
+controller, and a freeze stops only that ratifier. It does not stop a keyed strategy calling
+`fundFill` directly. Zeroing that strategy's keys stops it; zeroing `maxOfferSize` stops every
+strategy on the market.
 
 ### Incident runbook
 
-1. Freeze the ratifier.
+1. Freeze every ratifier the affected proxy has authorized.
 2. Then the host step:
    - **ALM:** the FC `FREEZER` zeroes `maxOfferSize` on each affected market, cancels the
      designated groups, and calls `removeRelayer` for operator-role strategies. ALM has no proxy

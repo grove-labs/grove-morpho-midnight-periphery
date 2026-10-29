@@ -136,8 +136,8 @@ contract MidnightRatifier is AccessControl {
     /*** Freezer Functions                                                                      ***/
     /**********************************************************************************************/
 
-    /// @notice The maker kill switch: refuses every offer until the admin unfreezes. It does not
-    ///         stop a keyed strategy calling the controller's `midnight_fundFill` directly.
+    /// @notice The maker kill switch: refuses every offer until the admin unfreezes. It stops only
+    ///         this ratifier, and not a keyed strategy calling `midnight_fundFill` directly.
     function freeze() external onlyRole(FREEZER_ROLE) {
         require(!frozen, AlreadyFrozen());
 

@@ -191,11 +191,12 @@ with no fill behind it, until its keys or the market's `maxOfferSize` are zero.
   3. For an operator-role strategy, the FC `FREEZER` calls `removeRelayer` on it.
 - **diamond-pau:**
   - For an operator-role strategy, the `ALLOCATOR_ROLE` admin revokes the role in
-    `AccessControls`, which ends the strategy's operator surface.
+    `AccessControls`, which ends the strategy's operator surface but not its `fundFill` calls,
+    since those carry no role gate.
   - Only the admin can zero the strategy's keys or `maxOfferSize`, and that is the only way to
     stop its `fundFill` calls. For a roleless strategy it is the only lever at all. This is a
-    known slow path: until governance acts, the strategy can draw up to the lower of its
-    remaining buy key and the market's.
+    known slow path: until the admin acts, fabricated buys draw down the lesser of the strategy's
+    and the market's remaining buy keys plus their slopes, at most `maxOfferSize` per call.
 
 The controllers differ on the per-market switch: zeroing `maxOfferSize` disables making on that
 market, and on ALM the freezer can do it, while on diamond-pau only the admin can.

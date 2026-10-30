@@ -103,23 +103,4 @@ library MidnightPeripheryDeploy {
         });
     }
 
-    /// @notice Deploys MidnightRatifier and ProxyBasicFillStrategy wired to the Grove Base addresses.
-    function deployBase(address quoter, uint256 maxOfferWindow)
-        internal
-        returns (MidnightRatifier ratifier, ProxyBasicFillStrategy strategy)
-    {
-        ratifier = deployRatifierBase(quoter, maxOfferWindow);
-        strategy = deployStrategyBase();
-    }
-
-    /// @notice Deploys MidnightRatifier and ProxyBasicFillStrategy wired to the Grove Ethereum
-    ///         mainnet addresses.
-    function deployMainnet(address quoter, uint256 maxOfferWindow)
-        internal
-        returns (MidnightRatifier ratifier, ProxyBasicFillStrategy strategy)
-    {
-        ratifier = deployRatifierMainnet(quoter, maxOfferWindow);
-        strategy = deployStrategyMainnet();
-    }
-
 }

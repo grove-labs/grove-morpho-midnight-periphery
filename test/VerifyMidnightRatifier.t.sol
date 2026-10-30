@@ -1,0 +1,313 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+pragma solidity ^0.8.34;
+
+import { Test } from "forge-std/Test.sol";
+
+import { Base }     from "grove-address-registry/Base.sol";
+import { Ethereum } from "grove-address-registry/Ethereum.sol";
+
+import { MidnightRatifier }        from "../src/ratifiers/MidnightRatifier.sol";
+import { MidnightPeripheryDeploy } from "../deploy/MidnightPeripheryDeploy.sol";
+
+import {
+    VerifyMidnightRatifierBase,
+    VerifyMidnightRatifierMainnet,
+    VerifyMidnightRatifierCustom
+} from "../script/VerifyMidnightRatifier.s.sol";
+
+// Mismatch cases skip `run()` because env is process-global across parallel tests.
+abstract contract VerifyMidnightRatifierScriptTestBase is Test {
+
+    address constant QUOTER = 0x000000000000000000000000000000000000dEaD;
+
+    uint256 constant MAX_OFFER_WINDOW = 30 days;
+
+    address admin;
+    address midnight;
+    address proxy;
+    address controller;
+
+    function _deployRatifier(
+        address midnight_,
+        address proxy_,
+        address controller_,
+        uint256 maxOfferWindow_
+    ) internal returns (MidnightRatifier) {
+        return MidnightPeripheryDeploy.deployRatifier(
+            admin, midnight_, proxy_, controller_, QUOTER, maxOfferWindow_
+        );
+    }
+
+    function _deployRatifier() internal returns (MidnightRatifier) {
+        return _deployRatifier(midnight, proxy, controller, MAX_OFFER_WINDOW);
+    }
+
+    function _verify(MidnightRatifier ratifier, address deployer) internal virtual;
+
+    function _verify(MidnightRatifier ratifier) internal {
+        _verify(ratifier, address(this));
+    }
+
+    function _verifyBytecode(MidnightRatifier ratifier) internal virtual;
+
+    function _expectRevert(MidnightRatifier ratifier, bytes memory reason) internal {
+        vm.expectRevert(reason);
+        _verify(ratifier);
+    }
+
+    function _expectBytecodeRevert(MidnightRatifier ratifier, bytes memory reason) internal {
+        _verify(ratifier);
+
+        vm.expectRevert(reason);
+        _verifyBytecode(ratifier);
+    }
+
+    function _test_passesForCorrectDeployment() internal {
+        MidnightRatifier ratifier = _deployRatifier();
+
+        _verify(ratifier);
+        _verifyBytecode(ratifier);
+    }
+
+    function _test_revertsOnMidnightMismatch() internal {
+        MidnightRatifier ratifier = _deployRatifier(makeAddr("wrongMidnight"), proxy, controller, MAX_OFFER_WINDOW);
+        _expectRevert(ratifier, "verify/ratifier-midnight");
+    }
+
+    function _test_revertsOnProxyMismatch() internal {
+        MidnightRatifier ratifier = _deployRatifier(midnight, makeAddr("wrongProxy"), controller, MAX_OFFER_WINDOW);
+        _expectRevert(ratifier, "verify/ratifier-proxy");
+    }
+
+    function _test_revertsOnControllerMismatch() internal {
+        MidnightRatifier ratifier = _deployRatifier(midnight, proxy, makeAddr("wrongController"), MAX_OFFER_WINDOW);
+        _expectRevert(ratifier, "verify/ratifier-controller");
+    }
+
+    function _test_revertsOnMaxOfferWindowMismatch() internal {
+        MidnightRatifier ratifier = _deployRatifier(midnight, proxy, controller, MAX_OFFER_WINDOW + 1);
+        _expectRevert(ratifier, "verify/max-offer-window");
+    }
+
+    function _test_revertsOnAdminRoleMismatch() internal {
+        MidnightRatifier ratifier = _deployRatifier();
+        bytes32 role = ratifier.DEFAULT_ADMIN_ROLE();
+        vm.prank(admin);
+        ratifier.revokeRole(role, admin);
+        _expectRevert(ratifier, "verify/admin-role");
+    }
+
+    function _test_revertsOnQuoterRoleMismatch() internal {
+        MidnightRatifier ratifier = _deployRatifier();
+        bytes32 role = ratifier.QUOTER_ROLE();
+        vm.prank(admin);
+        ratifier.revokeRole(role, QUOTER);
+        _expectRevert(ratifier, "verify/quoter-role");
+    }
+
+    function _test_revertsOnZeroDeployerAddress() internal {
+        MidnightRatifier ratifier = _deployRatifier();
+        vm.expectRevert("verify/deployer-address");
+        _verify(ratifier, address(0));
+    }
+
+    function _test_revertsOnDeployerRoleMismatch(bytes32 role, bytes memory reason) internal {
+        MidnightRatifier ratifier = _deployRatifier();
+        vm.prank(admin);
+        ratifier.grantRole(role, address(this));
+        _expectRevert(ratifier, reason);
+    }
+
+    function _test_revertsOnDeployerAdminRoleMismatch() internal {
+        _test_revertsOnDeployerRoleMismatch(bytes32(0), "verify/deployer-admin-role");
+    }
+
+    function _test_revertsOnDeployerQuoterRoleMismatch() internal {
+        _test_revertsOnDeployerRoleMismatch(keccak256("QUOTER_ROLE"), "verify/deployer-quoter-role");
+    }
+
+    function _test_revertsOnDeployerFreezerRoleMismatch() internal {
+        _test_revertsOnDeployerRoleMismatch(keccak256("FREEZER_ROLE"), "verify/deployer-freezer-role");
+    }
+
+    function _test_revertsOnDeployerManagerRoleMismatch() internal {
+        _test_revertsOnDeployerRoleMismatch(keccak256("MANAGER_ROLE"), "verify/deployer-manager-role");
+    }
+
+    function _test_revertsOnQuoterExtraRoleMismatch(bytes32 role, bytes memory reason) internal {
+        MidnightRatifier ratifier = _deployRatifier();
+        vm.prank(admin);
+        ratifier.grantRole(role, QUOTER);
+        _expectRevert(ratifier, reason);
+    }
+
+    function _test_revertsOnQuoterFreezerRoleMismatch() internal {
+        _test_revertsOnQuoterExtraRoleMismatch(keccak256("FREEZER_ROLE"), "verify/quoter-freezer-role");
+    }
+
+    function _test_revertsOnQuoterManagerRoleMismatch() internal {
+        _test_revertsOnQuoterExtraRoleMismatch(keccak256("MANAGER_ROLE"), "verify/quoter-manager-role");
+    }
+
+    function _test_revertsOnBytecodeMismatch() internal {
+        MidnightRatifier ratifier = _deployRatifier();
+        vm.etch(address(ratifier), bytes.concat(address(ratifier).code, hex"00"));
+        _expectBytecodeRevert(ratifier, "verify/ratifier-bytecode");
+    }
+
+}
+
+contract VerifyMidnightRatifierBaseScriptTest is VerifyMidnightRatifierScriptTestBase {
+
+    VerifyMidnightRatifierBase verifyScript;
+
+    function setUp() public {
+        vm.createSelectFork("base");
+
+        admin      = Base.GROVE_EXECUTOR;
+        midnight   = MidnightPeripheryDeploy.BASE_MIDNIGHT;
+        proxy      = Base.ALM_PROXY;
+        controller = Base.ALM_CONTROLLER;
+
+        verifyScript = new VerifyMidnightRatifierBase();
+    }
+
+    function test_verifyBase_passesForCorrectDeployment() public {
+        _test_passesForCorrectDeployment();
+    }
+
+    function test_verifyBase_revertsOffBase() public {
+        vm.chainId(1);
+
+        vm.expectRevert("VerifyMidnightRatifierBase/not-base");
+        verifyScript.run();
+    }
+
+    function test_verifyBase_revertsOnMidnightMismatch()             public { _test_revertsOnMidnightMismatch(); }
+    function test_verifyBase_revertsOnProxyMismatch()                public { _test_revertsOnProxyMismatch(); }
+    function test_verifyBase_revertsOnControllerMismatch()           public { _test_revertsOnControllerMismatch(); }
+    function test_verifyBase_revertsOnMaxOfferWindowMismatch()       public { _test_revertsOnMaxOfferWindowMismatch(); }
+    function test_verifyBase_revertsOnAdminRoleMismatch()            public { _test_revertsOnAdminRoleMismatch(); }
+    function test_verifyBase_revertsOnQuoterRoleMismatch()           public { _test_revertsOnQuoterRoleMismatch(); }
+    function test_verifyBase_revertsOnZeroDeployerAddress()          public { _test_revertsOnZeroDeployerAddress(); }
+    function test_verifyBase_revertsOnDeployerAdminRoleMismatch()    public { _test_revertsOnDeployerAdminRoleMismatch(); }
+    function test_verifyBase_revertsOnDeployerQuoterRoleMismatch()   public { _test_revertsOnDeployerQuoterRoleMismatch(); }
+    function test_verifyBase_revertsOnDeployerFreezerRoleMismatch()  public { _test_revertsOnDeployerFreezerRoleMismatch(); }
+    function test_verifyBase_revertsOnDeployerManagerRoleMismatch()  public { _test_revertsOnDeployerManagerRoleMismatch(); }
+    function test_verifyBase_revertsOnQuoterFreezerRoleMismatch()    public { _test_revertsOnQuoterFreezerRoleMismatch(); }
+    function test_verifyBase_revertsOnQuoterManagerRoleMismatch()    public { _test_revertsOnQuoterManagerRoleMismatch(); }
+    function test_verifyBase_revertsOnBytecodeMismatch()             public { _test_revertsOnBytecodeMismatch(); }
+
+    function _verify(MidnightRatifier ratifier, address deployer) internal view override {
+        verifyScript.verify(address(ratifier), deployer, QUOTER, MAX_OFFER_WINDOW);
+    }
+
+    function _verifyBytecode(MidnightRatifier ratifier) internal override {
+        verifyScript.verifyBytecode(address(ratifier), QUOTER, MAX_OFFER_WINDOW);
+    }
+
+}
+
+contract VerifyMidnightRatifierMainnetScriptTest is VerifyMidnightRatifierScriptTestBase {
+
+    VerifyMidnightRatifierMainnet verifyScript;
+
+    function setUp() public {
+        vm.createSelectFork("mainnet");
+
+        admin      = Ethereum.GROVE_PROXY;
+        midnight   = MidnightPeripheryDeploy.MAINNET_MIDNIGHT;
+        proxy      = Ethereum.PAU_PROXY;
+        controller = Ethereum.PAU_CONTROLLER;
+
+        verifyScript = new VerifyMidnightRatifierMainnet();
+    }
+
+    function test_verifyMainnet_passesForCorrectDeployment() public {
+        _test_passesForCorrectDeployment();
+    }
+
+    function test_verifyMainnet_revertsOffMainnet() public {
+        vm.chainId(8453);
+
+        vm.expectRevert("VerifyMidnightRatifierMainnet/not-mainnet");
+        verifyScript.run();
+    }
+
+    function test_verifyMainnet_revertsOnMidnightMismatch()             public { _test_revertsOnMidnightMismatch(); }
+    function test_verifyMainnet_revertsOnProxyMismatch()                public { _test_revertsOnProxyMismatch(); }
+    function test_verifyMainnet_revertsOnControllerMismatch()           public { _test_revertsOnControllerMismatch(); }
+    function test_verifyMainnet_revertsOnMaxOfferWindowMismatch()       public { _test_revertsOnMaxOfferWindowMismatch(); }
+    function test_verifyMainnet_revertsOnAdminRoleMismatch()            public { _test_revertsOnAdminRoleMismatch(); }
+    function test_verifyMainnet_revertsOnQuoterRoleMismatch()           public { _test_revertsOnQuoterRoleMismatch(); }
+    function test_verifyMainnet_revertsOnZeroDeployerAddress()          public { _test_revertsOnZeroDeployerAddress(); }
+    function test_verifyMainnet_revertsOnDeployerAdminRoleMismatch()    public { _test_revertsOnDeployerAdminRoleMismatch(); }
+    function test_verifyMainnet_revertsOnDeployerQuoterRoleMismatch()   public { _test_revertsOnDeployerQuoterRoleMismatch(); }
+    function test_verifyMainnet_revertsOnDeployerFreezerRoleMismatch()  public { _test_revertsOnDeployerFreezerRoleMismatch(); }
+    function test_verifyMainnet_revertsOnDeployerManagerRoleMismatch()  public { _test_revertsOnDeployerManagerRoleMismatch(); }
+    function test_verifyMainnet_revertsOnQuoterFreezerRoleMismatch()    public { _test_revertsOnQuoterFreezerRoleMismatch(); }
+    function test_verifyMainnet_revertsOnQuoterManagerRoleMismatch()    public { _test_revertsOnQuoterManagerRoleMismatch(); }
+    function test_verifyMainnet_revertsOnBytecodeMismatch()             public { _test_revertsOnBytecodeMismatch(); }
+
+    function _verify(MidnightRatifier ratifier, address deployer) internal view override {
+        verifyScript.verify(address(ratifier), deployer, QUOTER, MAX_OFFER_WINDOW);
+    }
+
+    function _verifyBytecode(MidnightRatifier ratifier) internal override {
+        verifyScript.verifyBytecode(address(ratifier), QUOTER, MAX_OFFER_WINDOW);
+    }
+
+}
+
+contract VerifyMidnightRatifierCustomScriptTest is VerifyMidnightRatifierScriptTestBase {
+
+    VerifyMidnightRatifierCustom verifyScript;
+
+    function setUp() public {
+        vm.createSelectFork("mainnet");
+
+        admin      = Ethereum.GROVE_PROXY;
+        midnight   = MidnightPeripheryDeploy.MAINNET_MIDNIGHT;
+        proxy      = Ethereum.PAU_PROXY;
+        controller = Ethereum.PAU_CONTROLLER;
+
+        verifyScript = new VerifyMidnightRatifierCustom();
+    }
+
+    function test_verifyCustom_passesForCorrectDeployment() public {
+        _test_passesForCorrectDeployment();
+    }
+
+    function test_verifyCustom_revertsOnMidnightMismatch()             public { _test_revertsOnMidnightMismatch(); }
+    function test_verifyCustom_revertsOnProxyMismatch()                public { _test_revertsOnProxyMismatch(); }
+    function test_verifyCustom_revertsOnControllerMismatch()           public { _test_revertsOnControllerMismatch(); }
+    function test_verifyCustom_revertsOnMaxOfferWindowMismatch()       public { _test_revertsOnMaxOfferWindowMismatch(); }
+    function test_verifyCustom_revertsOnAdminRoleMismatch()            public { _test_revertsOnAdminRoleMismatch(); }
+    function test_verifyCustom_revertsOnQuoterRoleMismatch()           public { _test_revertsOnQuoterRoleMismatch(); }
+    function test_verifyCustom_revertsOnZeroDeployerAddress()          public { _test_revertsOnZeroDeployerAddress(); }
+    function test_verifyCustom_revertsOnDeployerAdminRoleMismatch()    public { _test_revertsOnDeployerAdminRoleMismatch(); }
+    function test_verifyCustom_revertsOnDeployerQuoterRoleMismatch()   public { _test_revertsOnDeployerQuoterRoleMismatch(); }
+    function test_verifyCustom_revertsOnDeployerFreezerRoleMismatch()  public { _test_revertsOnDeployerFreezerRoleMismatch(); }
+    function test_verifyCustom_revertsOnDeployerManagerRoleMismatch()  public { _test_revertsOnDeployerManagerRoleMismatch(); }
+    function test_verifyCustom_revertsOnQuoterFreezerRoleMismatch()    public { _test_revertsOnQuoterFreezerRoleMismatch(); }
+    function test_verifyCustom_revertsOnQuoterManagerRoleMismatch()    public { _test_revertsOnQuoterManagerRoleMismatch(); }
+    function test_verifyCustom_revertsOnBytecodeMismatch()             public { _test_revertsOnBytecodeMismatch(); }
+
+    function _verify(MidnightRatifier ratifier, address deployer) internal view override {
+        verifyScript.verify(
+            address(ratifier),
+            admin,
+            deployer,
+            midnight,
+            proxy,
+            controller,
+            QUOTER,
+            MAX_OFFER_WINDOW
+        );
+    }
+
+    function _verifyBytecode(MidnightRatifier ratifier) internal override {
+        verifyScript.verifyBytecode(address(ratifier), admin, midnight, proxy, controller, QUOTER, MAX_OFFER_WINDOW);
+    }
+
+}

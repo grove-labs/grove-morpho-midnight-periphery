@@ -57,6 +57,7 @@ abstract contract VerifyMidnightPeripheryScriptTestBase is Test {
     function _setEnv(MidnightRatifier ratifier, ProxyBasicFillStrategy strategy) internal {
         vm.setEnv("RATIFIER_ADDRESS",          vm.toString(address(ratifier)));
         vm.setEnv("STRATEGY_ADDRESS",          vm.toString(address(strategy)));
+        vm.setEnv("DEPLOYER_ADDRESS",          vm.toString(address(this)));
         vm.setEnv("MIDNIGHT_QUOTER",           vm.toString(QUOTER));
         vm.setEnv("MIDNIGHT_MAX_OFFER_WINDOW", vm.toString(MAX_OFFER_WINDOW));
     }
@@ -129,6 +130,44 @@ abstract contract VerifyMidnightPeripheryScriptTestBase is Test {
         _expectRevert(ratifier, _deployStrategy(), "verify/quoter-role");
     }
 
+    function _test_revertsOnDeployerRoleMismatch(bytes32 role, bytes memory reason) internal {
+        MidnightRatifier ratifier = _deployRatifier();
+        vm.prank(admin);
+        ratifier.grantRole(role, address(this));
+        _expectRevert(ratifier, _deployStrategy(), reason);
+    }
+
+    function _test_revertsOnDeployerAdminRoleMismatch() internal {
+        _test_revertsOnDeployerRoleMismatch(bytes32(0), "verify/deployer-admin-role");
+    }
+
+    function _test_revertsOnDeployerQuoterRoleMismatch() internal {
+        _test_revertsOnDeployerRoleMismatch(keccak256("QUOTER_ROLE"), "verify/deployer-quoter-role");
+    }
+
+    function _test_revertsOnDeployerFreezerRoleMismatch() internal {
+        _test_revertsOnDeployerRoleMismatch(keccak256("FREEZER_ROLE"), "verify/deployer-freezer-role");
+    }
+
+    function _test_revertsOnDeployerManagerRoleMismatch() internal {
+        _test_revertsOnDeployerRoleMismatch(keccak256("MANAGER_ROLE"), "verify/deployer-manager-role");
+    }
+
+    function _test_revertsOnQuoterExtraRoleMismatch(bytes32 role, bytes memory reason) internal {
+        MidnightRatifier ratifier = _deployRatifier();
+        vm.prank(admin);
+        ratifier.grantRole(role, QUOTER);
+        _expectRevert(ratifier, _deployStrategy(), reason);
+    }
+
+    function _test_revertsOnQuoterFreezerRoleMismatch() internal {
+        _test_revertsOnQuoterExtraRoleMismatch(keccak256("FREEZER_ROLE"), "verify/quoter-freezer-role");
+    }
+
+    function _test_revertsOnQuoterManagerRoleMismatch() internal {
+        _test_revertsOnQuoterExtraRoleMismatch(keccak256("MANAGER_ROLE"), "verify/quoter-manager-role");
+    }
+
     function _test_revertsOnStrategyMidnightMismatch() internal {
         ProxyBasicFillStrategy strategy = _deployStrategy(makeAddr("wrongMidnight"), proxy, controller);
         _expectRevert(_deployRatifier(), strategy, "verify/strategy-midnight");
@@ -198,6 +237,12 @@ contract VerifyMidnightPeripheryBaseScriptTest is VerifyMidnightPeripheryScriptT
     function test_verifyBase_revertsOnMaxOfferWindowMismatch()     public { _test_revertsOnMaxOfferWindowMismatch(); }
     function test_verifyBase_revertsOnAdminRoleMismatch()          public { _test_revertsOnAdminRoleMismatch(); }
     function test_verifyBase_revertsOnQuoterRoleMismatch()         public { _test_revertsOnQuoterRoleMismatch(); }
+    function test_verifyBase_revertsOnDeployerAdminRoleMismatch()  public { _test_revertsOnDeployerAdminRoleMismatch(); }
+    function test_verifyBase_revertsOnDeployerQuoterRoleMismatch() public { _test_revertsOnDeployerQuoterRoleMismatch(); }
+    function test_verifyBase_revertsOnDeployerFreezerRoleMismatch() public { _test_revertsOnDeployerFreezerRoleMismatch(); }
+    function test_verifyBase_revertsOnDeployerManagerRoleMismatch() public { _test_revertsOnDeployerManagerRoleMismatch(); }
+    function test_verifyBase_revertsOnQuoterFreezerRoleMismatch()  public { _test_revertsOnQuoterFreezerRoleMismatch(); }
+    function test_verifyBase_revertsOnQuoterManagerRoleMismatch()  public { _test_revertsOnQuoterManagerRoleMismatch(); }
     function test_verifyBase_revertsOnStrategyMidnightMismatch()   public { _test_revertsOnStrategyMidnightMismatch(); }
     function test_verifyBase_revertsOnStrategyProxyMismatch()      public { _test_revertsOnStrategyProxyMismatch(); }
     function test_verifyBase_revertsOnStrategyControllerMismatch() public { _test_revertsOnStrategyControllerMismatch(); }
@@ -205,7 +250,7 @@ contract VerifyMidnightPeripheryBaseScriptTest is VerifyMidnightPeripheryScriptT
     function test_verifyBase_revertsOnStrategyBytecodeMismatch()   public { _test_revertsOnStrategyBytecodeMismatch(); }
 
     function _verify(MidnightRatifier ratifier, ProxyBasicFillStrategy strategy) internal override {
-        verifyScript.verify(address(ratifier), address(strategy), QUOTER, MAX_OFFER_WINDOW);
+        verifyScript.verify(address(ratifier), address(strategy), address(this), QUOTER, MAX_OFFER_WINDOW);
     }
 
     function _verifyBytecode(MidnightRatifier ratifier, ProxyBasicFillStrategy strategy) internal override {
@@ -254,6 +299,12 @@ contract VerifyMidnightPeripheryMainnetScriptTest is VerifyMidnightPeripheryScri
     function test_verifyMainnet_revertsOnMaxOfferWindowMismatch()     public { _test_revertsOnMaxOfferWindowMismatch(); }
     function test_verifyMainnet_revertsOnAdminRoleMismatch()          public { _test_revertsOnAdminRoleMismatch(); }
     function test_verifyMainnet_revertsOnQuoterRoleMismatch()         public { _test_revertsOnQuoterRoleMismatch(); }
+    function test_verifyMainnet_revertsOnDeployerAdminRoleMismatch()  public { _test_revertsOnDeployerAdminRoleMismatch(); }
+    function test_verifyMainnet_revertsOnDeployerQuoterRoleMismatch() public { _test_revertsOnDeployerQuoterRoleMismatch(); }
+    function test_verifyMainnet_revertsOnDeployerFreezerRoleMismatch() public { _test_revertsOnDeployerFreezerRoleMismatch(); }
+    function test_verifyMainnet_revertsOnDeployerManagerRoleMismatch() public { _test_revertsOnDeployerManagerRoleMismatch(); }
+    function test_verifyMainnet_revertsOnQuoterFreezerRoleMismatch()  public { _test_revertsOnQuoterFreezerRoleMismatch(); }
+    function test_verifyMainnet_revertsOnQuoterManagerRoleMismatch()  public { _test_revertsOnQuoterManagerRoleMismatch(); }
     function test_verifyMainnet_revertsOnStrategyMidnightMismatch()   public { _test_revertsOnStrategyMidnightMismatch(); }
     function test_verifyMainnet_revertsOnStrategyProxyMismatch()      public { _test_revertsOnStrategyProxyMismatch(); }
     function test_verifyMainnet_revertsOnStrategyControllerMismatch() public { _test_revertsOnStrategyControllerMismatch(); }
@@ -261,7 +312,7 @@ contract VerifyMidnightPeripheryMainnetScriptTest is VerifyMidnightPeripheryScri
     function test_verifyMainnet_revertsOnStrategyBytecodeMismatch()   public { _test_revertsOnStrategyBytecodeMismatch(); }
 
     function _verify(MidnightRatifier ratifier, ProxyBasicFillStrategy strategy) internal override {
-        verifyScript.verify(address(ratifier), address(strategy), QUOTER, MAX_OFFER_WINDOW);
+        verifyScript.verify(address(ratifier), address(strategy), address(this), QUOTER, MAX_OFFER_WINDOW);
     }
 
     function _verifyBytecode(MidnightRatifier ratifier, ProxyBasicFillStrategy strategy) internal override {
@@ -307,6 +358,12 @@ contract VerifyMidnightPeripheryCustomScriptTest is VerifyMidnightPeripheryScrip
     function test_verifyCustom_revertsOnMaxOfferWindowMismatch()     public { _test_revertsOnMaxOfferWindowMismatch(); }
     function test_verifyCustom_revertsOnAdminRoleMismatch()          public { _test_revertsOnAdminRoleMismatch(); }
     function test_verifyCustom_revertsOnQuoterRoleMismatch()         public { _test_revertsOnQuoterRoleMismatch(); }
+    function test_verifyCustom_revertsOnDeployerAdminRoleMismatch()  public { _test_revertsOnDeployerAdminRoleMismatch(); }
+    function test_verifyCustom_revertsOnDeployerQuoterRoleMismatch() public { _test_revertsOnDeployerQuoterRoleMismatch(); }
+    function test_verifyCustom_revertsOnDeployerFreezerRoleMismatch() public { _test_revertsOnDeployerFreezerRoleMismatch(); }
+    function test_verifyCustom_revertsOnDeployerManagerRoleMismatch() public { _test_revertsOnDeployerManagerRoleMismatch(); }
+    function test_verifyCustom_revertsOnQuoterFreezerRoleMismatch()  public { _test_revertsOnQuoterFreezerRoleMismatch(); }
+    function test_verifyCustom_revertsOnQuoterManagerRoleMismatch()  public { _test_revertsOnQuoterManagerRoleMismatch(); }
     function test_verifyCustom_revertsOnStrategyMidnightMismatch()   public { _test_revertsOnStrategyMidnightMismatch(); }
     function test_verifyCustom_revertsOnStrategyProxyMismatch()      public { _test_revertsOnStrategyProxyMismatch(); }
     function test_verifyCustom_revertsOnStrategyControllerMismatch() public { _test_revertsOnStrategyControllerMismatch(); }
@@ -315,7 +372,15 @@ contract VerifyMidnightPeripheryCustomScriptTest is VerifyMidnightPeripheryScrip
 
     function _verify(MidnightRatifier ratifier, ProxyBasicFillStrategy strategy) internal override {
         verifyScript.verify(
-            address(ratifier), address(strategy), admin, midnight, proxy, controller, QUOTER, MAX_OFFER_WINDOW
+            address(ratifier),
+            address(strategy),
+            admin,
+            address(this),
+            midnight,
+            proxy,
+            controller,
+            QUOTER,
+            MAX_OFFER_WINDOW
         );
     }
 

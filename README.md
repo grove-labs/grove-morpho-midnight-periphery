@@ -233,11 +233,12 @@ environment.
    `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` and `MIDNIGHT_CONTROLLER`.
 2. Run the deploy script for the chain, for mainnet `make deploy-midnight-periphery-mainnet`. It
    logs both addresses and the wiring.
-3. Set `RATIFIER_ADDRESS` and `STRATEGY_ADDRESS` to those addresses and run
-   `make verify-midnight-periphery-<base|mainnet>` (`VerifyMidnightPeripheryCustom` for a custom
-   deployment). It checks every immutable, the admin and quoter roles, and that each contract's
-   runtime code equals a copy built locally with the same arguments, and reverts on the first
-   mismatch.
+3. Set `RATIFIER_ADDRESS` and `STRATEGY_ADDRESS` to those addresses and `DEPLOYER_ADDRESS` to
+   the account that broadcast them, and run `make verify-midnight-periphery-<base|mainnet>`
+   (`VerifyMidnightPeripheryCustom` for a custom deployment). It checks every immutable, the admin
+   and quoter roles, that the deployer holds no ratifier role and the quoter neither
+   `FREEZER_ROLE` nor `MANAGER_ROLE`, and that each contract's runtime code equals a copy built
+   locally with the same arguments, and reverts on the first mismatch.
 
 The scripts only deploy. The ratifier's `FREEZER_ROLE` and `MANAGER_ROLE` grants, the strategy
 keys, the offer groups and the ratifier authorization on the host all come in the spell.

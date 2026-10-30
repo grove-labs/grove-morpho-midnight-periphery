@@ -245,7 +245,8 @@ calls the first, and the ratifier calls the other two.
 singleton; each verify proves only that its contract matches the same environment. The strategy
 accepts callbacks from whatever `MIDNIGHT_SINGLETON` names, and a buy callback has the host move
 loan token from the proxy to the strategy, which then approves that address. A wrong singleton can
-therefore drain the proxy once the spell sets the strategy's keys.
+therefore drain the proxy once the spell sets the strategy's keys. The Custom ratifier and strategy
+must name the same `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` and `MIDNIGHT_CONTROLLER`.
 
 1. For the ratifier, set `MIDNIGHT_QUOTER` (granted `QUOTER_ROLE`) and `MIDNIGHT_MAX_OFFER_WINDOW`
    (in seconds); its deploy scripts refuse zero for either. The strategy needs neither. The Custom
@@ -257,22 +258,28 @@ therefore drain the proxy once the spell sets the strategy's keys.
    `GROVE_MAINNET_DEPLOYER` account and the Base targets from `GROVE_BASE_DEPLOYER`. Each logs its
    contract's address and wiring.
 3. Verify each contract. For the ratifier, set `RATIFIER_ADDRESS` to its address and
-   `DEPLOYER_ADDRESS` to the account that broadcast it, and run
+   `DEPLOYER_ADDRESS` to the account that broadcast it, keep `MIDNIGHT_QUOTER` and
+   `MIDNIGHT_MAX_OFFER_WINDOW` set to the deployed values, and run
    `make verify-midnight-ratifier-<base|mainnet>`. It checks every immutable, the admin and quoter
    roles, that `DEPLOYER_ADDRESS` is not zero and holds no ratifier role, that the quoter holds
    neither `FREEZER_ROLE` nor `MANAGER_ROLE`, and that the runtime code equals a copy built locally
-   with the same arguments. For the strategy, set `STRATEGY_ADDRESS` and run
+   with the same arguments. `DEPLOYER_ADDRESS` is a trusted input: the verify cannot prove it is the
+   account that broadcast. For the strategy, set `STRATEGY_ADDRESS` and run
    `make verify-proxy-basic-fill-strategy-<base|mainnet>`. It checks the three immutables and the
    runtime code the same way. Each reverts on the first mismatch. A custom deployment uses
-   `VerifyMidnightRatifierCustom` and `VerifyProxyBasicFillStrategyCustom`.
+   `VerifyMidnightRatifierCustom` and `VerifyProxyBasicFillStrategyCustom`. Before the spell
+   authorizes the ratifier, scan its deployed runtime for the opcodes both hosts forbid (`CALL`,
+   `CALLCODE`, `DELEGATECALL`, `CREATE`, `CREATE2` and `SELFDESTRUCT`); the verify scripts do not
+   run this scan.
 4. Run the spell.
 
 The scripts only deploy. Everything else comes in the spell, configured as each host's doc
 describes: ALM `MIDNIGHT.md` ("Admin configuration" and "Rate-limit model") and diamond-pau
 `docs/MIDNIGHT_INTEGRATION.md` ("Configuration (before first trade)" and "Enabling maker mode on a
-market"). The order is: the host wiring, the market config and market keys, the make config
-(`maxOfferSize`), the offer groups, the strategy keys, the ratifier's `FREEZER_ROLE` and
-`MANAGER_ROLE` grants, and the ratifier authorization last.
+market"). The order is: the market config and market keys, the make config (`maxOfferSize`), the
+offer groups, the strategy keys, the ratifier's `FREEZER_ROLE` and `MANAGER_ROLE` grants, and the
+ratifier authorization last. The spell grants `FREEZER_ROLE` and `MANAGER_ROLE` to keys other than
+the quoter.
 
 ## Development
 

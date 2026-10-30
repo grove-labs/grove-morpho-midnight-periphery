@@ -50,6 +50,12 @@ on a sell or a zero-unit take. Nothing is metered and nothing moves. A zero-asse
 proxy free dust credit. This is a conformance rule: `fundFill` refuses both cases, so a strategy
 that called it would fail an unrelated taker's transaction.
 
+A sell whose assets round to zero (`units > 0`, `sellerAssets == 0`) reverts by design; strategies
+do not short-circuit it. Midnight has already taken the proxy's units when `onSell` runs, so a
+short-circuit would hand those units away with no floor and no meter; the revert costs only the
+dust taker. The strategy reports the fill, and `midnight_fundFill` reverts with
+`MidnightLib/zero-assets` on ALM and `MidnightFacet/zero-assets` on diamond-pau.
+
 A group cancel sets the group's consumed amount to the `uint128` maximum. Afterwards a take of an
 offer whose `maxUnits` (or `maxAssets`, when set) is below that maximum reverts in Midnight with
 `ConsumedUnits()` (or `ConsumedAssets()`) before any callback, even at zero units. An offer capped
@@ -73,6 +79,8 @@ strategy must:
 - call `midnight_fundFill` once per callback, with the callback's direction and exactly Midnight's
   `assets`, `units` and pending fee value;
 - return success without calling `midnight_fundFill` on a dust callback (see above);
+- let a sell whose assets round to zero reach `midnight_fundFill` and revert, never short-circuit
+  it (see above);
 - leave no allowance behind, and no balance in the strategy itself;
 - never take amounts, venues or slippage from callback data.
 
@@ -199,7 +207,10 @@ with no fill behind it, until its keys or the market's `maxOfferSize` are zero.
     and the market's remaining buy keys plus their slopes, at most `maxOfferSize` per call.
 
 The controllers differ on the per-market switch: zeroing `maxOfferSize` disables making on that
-market, and on ALM the freezer can do it, while on diamond-pau only the admin can.
+market, and on ALM the freezer can do it, while on diamond-pau only the admin can. On both hosts,
+zeroing `maxOfferSize` still reads the market from Midnight (`toMarket`). That is accepted: the
+Midnight singleton is immutable and market records are permanent, so the read cannot start
+failing.
 
 Offer groups are tracked by Midnight per maker, not per market. Cancelling a group cancels it on
 every market that designates it, and re-designating a market's groups retires the offers signed

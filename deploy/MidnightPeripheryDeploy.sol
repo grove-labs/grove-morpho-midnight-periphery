@@ -46,13 +46,13 @@ library MidnightPeripheryDeploy {
         });
     }
 
-    /// @notice Deploys MidnightRatifier and ProxyBasicFillStrategy wired to the Grove Base addresses:
-    ///         the admin is the Grove governance executor, the proxy and controller are the ALM proxy
-    ///         and ForeignController, and Midnight is the Base singleton. The quoter and the maximum
-    ///         offer window are not in the registry and are passed in.
-    function deployBase(address quoter, uint256 maxOfferWindow)
+    /// @notice Deploys MidnightRatifier wired to the Grove Base addresses: the admin is the Grove
+    ///         governance executor, the proxy and controller are the ALM proxy and ForeignController,
+    ///         and Midnight is the Base singleton. The quoter and the maximum offer window are not in
+    ///         the registry and are passed in.
+    function deployRatifierBase(address quoter, uint256 maxOfferWindow)
         internal
-        returns (MidnightRatifier ratifier, ProxyBasicFillStrategy strategy)
+        returns (MidnightRatifier ratifier)
     {
         ratifier = deployRatifier({
             admin          : Base.GROVE_EXECUTOR,
@@ -62,21 +62,15 @@ library MidnightPeripheryDeploy {
             quoter         : quoter,
             maxOfferWindow : maxOfferWindow
         });
-        strategy = deployStrategy({
-            midnight   : BASE_MIDNIGHT,
-            proxy      : Base.ALM_PROXY,
-            controller : Base.ALM_CONTROLLER
-        });
     }
 
-    /// @notice Deploys MidnightRatifier and ProxyBasicFillStrategy wired to the Grove Ethereum
-    ///         mainnet addresses: the admin is the Grove governance subproxy, the proxy and
-    ///         controller are the diamond PAU proxy and controller, and Midnight is the mainnet
-    ///         singleton. The quoter and the maximum offer window are not in the registry and are
-    ///         passed in.
-    function deployMainnet(address quoter, uint256 maxOfferWindow)
+    /// @notice Deploys MidnightRatifier wired to the Grove Ethereum mainnet addresses: the admin is
+    ///         the Grove governance subproxy, the proxy and controller are the diamond PAU proxy and
+    ///         controller, and Midnight is the mainnet singleton. The quoter and the maximum offer
+    ///         window are not in the registry and are passed in.
+    function deployRatifierMainnet(address quoter, uint256 maxOfferWindow)
         internal
-        returns (MidnightRatifier ratifier, ProxyBasicFillStrategy strategy)
+        returns (MidnightRatifier ratifier)
     {
         ratifier = deployRatifier({
             admin          : Ethereum.GROVE_PROXY,
@@ -86,11 +80,46 @@ library MidnightPeripheryDeploy {
             quoter         : quoter,
             maxOfferWindow : maxOfferWindow
         });
+    }
+
+    /// @notice Deploys ProxyBasicFillStrategy wired to the Grove Base addresses: the proxy and
+    ///         controller are the ALM proxy and ForeignController, and Midnight is the Base singleton.
+    function deployStrategyBase() internal returns (ProxyBasicFillStrategy strategy) {
+        strategy = deployStrategy({
+            midnight   : BASE_MIDNIGHT,
+            proxy      : Base.ALM_PROXY,
+            controller : Base.ALM_CONTROLLER
+        });
+    }
+
+    /// @notice Deploys ProxyBasicFillStrategy wired to the Grove Ethereum mainnet addresses: the
+    ///         proxy and controller are the diamond PAU proxy and controller, and Midnight is the
+    ///         mainnet singleton.
+    function deployStrategyMainnet() internal returns (ProxyBasicFillStrategy strategy) {
         strategy = deployStrategy({
             midnight   : MAINNET_MIDNIGHT,
             proxy      : Ethereum.PAU_PROXY,
             controller : Ethereum.PAU_CONTROLLER
         });
+    }
+
+    /// @notice Deploys MidnightRatifier and ProxyBasicFillStrategy wired to the Grove Base addresses.
+    function deployBase(address quoter, uint256 maxOfferWindow)
+        internal
+        returns (MidnightRatifier ratifier, ProxyBasicFillStrategy strategy)
+    {
+        ratifier = deployRatifierBase(quoter, maxOfferWindow);
+        strategy = deployStrategyBase();
+    }
+
+    /// @notice Deploys MidnightRatifier and ProxyBasicFillStrategy wired to the Grove Ethereum
+    ///         mainnet addresses.
+    function deployMainnet(address quoter, uint256 maxOfferWindow)
+        internal
+        returns (MidnightRatifier ratifier, ProxyBasicFillStrategy strategy)
+    {
+        ratifier = deployRatifierMainnet(quoter, maxOfferWindow);
+        strategy = deployStrategyMainnet();
     }
 
 }

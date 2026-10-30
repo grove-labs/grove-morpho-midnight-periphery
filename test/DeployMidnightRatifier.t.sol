@@ -7,16 +7,15 @@ import { Base }     from "grove-address-registry/Base.sol";
 import { Ethereum } from "grove-address-registry/Ethereum.sol";
 
 import { MidnightRatifier }        from "../src/ratifiers/MidnightRatifier.sol";
-import { ProxyBasicFillStrategy }  from "../src/strategies/ProxyBasicFillStrategy.sol";
 import { MidnightPeripheryDeploy } from "../deploy/MidnightPeripheryDeploy.sol";
 
 import {
-    DeployMidnightPeripheryBase,
-    DeployMidnightPeripheryMainnet,
-    DeployMidnightPeripheryCustom
-} from "../script/DeployMidnightPeriphery.s.sol";
+    DeployMidnightRatifierBase,
+    DeployMidnightRatifierMainnet,
+    DeployMidnightRatifierCustom
+} from "../script/DeployMidnightRatifier.s.sol";
 
-abstract contract DeployMidnightPeripheryScriptTestBase is Test {
+abstract contract DeployMidnightRatifierScriptTestBase is Test {
 
     address constant QUOTER = 0x000000000000000000000000000000000000dEaD;
 
@@ -28,12 +27,11 @@ abstract contract DeployMidnightPeripheryScriptTestBase is Test {
     }
 
     function _assertWiring(
-        MidnightRatifier       ratifier,
-        ProxyBasicFillStrategy strategy,
-        address                admin,
-        address                midnight,
-        address                proxy,
-        address                controller
+        MidnightRatifier ratifier,
+        address          admin,
+        address          midnight,
+        address          proxy,
+        address          controller
     ) internal view {
         assertEq(ratifier.midnight(),       midnight);
         assertEq(ratifier.proxy(),          proxy);
@@ -45,15 +43,11 @@ abstract contract DeployMidnightPeripheryScriptTestBase is Test {
 
         assertFalse(ratifier.hasRole(ratifier.FREEZER_ROLE(), admin));
         assertFalse(ratifier.hasRole(ratifier.MANAGER_ROLE(), admin));
-
-        assertEq(strategy.midnight(),   midnight);
-        assertEq(strategy.proxy(),      proxy);
-        assertEq(strategy.controller(), controller);
     }
 
 }
 
-contract DeployMidnightPeripheryBaseScriptTest is DeployMidnightPeripheryScriptTestBase {
+contract DeployMidnightRatifierBaseScriptTest is DeployMidnightRatifierScriptTestBase {
 
     function setUp() public {
         vm.createSelectFork("base");
@@ -62,12 +56,10 @@ contract DeployMidnightPeripheryBaseScriptTest is DeployMidnightPeripheryScriptT
     function test_baseScript_deploysWithRegistryAddresses() public {
         _setEnv();
 
-        ( MidnightRatifier ratifier, ProxyBasicFillStrategy strategy ) =
-            new DeployMidnightPeripheryBase().run();
+        MidnightRatifier ratifier = new DeployMidnightRatifierBase().run();
 
         _assertWiring({
             ratifier   : ratifier,
-            strategy   : strategy,
             admin      : Base.GROVE_EXECUTOR,
             midnight   : MidnightPeripheryDeploy.BASE_MIDNIGHT,
             proxy      : Base.ALM_PROXY,
@@ -80,31 +72,31 @@ contract DeployMidnightPeripheryBaseScriptTest is DeployMidnightPeripheryScriptT
     }
 
     function test_baseScript_revertsOffBase() public {
-        DeployMidnightPeripheryBase deployScript = new DeployMidnightPeripheryBase();
+        DeployMidnightRatifierBase deployScript = new DeployMidnightRatifierBase();
 
         vm.chainId(1);
 
-        vm.expectRevert("DeployMidnightPeripheryBase/not-base");
+        vm.expectRevert("DeployMidnightRatifierBase/not-base");
         deployScript.deploy(QUOTER, MAX_OFFER_WINDOW);
     }
 
     function test_baseScript_revertsOnZeroQuoter() public {
-        DeployMidnightPeripheryBase deployScript = new DeployMidnightPeripheryBase();
+        DeployMidnightRatifierBase deployScript = new DeployMidnightRatifierBase();
 
-        vm.expectRevert("DeployMidnightPeriphery/zero-quoter");
+        vm.expectRevert("DeployMidnightRatifier/zero-quoter");
         deployScript.deploy(address(0), MAX_OFFER_WINDOW);
     }
 
     function test_baseScript_revertsOnZeroMaxOfferWindow() public {
-        DeployMidnightPeripheryBase deployScript = new DeployMidnightPeripheryBase();
+        DeployMidnightRatifierBase deployScript = new DeployMidnightRatifierBase();
 
-        vm.expectRevert("DeployMidnightPeriphery/zero-max-offer-window");
+        vm.expectRevert("DeployMidnightRatifier/zero-max-offer-window");
         deployScript.deploy(QUOTER, 0);
     }
 
 }
 
-contract DeployMidnightPeripheryMainnetScriptTest is DeployMidnightPeripheryScriptTestBase {
+contract DeployMidnightRatifierMainnetScriptTest is DeployMidnightRatifierScriptTestBase {
 
     function setUp() public {
         vm.createSelectFork("mainnet");
@@ -113,12 +105,10 @@ contract DeployMidnightPeripheryMainnetScriptTest is DeployMidnightPeripheryScri
     function test_mainnetScript_deploysWithRegistryAddresses() public {
         _setEnv();
 
-        ( MidnightRatifier ratifier, ProxyBasicFillStrategy strategy ) =
-            new DeployMidnightPeripheryMainnet().run();
+        MidnightRatifier ratifier = new DeployMidnightRatifierMainnet().run();
 
         _assertWiring({
             ratifier   : ratifier,
-            strategy   : strategy,
             admin      : Ethereum.GROVE_PROXY,
             midnight   : MidnightPeripheryDeploy.MAINNET_MIDNIGHT,
             proxy      : Ethereum.PAU_PROXY,
@@ -131,31 +121,31 @@ contract DeployMidnightPeripheryMainnetScriptTest is DeployMidnightPeripheryScri
     }
 
     function test_mainnetScript_revertsOffMainnet() public {
-        DeployMidnightPeripheryMainnet deployScript = new DeployMidnightPeripheryMainnet();
+        DeployMidnightRatifierMainnet deployScript = new DeployMidnightRatifierMainnet();
 
         vm.chainId(8453);
 
-        vm.expectRevert("DeployMidnightPeripheryMainnet/not-mainnet");
+        vm.expectRevert("DeployMidnightRatifierMainnet/not-mainnet");
         deployScript.deploy(QUOTER, MAX_OFFER_WINDOW);
     }
 
     function test_mainnetScript_revertsOnZeroQuoter() public {
-        DeployMidnightPeripheryMainnet deployScript = new DeployMidnightPeripheryMainnet();
+        DeployMidnightRatifierMainnet deployScript = new DeployMidnightRatifierMainnet();
 
-        vm.expectRevert("DeployMidnightPeriphery/zero-quoter");
+        vm.expectRevert("DeployMidnightRatifier/zero-quoter");
         deployScript.deploy(address(0), MAX_OFFER_WINDOW);
     }
 
     function test_mainnetScript_revertsOnZeroMaxOfferWindow() public {
-        DeployMidnightPeripheryMainnet deployScript = new DeployMidnightPeripheryMainnet();
+        DeployMidnightRatifierMainnet deployScript = new DeployMidnightRatifierMainnet();
 
-        vm.expectRevert("DeployMidnightPeriphery/zero-max-offer-window");
+        vm.expectRevert("DeployMidnightRatifier/zero-max-offer-window");
         deployScript.deploy(QUOTER, 0);
     }
 
 }
 
-contract DeployMidnightPeripheryCustomScriptTest is DeployMidnightPeripheryScriptTestBase {
+contract DeployMidnightRatifierCustomScriptTest is DeployMidnightRatifierScriptTestBase {
 
     function setUp() public {
         vm.createSelectFork("mainnet");
@@ -173,12 +163,10 @@ contract DeployMidnightPeripheryCustomScriptTest is DeployMidnightPeripheryScrip
         vm.setEnv("MIDNIGHT_PROXY",      vm.toString(proxy));
         vm.setEnv("MIDNIGHT_CONTROLLER", vm.toString(controller));
 
-        ( MidnightRatifier ratifier, ProxyBasicFillStrategy strategy ) =
-            new DeployMidnightPeripheryCustom().run();
+        MidnightRatifier ratifier = new DeployMidnightRatifierCustom().run();
 
         _assertWiring({
             ratifier   : ratifier,
-            strategy   : strategy,
             admin      : admin,
             midnight   : midnight,
             proxy      : proxy,
@@ -187,9 +175,9 @@ contract DeployMidnightPeripheryCustomScriptTest is DeployMidnightPeripheryScrip
     }
 
     function test_customScript_revertsOnZeroQuoter() public {
-        DeployMidnightPeripheryCustom deployScript = new DeployMidnightPeripheryCustom();
+        DeployMidnightRatifierCustom deployScript = new DeployMidnightRatifierCustom();
 
-        vm.expectRevert("DeployMidnightPeriphery/zero-quoter");
+        vm.expectRevert("DeployMidnightRatifier/zero-quoter");
         deployScript.deploy(
             Ethereum.GROVE_PROXY,
             MidnightPeripheryDeploy.MAINNET_MIDNIGHT,
@@ -201,9 +189,9 @@ contract DeployMidnightPeripheryCustomScriptTest is DeployMidnightPeripheryScrip
     }
 
     function test_customScript_revertsOnZeroMaxOfferWindow() public {
-        DeployMidnightPeripheryCustom deployScript = new DeployMidnightPeripheryCustom();
+        DeployMidnightRatifierCustom deployScript = new DeployMidnightRatifierCustom();
 
-        vm.expectRevert("DeployMidnightPeriphery/zero-max-offer-window");
+        vm.expectRevert("DeployMidnightRatifier/zero-max-offer-window");
         deployScript.deploy(
             Ethereum.GROVE_PROXY,
             MidnightPeripheryDeploy.MAINNET_MIDNIGHT,

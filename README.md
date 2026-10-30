@@ -228,6 +228,18 @@ chain id and wires the ALM proxy, the `ForeignController` and the Grove executor
 `deploy/MidnightPeripheryDeploy.sol`. `DeployMidnightPeripheryCustom` reads every argument from the
 environment.
 
+**Base precondition.** Deploy on Base only after the maker-mode `ForeignController` is live,
+`grove-address-registry` names it as `Base.ALM_CONTROLLER`, and this repository is repinned to that
+registry commit. A `ForeignController` takes the Midnight singleton only in its constructor, so
+maker mode on Base is a new controller address. The ratifier and the strategy store the controller
+as an immutable, so every later Base controller upgrade needs a new ratifier and a new strategy.
+
+**Custom variant.** `DeployMidnightPeripheryCustom` and `VerifyMidnightPeripheryCustom` check no
+chain id and no Midnight singleton; the verify proves only that the contracts match the same
+environment. The strategy accepts callbacks from whatever `MIDNIGHT_SINGLETON` names, and a buy
+callback has the host move loan token from the proxy to the strategy, which then approves that
+address. A wrong singleton can therefore drain the proxy once the spell sets the strategy's keys.
+
 1. Set `MIDNIGHT_QUOTER` (granted `QUOTER_ROLE`) and `MIDNIGHT_MAX_OFFER_WINDOW` (in seconds); the
    scripts refuse zero for either. The Custom script also reads `MIDNIGHT_ADMIN`,
    `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` and `MIDNIGHT_CONTROLLER`.
@@ -240,8 +252,12 @@ environment.
    `FREEZER_ROLE` nor `MANAGER_ROLE`, and that each contract's runtime code equals a copy built
    locally with the same arguments, and reverts on the first mismatch.
 
-The scripts only deploy. The ratifier's `FREEZER_ROLE` and `MANAGER_ROLE` grants, the strategy
-keys, the offer groups and the ratifier authorization on the host all come in the spell.
+The scripts only deploy. Everything else comes in the spell, configured as each host's doc
+describes: ALM `MIDNIGHT.md` ("Admin configuration" and "Rate-limit model") and diamond-pau
+`docs/MIDNIGHT_INTEGRATION.md` ("Configuration (before first trade)" and "Enabling maker mode on a
+market"). The order is: the host wiring, the market config and market keys, the make config
+(`maxOfferSize`), the offer groups, the strategy keys, the ratifier's `FREEZER_ROLE` and
+`MANAGER_ROLE` grants, and the ratifier authorization last.
 
 ## Development
 

@@ -350,9 +350,9 @@ abstract contract StrategyConformanceBase is Test {
         _assertNothingLeft();
     }
 
-    // The sell dust rule is `units == 0`: a sell at a zero price still sheds credit, so the host
-    // must see it.
-    function testFuzz_conf_zeroAssetSellStillReportsTheFill(
+    // Midnight has already taken the proxy's units when `onSell` runs, so a sell whose assets round
+    // to zero must reach the host and revert there rather than succeed unmetered.
+    function testFuzz_conf_zeroAssetSellRevertsInTheHost(
         uint256        units,
         uint256        fee,
         bytes   memory data
@@ -363,10 +363,9 @@ abstract contract StrategyConformanceBase is Test {
 
         _expectExactlyOneFundFill(false, 0, units, fee);
 
+        vm.expectRevert(bytes("ConformanceController/zero-assets"));
         vm.prank(midnight);
-        assertEq(_onSell(0, units, fee, proxy, proxy, data), CALLBACK_SUCCESS);
-
-        _assertNothingLeft();
+        _onSell(0, units, fee, proxy, proxy, data);
     }
 
     /**********************************************************************************************/

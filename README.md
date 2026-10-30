@@ -218,6 +218,30 @@ Offer groups are tracked by Midnight per maker, not per market. Cancelling a gro
 every market that designates it, and re-designating a market's groups retires the offers signed
 for the old ones.
 
+## Deploying
+
+`script/DeployMidnightPeriphery.s.sol` deploys one `MidnightRatifier` and one
+`ProxyBasicFillStrategy` for one host on one chain. `DeployMidnightPeripheryBase` requires the Base
+chain id and wires the ALM proxy, the `ForeignController` and the Grove executor from
+`grove-address-registry`. `DeployMidnightPeripheryMainnet` requires chain id 1 and wires
+`PAU_PROXY`, `PAU_CONTROLLER` and the Grove proxy. Both take the chain's Midnight singleton from
+`deploy/MidnightPeripheryDeploy.sol`. `DeployMidnightPeripheryCustom` reads every argument from the
+environment.
+
+1. Set `MIDNIGHT_QUOTER` (granted `QUOTER_ROLE`) and `MIDNIGHT_MAX_OFFER_WINDOW` (in seconds); the
+   scripts refuse zero for either. The Custom script also reads `MIDNIGHT_ADMIN`,
+   `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` and `MIDNIGHT_CONTROLLER`.
+2. Run the deploy script for the chain, for mainnet `make deploy-midnight-periphery-mainnet`. It
+   logs both addresses and the wiring.
+3. Set `RATIFIER_ADDRESS` and `STRATEGY_ADDRESS` to those addresses and run
+   `make verify-midnight-periphery-<base|mainnet>` (`VerifyMidnightPeripheryCustom` for a custom
+   deployment). It checks every immutable, the admin and quoter roles, and that each contract's
+   runtime code equals a copy built locally with the same arguments, and reverts on the first
+   mismatch.
+
+The scripts only deploy. The ratifier's `FREEZER_ROLE` and `MANAGER_ROLE` grants, the strategy
+keys, the offer groups and the ratifier authorization on the host all come in the spell.
+
 ## Development
 
 ```

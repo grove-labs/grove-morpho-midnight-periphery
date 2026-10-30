@@ -9,7 +9,7 @@ library MidnightPricing {
     /*** Constants                                                                              ***/
     /**********************************************************************************************/
 
-    // upstream: src/libraries/TickLib.sol#L5-L8
+    // upstream: src/libraries/TickLib.sol
     int256  internal constant LN_ONE_PLUS_DELTA   = 0.004987541511039073e18;
     uint256 internal constant MAX_TICK            = 6744;
     uint256 internal constant PRICE_ROUNDING_STEP = 1e11;
@@ -23,7 +23,7 @@ library MidnightPricing {
     /*** Internal Pure Functions                                                                ***/
     /**********************************************************************************************/
 
-    // upstream: src/libraries/TickLib.sol#L50-L58
+    // upstream: src/libraries/TickLib.sol
     function tickToPrice(uint256 tick) internal pure returns (uint256) {
         require(tick <= MAX_TICK, "MidnightPricing/tick-out-of-range");
         unchecked {
@@ -37,7 +37,7 @@ library MidnightPricing {
         }
     }
 
-    // upstream: src/libraries/TickLib.sol#L17-L22
+    // upstream: src/libraries/TickLib.sol
     function divHalfDownUnchecked(uint256 x, uint256 d) internal pure returns (uint256) {
         unchecked {
             return (x + (d - 1) / 2) / d;
@@ -88,7 +88,7 @@ library MidnightPricing {
         return roundUp ? (numerator + denominator - 1) / denominator : numerator / denominator;
     }
 
-    // upstream: src/libraries/TickLib.sol#L24-L48
+    // upstream: src/libraries/TickLib.sol
     function wExp(int256 x) internal pure returns (uint256) {
         unchecked {
             if (x < 0) {

@@ -15,6 +15,8 @@ import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
 
 import { UnfilledFundingStrategy } from "../../mocks/UnfilledFundingStrategy.sol";
 
+import { MidnightPricing } from "../../utils/MidnightPricing.sol";
+
 import { ControllerIntegrationBase } from "./ControllerIntegrationBase.sol";
 
 // Kill switches, offer-shape guards and the trust boundary of an onboarded strategy.
@@ -147,6 +149,28 @@ abstract contract ControllerSafetyScenarios is ControllerIntegrationBase {
         assertEq(_limit(_strategyBuyKey(address(strategy))), LIMIT);
 
         _assertStrategyEmpty();
+    }
+
+    function test_offer_dustSellRevertsInTheHost() external {
+        _buyIn(FILL_UNITS);
+
+        Offer memory offer = _sellOffer(0);
+
+        assertEq(MidnightPricing.tickToPrice(offer.tick), 0);
+
+        vm.expectCall(
+            controller,
+            abi.encodeWithSelector(
+                IMidnightController.midnight_fundFill.selector, _marketId(), false, 0, 1
+            ),
+            1
+        );
+
+        _expectTakeRevert(offer, 1, lender, _err("zero-assets"));
+
+        assertEq(_credit(proxy),                               FILL_UNITS);
+        assertEq(_limit(_sellKey()),                           LIMIT);
+        assertEq(_limit(_strategySellKey(address(strategy))), LIMIT);
     }
 
     /**********************************************************************************************/

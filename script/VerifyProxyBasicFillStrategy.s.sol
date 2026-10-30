@@ -39,9 +39,11 @@ abstract contract VerifyProxyBasicFillStrategyScriptBase is Script {
 }
 
 /// @notice Post-deployment verification for the Base deployment. Checks a live
-///         ProxyBasicFillStrategy (address in `STRATEGY_ADDRESS`) against the hardcoded Grove Base
-///         addresses and the Base Midnight singleton, then checks its runtime code. Reverts on the
-///         first mismatch.
+///         ProxyBasicFillStrategy against the hardcoded Grove Base addresses and the Base Midnight
+///         singleton, then checks its runtime code. Reverts on the first mismatch.
+///
+///         Required environment variables:
+///           STRATEGY_ADDRESS - deployed ProxyBasicFillStrategy to verify
 contract VerifyProxyBasicFillStrategyBase is VerifyProxyBasicFillStrategyScriptBase {
 
     uint256 constant BASE = 8453;
@@ -71,9 +73,11 @@ contract VerifyProxyBasicFillStrategyBase is VerifyProxyBasicFillStrategyScriptB
 }
 
 /// @notice Post-deployment verification for the mainnet deployment. Checks a live
-///         ProxyBasicFillStrategy (address in `STRATEGY_ADDRESS`) against the hardcoded Grove
-///         Ethereum mainnet addresses and the mainnet Midnight singleton, then checks its runtime
-///         code. Reverts on the first mismatch.
+///         ProxyBasicFillStrategy against the hardcoded Grove Ethereum mainnet addresses and the
+///         mainnet Midnight singleton, then checks its runtime code. Reverts on the first mismatch.
+///
+///         Required environment variables:
+///           STRATEGY_ADDRESS - deployed ProxyBasicFillStrategy to verify
 contract VerifyProxyBasicFillStrategyMainnet is VerifyProxyBasicFillStrategyScriptBase {
 
     uint256 constant ETHEREUM_MAINNET = 1;

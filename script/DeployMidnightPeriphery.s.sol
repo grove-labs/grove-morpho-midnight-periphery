@@ -136,7 +136,7 @@ contract DeployMidnightPeripheryMainnet is DeployMidnightPeripheryScriptBase {
 ///         Required environment variables:
 ///           MIDNIGHT_ADMIN            - address granted DEFAULT_ADMIN_ROLE on the ratifier
 ///           MIDNIGHT_SINGLETON        - Midnight singleton both contracts accept calls from
-///           MIDNIGHT_PROXY            - ALM proxy that makes the offers and holds the funds
+///           MIDNIGHT_PROXY            - host proxy that makes the offers and holds the funds
 ///           MIDNIGHT_CONTROLLER       - controller exposing the `midnight_*` functions
 ///           MIDNIGHT_QUOTER           - address granted QUOTER_ROLE on the ratifier
 ///           MIDNIGHT_MAX_OFFER_WINDOW - longest offer lifetime the ratifier accepts, in seconds

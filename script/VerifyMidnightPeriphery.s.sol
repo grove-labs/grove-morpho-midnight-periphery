@@ -210,7 +210,7 @@ contract VerifyMidnightPeripheryMainnet is VerifyMidnightPeripheryScriptBase {
 ///           STRATEGY_ADDRESS          - deployed ProxyBasicFillStrategy to verify
 ///           MIDNIGHT_ADMIN            - expected DEFAULT_ADMIN_ROLE holder
 ///           MIDNIGHT_SINGLETON        - expected Midnight singleton
-///           MIDNIGHT_PROXY            - expected ALM proxy
+///           MIDNIGHT_PROXY            - expected host proxy
 ///           MIDNIGHT_CONTROLLER       - expected controller
 ///           MIDNIGHT_QUOTER           - expected QUOTER_ROLE holder
 ///           MIDNIGHT_MAX_OFFER_WINDOW - expected maximum offer window

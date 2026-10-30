@@ -220,12 +220,15 @@ for the old ones.
 
 ## Deploying
 
-`script/DeployMidnightPeriphery.s.sol` deploys one `MidnightRatifier` and one
-`ProxyBasicFillStrategy` for one host on one chain. `DeployMidnightPeripheryBase` requires the Base
-chain id and wires the ALM proxy, the `ForeignController` and the Grove executor from
-`grove-address-registry`. `DeployMidnightPeripheryMainnet` requires chain id 1 and wires
-`PAU_PROXY`, `PAU_CONTROLLER` and the Grove proxy. Both take the chain's Midnight singleton from
-`deploy/MidnightPeripheryDeploy.sol`. `DeployMidnightPeripheryCustom` reads every argument from the
+Each contract has its own deploy and verify script, for one host on one chain:
+`script/DeployMidnightRatifier.s.sol` and `script/VerifyMidnightRatifier.s.sol` for the
+`MidnightRatifier`, `script/DeployProxyBasicFillStrategy.s.sol` and
+`script/VerifyProxyBasicFillStrategy.s.sol` for the `ProxyBasicFillStrategy`. Each script has three
+variants. The `...Base` variants require the Base chain id and wire the ALM proxy, the
+`ForeignController` and, for the ratifier, the Grove executor from `grove-address-registry`. The
+`...Mainnet` variants require chain id 1 and wire `PAU_PROXY`, `PAU_CONTROLLER` and, for the
+ratifier, the Grove proxy. Both take the chain's Midnight singleton and their wiring from
+`deploy/MidnightPeripheryDeploy.sol`. The `...Custom` variants read every argument from the
 environment.
 
 **Base precondition.** Deploy on Base only after the maker-mode `ForeignController` is live,
@@ -234,23 +237,35 @@ registry commit. A `ForeignController` takes the Midnight singleton only in its 
 maker mode on Base is a new controller address. The ratifier and the strategy store the controller
 as an immutable, so every later Base controller upgrade needs a new ratifier and a new strategy.
 
-**Custom variant.** `DeployMidnightPeripheryCustom` and `VerifyMidnightPeripheryCustom` check no
-chain id and no Midnight singleton; the verify proves only that the contracts match the same
-environment. The strategy accepts callbacks from whatever `MIDNIGHT_SINGLETON` names, and a buy
-callback has the host move loan token from the proxy to the strategy, which then approves that
-address. A wrong singleton can therefore drain the proxy once the spell sets the strategy's keys.
+**Mainnet precondition.** Deploy on mainnet only after `PAU_CONTROLLER` serves
+`midnight_fundFill`, `midnight_isCallbackAllowed` and `midnight_getDesignatedGroups`. The strategy
+calls the first, and the ratifier calls the other two.
 
-1. Set `MIDNIGHT_QUOTER` (granted `QUOTER_ROLE`) and `MIDNIGHT_MAX_OFFER_WINDOW` (in seconds); the
-   scripts refuse zero for either. The Custom script also reads `MIDNIGHT_ADMIN`,
-   `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` and `MIDNIGHT_CONTROLLER`.
-2. Run the deploy script for the chain, for mainnet `make deploy-midnight-periphery-mainnet`. It
-   logs both addresses and the wiring.
-3. Set `RATIFIER_ADDRESS` and `STRATEGY_ADDRESS` to those addresses and `DEPLOYER_ADDRESS` to
-   the account that broadcast them, and run `make verify-midnight-periphery-<base|mainnet>`
-   (`VerifyMidnightPeripheryCustom` for a custom deployment). It checks every immutable, the admin
-   and quoter roles, that the deployer holds no ratifier role and the quoter neither
-   `FREEZER_ROLE` nor `MANAGER_ROLE`, and that each contract's runtime code equals a copy built
-   locally with the same arguments, and reverts on the first mismatch.
+**Custom variants.** The `...Custom` deploy and verify variants check no chain id and no Midnight
+singleton; each verify proves only that its contract matches the same environment. The strategy
+accepts callbacks from whatever `MIDNIGHT_SINGLETON` names, and a buy callback has the host move
+loan token from the proxy to the strategy, which then approves that address. A wrong singleton can
+therefore drain the proxy once the spell sets the strategy's keys.
+
+1. For the ratifier, set `MIDNIGHT_QUOTER` (granted `QUOTER_ROLE`) and `MIDNIGHT_MAX_OFFER_WINDOW`
+   (in seconds); its deploy scripts refuse zero for either. The strategy needs neither. The Custom
+   ratifier also reads `MIDNIGHT_ADMIN`, and both Custom contracts read `MIDNIGHT_SINGLETON`,
+   `MIDNIGHT_PROXY` and `MIDNIGHT_CONTROLLER`.
+2. Deploy the ratifier and the strategy, in either order:
+   `make deploy-midnight-ratifier-<base|mainnet>` and
+   `make deploy-proxy-basic-fill-strategy-<base|mainnet>`. The mainnet targets broadcast from the
+   `GROVE_MAINNET_DEPLOYER` account and the Base targets from `GROVE_BASE_DEPLOYER`. Each logs its
+   contract's address and wiring.
+3. Verify each contract. For the ratifier, set `RATIFIER_ADDRESS` to its address and
+   `DEPLOYER_ADDRESS` to the account that broadcast it, and run
+   `make verify-midnight-ratifier-<base|mainnet>`. It checks every immutable, the admin and quoter
+   roles, that `DEPLOYER_ADDRESS` is not zero and holds no ratifier role, that the quoter holds
+   neither `FREEZER_ROLE` nor `MANAGER_ROLE`, and that the runtime code equals a copy built locally
+   with the same arguments. For the strategy, set `STRATEGY_ADDRESS` and run
+   `make verify-proxy-basic-fill-strategy-<base|mainnet>`. It checks the three immutables and the
+   runtime code the same way. Each reverts on the first mismatch. A custom deployment uses
+   `VerifyMidnightRatifierCustom` and `VerifyProxyBasicFillStrategyCustom`.
+4. Run the spell.
 
 The scripts only deploy. Everything else comes in the spell, configured as each host's doc
 describes: ALM `MIDNIGHT.md` ("Admin configuration" and "Rate-limit model") and diamond-pau

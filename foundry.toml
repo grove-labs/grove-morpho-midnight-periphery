@@ -19,7 +19,8 @@ remappings = [
     'erc20-helpers/=lib/grove-alm-controller/lib/erc20-helpers/src/',
     'solidity-bytes-utils/=lib/grove-alm-controller/lib/solidity-bytes-utils/',
     '@layerzerolabs/lz-evm-protocol-v2/=lib/grove-alm-controller/lib/layerzero-v2/packages/layerzero-v2/evm/protocol/',
-    '@layerzerolabs/lz-evm-messagelib-v2/=lib/grove-alm-controller/lib/layerzero-v2/packages/layerzero-v2/evm/messagelib/'
+    '@layerzerolabs/lz-evm-messagelib-v2/=lib/grove-alm-controller/lib/layerzero-v2/packages/layerzero-v2/evm/messagelib/',
+    'grove-address-registry/=lib/grove-address-registry/src/'
 ]
 additional_compiler_profiles = [{ name = "midnight", via_ir = true, optimizer_runs = 466 }]
 compilation_restrictions = [

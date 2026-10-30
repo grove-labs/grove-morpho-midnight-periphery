@@ -164,7 +164,8 @@ changing it means swapping ratifiers:
 2. Its admin grants the quoter, freezer and manager roles on it (`QUOTER_ROLE`, `FREEZER_ROLE`,
    `MANAGER_ROLE`).
 3. In one governance action, the host admin authorizes the new ratifier and deauthorizes the old
-   one (`setMidnightRatifierAuthorization` on ALM, `setRatifierAuthorization` on diamond-pau).
+   one (`setMidnightRatifierAuthorization` on ALM, `midnight_setRatifierAuthorization` on
+   diamond-pau).
 
 The ratifier's address is part of every offer, so offers signed for the old ratifier die with its
 deauthorization and quoters re-sign against the new one. The swap is one governance action, so two
@@ -183,8 +184,8 @@ authorized, so a breach of this rule cannot leave one live.
      allocator cancels the designated groups, all before any proxy freeze. The proxy is the
      standard `ALMProxy` (`PAU_PROXY`), on which `PAU_CONTROLLER` holds `CONTROLLER`; a proxy
      freeze is the proxy admin revoking that role, a governance action. It stops maker buys but
-     not maker sells, which move no proxy funds, and it blocks `cancelOfferGroup` and
-     `setRatifierAuthorization`, which reach Midnight through the proxy.
+     not maker sells, which move no proxy funds, and it blocks `midnight_cancelOfferGroup` and
+     `midnight_setRatifierAuthorization`, which reach Midnight through the proxy.
 3. Governance zeroes the strategy keys and revokes any operator role a strategy holds.
 
 ### Strategy compromised
@@ -199,12 +200,13 @@ with no fill behind it, until its keys or the market's `maxOfferSize` are zero.
   3. For an operator-role strategy, the FC `FREEZER` calls `removeRelayer` on it.
 - **diamond-pau:**
   - For an operator-role strategy, the `ALLOCATOR_ROLE` admin revokes the role in
-    `AccessControls`, which ends the strategy's operator surface but not its `fundFill` calls,
-    since those carry no role gate.
+    `AccessControls`, which ends the strategy's operator surface but not its
+    `midnight_fundFill` calls, since those carry no role gate.
   - Only the admin can zero the strategy's keys or `maxOfferSize`, and that is the only way to
-    stop its `fundFill` calls. For a roleless strategy it is the only lever at all. This is a
-    known slow path: until the admin acts, fabricated buys draw down the lesser of the strategy's
-    and the market's remaining buy keys plus their slopes, at most `maxOfferSize` per call.
+    stop its `midnight_fundFill` calls. For a roleless strategy it is the only lever at all.
+    This is a known slow path: until the admin acts, fabricated buys draw down the lesser of the
+    strategy's and the market's remaining buy keys plus their slopes, at most `maxOfferSize` per
+    call.
 
 The controllers differ on the per-market switch: zeroing `maxOfferSize` disables making on that
 market, and on ALM the freezer can do it, while on diamond-pau only the admin can. On both hosts,

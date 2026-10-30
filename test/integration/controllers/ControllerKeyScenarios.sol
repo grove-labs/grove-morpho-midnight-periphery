@@ -9,6 +9,7 @@ import { MidnightRatifier }       from "../../../src/ratifiers/MidnightRatifier.
 import { ProxyBasicFillStrategy } from "../../../src/strategies/ProxyBasicFillStrategy.sol";
 
 import { IMidnightStructs } from "../../utils/IMidnightStructs.sol";
+import { MidnightPricing }  from "../../utils/MidnightPricing.sol";
 
 import { ControllerIntegrationBase } from "./ControllerIntegrationBase.sol";
 
@@ -344,11 +345,13 @@ abstract contract ControllerKeyScenarios is ControllerIntegrationBase {
     }
 
     function test_keys_viewIgnoresSpentCapacity() external {
-        _setRateLimit(_strategyBuyKey(address(strategy)), FILL_UNITS);
+        uint256 assets = FILL_UNITS * MidnightPricing.tickToPrice(BUY_TICK) / WAD;
 
-        _buyIn(FILL_UNITS);
+        _setRateLimit(_strategyBuyKey(address(strategy)), assets);
 
-        assertLt(_limit(_strategyBuyKey(address(strategy))), FILL_UNITS);
+        assertEq(_buyIn(FILL_UNITS), assets);
+
+        assertEq(_limit(_strategyBuyKey(address(strategy))), 0);
         assertTrue(_isAllowed(address(strategy), true));
     }
 

@@ -129,8 +129,9 @@ lower of the strategy buy key and the market buy key, and a fabricated sell only
 budgets. If both buy keys are unlimited, which the guideline above rules out for the market key, a
 fabricated buy is bounded only by the proxy's loan-token balance. Neither a ratifier freeze nor a
 group cancel stops this. Zeroing a strategy's keys stops that strategy; zeroing `maxOfferSize` (by
-the FC `FREEZER` or admin on ALM, by the admin on diamond-pau) stops every strategy on that market,
-fabricated `fundFill` calls included, because it is `fundFill`'s first check.
+the FC `FREEZER` or admin on ALM, by the `MIDNIGHT_FREEZER_ROLE` holder or admin on diamond-pau)
+stops every strategy on that market, fabricated `fundFill` calls included, because it is
+`fundFill`'s first check.
 
 ## Circuit breakers
 
@@ -180,8 +181,9 @@ authorized, so a breach of this rule cannot leave one live.
      designated groups, and calls `removeRelayer` for operator-role strategies. ALM has no proxy
      freeze, and removing relayers does not stop maker fills, because pass-through strategies
      hold no role.
-   - **diamond-pau:** the admin zeroes `maxOfferSize` or deauthorizes the ratifier, and an
-     allocator cancels the designated groups, all before any proxy freeze. The proxy is the
+   - **diamond-pau:** the `MIDNIGHT_FREEZER_ROLE` holder zeroes `maxOfferSize` on each affected
+     market or the admin deauthorizes the ratifier, and an allocator cancels the designated
+     groups, all before any proxy freeze. The proxy is the
      standard `ALMProxy` (`PAU_PROXY`), on which `PAU_CONTROLLER` holds `CONTROLLER`; a proxy
      freeze is the proxy admin revoking that role, a governance action. It stops maker buys but
      not maker sells, which move no proxy funds, and it blocks `midnight_cancelOfferGroup` and
@@ -199,18 +201,20 @@ with no fill behind it, until its keys or the market's `maxOfferSize` are zero.
   2. Governance zeroes the strategy's keys.
   3. For an operator-role strategy, the FC `FREEZER` calls `removeRelayer` on it.
 - **diamond-pau:**
-  - For an operator-role strategy, the `ALLOCATOR_ROLE` admin revokes the role in
-    `AccessControls`, which ends the strategy's operator surface but not its
-    `midnight_fundFill` calls, since those carry no role gate.
-  - Only the admin can zero the strategy's keys or `maxOfferSize`, and that is the only way to
-    stop its `midnight_fundFill` calls. For a roleless strategy it is the only lever at all.
-    This is a known slow path: until the admin acts, fabricated buys draw down the lesser of the
-    strategy's and the market's remaining buy keys plus their slopes, at most `maxOfferSize` per
-    call.
+  1. The `MIDNIGHT_FREEZER_ROLE` holder zeroes `maxOfferSize` on every market the strategy is
+     keyed for, one call per market. That stops fabricated `midnight_fundFill` calls on those
+     markets, for every strategy.
+  2. Governance zeroes the strategy's keys.
+  3. For an operator-role strategy, the `ALLOCATOR_ROLE` admin revokes the role in
+     `AccessControls`, which ends the strategy's operator surface but not its
+     `midnight_fundFill` calls, since those carry no role gate.
 
-The controllers differ on the per-market switch: zeroing `maxOfferSize` disables making on that
-market, and on ALM the freezer can do it, while on diamond-pau only the admin can. On both hosts,
-zeroing `maxOfferSize` still reads the market from Midnight (`toMarket`). That is accepted: the
+Both controllers have the same per-market switch:
+
+- **ALM:** The Midnight freezer (`FREEZER`) can disable making on a market by setting `maxOfferSize` to zero, which stops every strategy on that market, fabricated `fundFill` calls included; only the admin can set it back to a non-zero value.
+- **diamond-pau:** The Midnight freezer (`MIDNIGHT_FREEZER_ROLE` in `AccessControls`) can disable making on a market by setting `maxOfferSize` to zero, which stops every strategy on that market, fabricated `fundFill` calls included; only the admin can set it back to a non-zero value.
+
+On both hosts, zeroing `maxOfferSize` still reads the market from Midnight (`toMarket`). That is accepted: the
 Midnight singleton is immutable and market records are permanent, so the read cannot start
 failing.
 

@@ -182,8 +182,8 @@ authorized, so a breach of this rule cannot leave one live.
      freeze, and removing relayers does not stop maker fills, because pass-through strategies
      hold no role.
    - **diamond-pau:** the `MIDNIGHT_FREEZER_ROLE` holder zeroes `maxOfferSize` on each affected
-     market or the admin deauthorizes the ratifier, and an allocator cancels the designated
-     groups, all before any proxy freeze. The proxy is the
+     market or the admin deauthorizes the ratifier, and the `MIDNIGHT_FREEZER_ROLE` holder or an
+     allocator cancels the designated groups, all before any proxy freeze. The proxy is the
      standard `ALMProxy` (`PAU_PROXY`), on which `PAU_CONTROLLER` holds `CONTROLLER`; a proxy
      freeze is the proxy admin revoking that role, a governance action. It stops maker buys but
      not maker sells, which move no proxy funds, and it blocks `midnight_cancelOfferGroup` and
@@ -214,10 +214,10 @@ Every lever is visible in the mempool, and a compromised strategy can draw the r
      `AccessControls`, which ends the strategy's operator surface but not its
      `midnight_fundFill` calls, since those carry no role gate.
 
-Both controllers have the same per-market switch:
+Both controllers give the Midnight freezer the same two levers:
 
-- **ALM:** The Midnight freezer (`FREEZER`) can disable making on a market by setting `maxOfferSize` to zero, which stops every strategy on that market, fabricated `fundFill` calls included; only the admin can set it back to a non-zero value.
-- **diamond-pau:** The Midnight freezer (`MIDNIGHT_FREEZER_ROLE` in `AccessControls`) can disable making on a market by setting `maxOfferSize` to zero, which stops every strategy on that market, fabricated `fundFill` calls included; only the admin can set it back to a non-zero value.
+- **ALM:** The Midnight freezer (`FREEZER`) can disable making on a market by setting `maxOfferSize` to zero, which stops every strategy on that market, fabricated `fundFill` calls included; only the admin can set it back to a non-zero value. The Midnight freezer (`FREEZER`) can also cancel an offer group, which retires the group permanently; only governance can set new groups.
+- **diamond-pau:** The Midnight freezer (`MIDNIGHT_FREEZER_ROLE` in `AccessControls`) can disable making on a market by setting `maxOfferSize` to zero, which stops every strategy on that market, fabricated `fundFill` calls included; only the admin can set it back to a non-zero value. The Midnight freezer (`MIDNIGHT_FREEZER_ROLE` in `AccessControls`) can also cancel an offer group, which retires the group permanently; only governance can set new groups.
 
 On both hosts, zeroing `maxOfferSize` still reads the market from Midnight (`toMarket`). That is accepted: the
 Midnight singleton is immutable and market records are permanent, so the read cannot start

@@ -186,7 +186,7 @@ abstract contract DiamondPauMidnightFacetHost is ControllerIntegrationBase {
     }
 
     function _cancelGroup(bytes32 group) internal override {
-        vm.prank(relayer);
+        vm.prank(midnightFreezer);
         _diamond().midnight_cancelOfferGroup(group);
     }
 
@@ -313,6 +313,18 @@ contract DiamondPauMidnightFacetIntegrationTest is
         assertEq(_credit(proxy), FILL_UNITS);
     }
 
+    function test_diamond_callerWithoutRoleCannotCancelGroup() external {
+        vm.expectRevert(abi.encodeWithSelector(
+            IAccessControl.AccessControlUnauthorizedAccount.selector, attacker, ALLOCATOR_ROLE
+        ));
+        vm.prank(attacker);
+        _diamond().midnight_cancelOfferGroup(BUY_GROUP);
+
+        _buyIn(FILL_UNITS);
+
+        assertEq(_credit(proxy), FILL_UNITS);
+    }
+
     /**********************************************************************************************/
     /*** Diamond proxy freeze                                                                   ***/
     /**********************************************************************************************/
@@ -340,6 +352,10 @@ contract DiamondPauMidnightFacetIntegrationTest is
 
         vm.expectRevert(frozen);
         vm.prank(relayer);
+        _diamond().midnight_cancelOfferGroup(SELL_GROUP);
+
+        vm.expectRevert(frozen);
+        vm.prank(midnightFreezer);
         _diamond().midnight_cancelOfferGroup(SELL_GROUP);
 
         vm.expectRevert(frozen);

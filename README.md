@@ -195,17 +195,20 @@ authorized, so a breach of this rule cannot leave one live.
 
 A ratifier freeze does not stop a compromised strategy: it can call `midnight_fundFill` directly,
 with no fill behind it, until its keys or the market's `maxOfferSize` are zero.
+Strategy keys are hashes in `RateLimits` and cannot be listed on-chain, so keep each strategy's keyed markets on record off-chain; if the list is uncertain, zero every market whose latest `MidnightMakeConfigSet` has a non-zero `maxOfferSize`.
 Every lever is visible in the mempool, and a compromised strategy can draw the remaining buy budget in front of it, so send the freezer's and governance's transactions through a private relay.
 
 - **ALM:**
   1. The FC `FREEZER` zeroes `maxOfferSize` on every market the strategy is keyed for, one call
      per market. That stops fabricated `fundFill` calls on those markets, for every strategy.
+     Each call needs the full `marketId`.
   2. Governance zeroes the strategy's keys.
   3. For an operator-role strategy, the FC `FREEZER` calls `removeRelayer` on it.
 - **diamond-pau:**
   1. The `MIDNIGHT_FREEZER_ROLE` holder zeroes `maxOfferSize` on every market the strategy is
      keyed for, one call per market. That stops fabricated `midnight_fundFill` calls on those
      markets, for every strategy.
+     Each call needs the full `Market` struct, which Midnight's `toMarket(marketId)` returns.
   2. Governance zeroes the strategy's keys.
   3. For an operator-role strategy, the `ALLOCATOR_ROLE` admin revokes the role in
      `AccessControls`, which ends the strategy's operator surface but not its

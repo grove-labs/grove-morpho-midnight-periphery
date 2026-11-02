@@ -188,12 +188,14 @@ authorized, so a breach of this rule cannot leave one live.
      freeze is the proxy admin revoking that role, a governance action. It stops maker buys but
      not maker sells, which move no proxy funds, and it blocks `midnight_cancelOfferGroup` and
      `midnight_setRatifierAuthorization`, which reach Midnight through the proxy.
+     `midnight_setMakeConfig(market, 0)` makes no proxy call, so the `MIDNIGHT_FREEZER_ROLE` holder can still zero `maxOfferSize` after a proxy freeze, which then stops maker sells.
 3. Governance zeroes the strategy keys and revokes any operator role a strategy holds.
 
 ### Strategy compromised
 
 A ratifier freeze does not stop a compromised strategy: it can call `midnight_fundFill` directly,
 with no fill behind it, until its keys or the market's `maxOfferSize` are zero.
+Every lever is visible in the mempool, and a compromised strategy can draw the remaining buy budget in front of it, so send the freezer's and governance's transactions through a private relay.
 
 - **ALM:**
   1. The FC `FREEZER` zeroes `maxOfferSize` on every market the strategy is keyed for, one call
@@ -281,7 +283,8 @@ The scripts only deploy. Everything else comes in the spell, configured as each 
 describes: ALM `MIDNIGHT.md` ("Admin configuration" and "Rate-limit model") and diamond-pau
 `docs/MIDNIGHT_INTEGRATION.md` ("Configuration (before first trade)" and "Enabling maker mode on a
 market"). The order is: the market config and market keys, the make config (`maxOfferSize`), the
-offer groups, the strategy keys, the ratifier's `FREEZER_ROLE` and `MANAGER_ROLE` grants, and the
+offer groups, the strategy keys,
+the ratifier's `FREEZER_ROLE` and `MANAGER_ROLE` grants, on diamond-pau the `MIDNIGHT_FREEZER_ROLE` grant in `AccessControls`, and the
 ratifier authorization last. The spell grants `FREEZER_ROLE` and `MANAGER_ROLE` to keys other than
 the quoter.
 

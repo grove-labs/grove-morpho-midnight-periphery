@@ -93,9 +93,11 @@ interface IDiamondMidnight {
 
 abstract contract DiamondPauMidnightFacetHost is ControllerIntegrationBase {
 
-    bytes32 internal constant ALLOCATOR_ROLE = keccak256("ALLOCATOR_ROLE");
+    bytes32 internal constant ALLOCATOR_ROLE        = keccak256("ALLOCATOR_ROLE");
+    bytes32 internal constant MIDNIGHT_FREEZER_ROLE = keccak256("MIDNIGHT_FREEZER_ROLE");
 
-    address internal beaconAdmin = makeAddr("beaconAdmin");
+    address internal beaconAdmin     = makeAddr("beaconAdmin");
+    address internal midnightFreezer = makeAddr("midnightFreezer");
 
     address internal accessControls;
 
@@ -117,6 +119,7 @@ abstract contract DiamondPauMidnightFacetHost is ControllerIntegrationBase {
 
         vm.startPrank(admin);
         IAccessControls(accessControls).grantRole(ALLOCATOR_ROLE, relayer);
+        IAccessControls(accessControls).grantRole(MIDNIGHT_FREEZER_ROLE, midnightFreezer);
         IALMProxy(proxy_).grantRole(proxyControllerRole, controller_);
         IRateLimits(rateLimits_).grantRole(rateLimitsControllerRole, controller_);
         vm.stopPrank();
@@ -173,7 +176,7 @@ abstract contract DiamondPauMidnightFacetHost is ControllerIntegrationBase {
     }
 
     function _disableMake() internal override {
-        vm.prank(admin);
+        vm.prank(midnightFreezer);
         _diamond().midnight_setMakeConfig(_market(), 0);
     }
 
@@ -275,6 +278,36 @@ contract DiamondPauMidnightFacetIntegrationTest is
 
     function _vaultDepositSelector() internal pure override returns (bytes4) {
         return IERC4626Controller.erc4626_deposit.selector;
+    }
+
+    /**********************************************************************************************/
+    /*** Diamond Midnight freezer                                                               ***/
+    /**********************************************************************************************/
+
+    function test_diamond_midnightFreezerCannotReenableMake() external {
+        _disableMake();
+
+        bytes memory notAdmin = abi.encodeWithSelector(
+            IAccessControl.AccessControlUnauthorizedAccount.selector, midnightFreezer, bytes32(0)
+        );
+
+        vm.expectRevert(notAdmin);
+        vm.prank(midnightFreezer);
+        _diamond().midnight_setMakeConfig(_market(), 1);
+
+        vm.expectRevert(notAdmin);
+        vm.prank(midnightFreezer);
+        _diamond().midnight_setMakeConfig(_market(), LIMIT);
+
+        assertFalse(IDiamondMidnightController(controller).midnight_isCallbackAllowed(
+            _marketId(), address(strategy), true
+        ));
+
+        _setMakeConfig(LIMIT);
+
+        _buyIn(FILL_UNITS);
+
+        assertEq(_credit(proxy), FILL_UNITS);
     }
 
     /**********************************************************************************************/

@@ -254,7 +254,7 @@ abstract contract ControllerMakerScenarios is ControllerIntegrationBase {
     /**********************************************************************************************/
 
     function test_makerBuy_makeDisabled() external {
-        _setMakeConfig(0);
+        _disableMake();
 
         _expectTakeRevert(
             _buyOffer(BUY_TICK),
@@ -266,6 +266,10 @@ abstract contract ControllerMakerScenarios is ControllerIntegrationBase {
         vm.expectRevert(_err("make-not-enabled"));
         vm.prank(address(strategy));
         IMidnightController(controller).midnight_fundFill(_marketId(), true, 1, 2, 0);
+
+        vm.expectRevert(_err("make-not-enabled"));
+        vm.prank(address(strategy));
+        IMidnightController(controller).midnight_fundFill(_marketId(), false, 1, 2, 0);
     }
 
     function test_makerBuy_priceAboveControllerCeiling() external {

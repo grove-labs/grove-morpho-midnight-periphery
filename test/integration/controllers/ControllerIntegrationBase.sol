@@ -181,7 +181,7 @@ abstract contract ControllerIntegrationBase is Test {
     function _setGroupsFor(Market memory market, bytes32 buyGroup, bytes32 sellGroup)
         internal virtual;
 
-    // The freezer on ALM, the admin on the diamond.
+    // The host's controller freezer, not the admin.
     function _disableMake() internal virtual;
 
     function _authorizeRatifier(address ratifier_, bool authorized) internal virtual;

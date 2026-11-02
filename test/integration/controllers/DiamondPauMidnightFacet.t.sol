@@ -302,6 +302,9 @@ contract DiamondPauMidnightFacetIntegrationTest is
         assertFalse(IDiamondMidnightController(controller).midnight_isCallbackAllowed(
             _marketId(), address(strategy), true
         ));
+        assertFalse(IDiamondMidnightController(controller).midnight_isCallbackAllowed(
+            _marketId(), address(strategy), false
+        ));
 
         _setMakeConfig(LIMIT);
 

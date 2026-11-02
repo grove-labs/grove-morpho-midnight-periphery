@@ -181,6 +181,7 @@ authorized, so a breach of this rule cannot leave one live.
      designated groups, and calls `removeRelayer` for operator-role strategies. ALM has no proxy
      freeze, and removing relayers does not stop maker fills, because pass-through strategies
      hold no role.
+     Revoking the controller's `CONTROLLER` role on the ALMProxy also blocks `cancelMidnightOfferGroup`, for the FC `FREEZER` too, so zeroing `maxOfferSize` is the lever that still works then.
    - **diamond-pau:** the `MIDNIGHT_FREEZER_ROLE` holder zeroes `maxOfferSize` on each affected
      market or the admin deauthorizes the ratifier, and the `MIDNIGHT_FREEZER_ROLE` holder or an
      allocator cancels the designated groups, all before any proxy freeze. The proxy is the
@@ -225,7 +226,7 @@ failing.
 
 Offer groups are tracked by Midnight per maker, not per market. Cancelling a group cancels it on
 every market that designates it, and re-designating a market's groups retires the offers signed
-for the old ones.
+for the old ones. Midnight accepts a cancel for any group id, including one never designated, so a compromised freezer or allocator (ALM `RELAYER`) can retire replacement groups as soon as their ids are public, for example while a spell naming them is pending; revoke the compromised role before the new group ids are published.
 
 ## Deploying
 

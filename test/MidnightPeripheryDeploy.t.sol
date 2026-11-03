@@ -103,10 +103,6 @@ abstract contract MidnightPeripheryDeployControllerTestBase is Test {
         );
     }
 
-    function _mockProxyGetter(address controller, address proxy) internal {
-        vm.mockCall(controller, abi.encodeWithSelector(IControllerProxyLike.proxy.selector), abi.encode(proxy));
-    }
-
 }
 
 contract MidnightPeripheryDeployBaseControllerTest is MidnightPeripheryDeployControllerTestBase {
@@ -215,12 +211,18 @@ contract MidnightPeripheryDeployMainnetControllerTest is MidnightPeripheryDeploy
     }
 
     function _diamondController(address midnight, bool makerMode) internal returns (address controller) {
+        return _diamondController(midnight, makerMode, address(0));
+    }
+
+    function _diamondController(address midnight, bool makerMode, address proxy)
+        internal returns (address controller)
+    {
         Beacon     beacon  = new Beacon(beaconAdmin);
         PAUFactory factory = new PAUFactory(address(beacon));
 
         controller = factory.deployController(
             factory.deployAccessControls(admin),
-            factory.deployALMProxy(admin),
+            proxy == address(0) ? factory.deployALMProxy(admin) : proxy,
             factory.deployRateLimits(admin)
         );
 
@@ -345,13 +347,14 @@ contract MidnightPeripheryDeployMainnetControllerTest is MidnightPeripheryDeploy
     }
 
     function test_mainnet_makerControllerPasses() public {
-        address controller = _diamondController(MidnightPeripheryDeploy.MAINNET_MIDNIGHT, true);
-
-        _mockProxyGetter(controller, Ethereum.PAU_PROXY);
+        address controller = _diamondController(
+            MidnightPeripheryDeploy.MAINNET_MIDNIGHT, true, Ethereum.PAU_PROXY
+        );
 
         _expectMakerProbe(controller, IPauMidnightControllerLike.midnight_midnight.selector);
         harness.requireMainnetMakerController(controller);
 
+        assertEq(IController(payable(controller)).proxy(), Ethereum.PAU_PROXY);
         assertFalse(
             IDiamondMidnightController(controller).midnight_isCallbackAllowed(bytes32(0), address(1), true)
         );

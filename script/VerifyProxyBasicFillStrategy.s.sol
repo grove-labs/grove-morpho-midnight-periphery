@@ -10,7 +10,8 @@ import { ProxyBasicFillStrategy }  from "../src/strategies/ProxyBasicFillStrateg
 import { MidnightPeripheryDeploy } from "../deploy/MidnightPeripheryDeploy.sol";
 
 /// @notice Shared verification logic for ProxyBasicFillStrategy deployments. Each concrete script
-///         supplies the expected wiring; `_verify` asserts the live strategy matches, and
+///         supplies the expected wiring; `_verify` asserts the live strategy matches,
+///         `_verifyController` asserts the controller serves Midnight maker mode, and
 ///         `_verifyBytecode` asserts its runtime code equals a local copy built with the same
 ///         constructor arguments, reverting on the first mismatch.
 abstract contract VerifyProxyBasicFillStrategyScriptBase is Script {
@@ -30,6 +31,14 @@ abstract contract VerifyProxyBasicFillStrategyScriptBase is Script {
         console.log("ProxyBasicFillStrategy verified:", strategy_);
     }
 
+    function _verifyController(address controller, address controllerMidnight, address midnight)
+        internal
+        view
+    {
+        require(controllerMidnight == midnight,                     "verify/controller-midnight");
+        require(MidnightPeripheryDeploy.servesMakerMode(controller), "verify/controller-maker-mode");
+    }
+
     function _verifyBytecode(address strategy_, ProxyBasicFillStrategy copy) internal view {
         require(keccak256(strategy_.code) == keccak256(address(copy).code), "verify/strategy-bytecode");
 
@@ -40,7 +49,8 @@ abstract contract VerifyProxyBasicFillStrategyScriptBase is Script {
 
 /// @notice Post-deployment verification for the Base deployment. Checks a live
 ///         ProxyBasicFillStrategy against the hardcoded Grove Base addresses and the Base Midnight
-///         singleton, then checks its runtime code. Reverts on the first mismatch.
+///         singleton, checks that the ForeignController serves Midnight maker mode, then checks its
+///         runtime code. Reverts on the first mismatch.
 ///
 ///         Required environment variables:
 ///           STRATEGY_ADDRESS - deployed ProxyBasicFillStrategy to verify
@@ -64,6 +74,12 @@ contract VerifyProxyBasicFillStrategyBase is VerifyProxyBasicFillStrategyScriptB
             proxy      : Base.ALM_PROXY,
             controller : Base.ALM_CONTROLLER
         });
+
+        _verifyController({
+            controller         : Base.ALM_CONTROLLER,
+            controllerMidnight : MidnightPeripheryDeploy.baseControllerMidnight(Base.ALM_CONTROLLER),
+            midnight           : MidnightPeripheryDeploy.BASE_MIDNIGHT
+        });
     }
 
     function verifyBytecode(address strategy_) public {
@@ -74,7 +90,8 @@ contract VerifyProxyBasicFillStrategyBase is VerifyProxyBasicFillStrategyScriptB
 
 /// @notice Post-deployment verification for the mainnet deployment. Checks a live
 ///         ProxyBasicFillStrategy against the hardcoded Grove Ethereum mainnet addresses and the
-///         mainnet Midnight singleton, then checks its runtime code. Reverts on the first mismatch.
+///         mainnet Midnight singleton, checks that PAU_CONTROLLER serves Midnight maker mode, then
+///         checks its runtime code. Reverts on the first mismatch.
 ///
 ///         Required environment variables:
 ///           STRATEGY_ADDRESS - deployed ProxyBasicFillStrategy to verify
@@ -97,6 +114,12 @@ contract VerifyProxyBasicFillStrategyMainnet is VerifyProxyBasicFillStrategyScri
             midnight   : MidnightPeripheryDeploy.MAINNET_MIDNIGHT,
             proxy      : Ethereum.PAU_PROXY,
             controller : Ethereum.PAU_CONTROLLER
+        });
+
+        _verifyController({
+            controller         : Ethereum.PAU_CONTROLLER,
+            controllerMidnight : MidnightPeripheryDeploy.mainnetControllerMidnight(Ethereum.PAU_CONTROLLER),
+            midnight           : MidnightPeripheryDeploy.MAINNET_MIDNIGHT
         });
     }
 

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 pragma solidity ^0.8.34;
 
-import { Test } from "forge-std/Test.sol";
-
 import { Base }     from "grove-address-registry/Base.sol";
 import { Ethereum } from "grove-address-registry/Ethereum.sol";
 
@@ -15,8 +13,10 @@ import {
     VerifyMidnightRatifierCustom
 } from "../script/VerifyMidnightRatifier.s.sol";
 
+import { MakerControllerMocks } from "./utils/MakerControllerMocks.sol";
+
 // Mismatch cases skip `run()` because env is process-global across parallel tests.
-abstract contract VerifyMidnightRatifierScriptTestBase is Test {
+abstract contract VerifyMidnightRatifierScriptTestBase is MakerControllerMocks {
 
     address constant QUOTER = 0x000000000000000000000000000000000000dEaD;
 
@@ -155,6 +155,12 @@ abstract contract VerifyMidnightRatifierScriptTestBase is Test {
         _expectBytecodeRevert(ratifier, "verify/ratifier-bytecode");
     }
 
+    function _test_revertsOnLiveController() internal {
+        MidnightRatifier ratifier = _deployRatifier();
+        vm.clearMockedCalls();
+        _expectRevert(ratifier, "verify/controller-midnight");
+    }
+
 }
 
 contract VerifyMidnightRatifierBaseScriptTest is VerifyMidnightRatifierScriptTestBase {
@@ -170,6 +176,8 @@ contract VerifyMidnightRatifierBaseScriptTest is VerifyMidnightRatifierScriptTes
         controller = Base.ALM_CONTROLLER;
 
         verifyScript = new VerifyMidnightRatifierBase();
+
+        _mockBaseMakerController();
     }
 
     function test_verifyBase_passesForCorrectDeployment() public {
@@ -197,6 +205,13 @@ contract VerifyMidnightRatifierBaseScriptTest is VerifyMidnightRatifierScriptTes
     function test_verifyBase_revertsOnQuoterFreezerRoleMismatch()    public { _test_revertsOnQuoterFreezerRoleMismatch(); }
     function test_verifyBase_revertsOnQuoterManagerRoleMismatch()    public { _test_revertsOnQuoterManagerRoleMismatch(); }
     function test_verifyBase_revertsOnBytecodeMismatch()             public { _test_revertsOnBytecodeMismatch(); }
+    function test_verifyBase_revertsOnLiveController()               public { _test_revertsOnLiveController(); }
+
+    function test_verifyBase_revertsOnTakerOnlyController() public {
+        MidnightRatifier ratifier = _deployRatifier();
+        _mockBaseTakerController();
+        _expectRevert(ratifier, "verify/controller-maker-mode");
+    }
 
     function _verify(MidnightRatifier ratifier, address deployer) internal view override {
         verifyScript.verify(address(ratifier), deployer, QUOTER, MAX_OFFER_WINDOW);
@@ -221,6 +236,8 @@ contract VerifyMidnightRatifierMainnetScriptTest is VerifyMidnightRatifierScript
         controller = Ethereum.PAU_CONTROLLER;
 
         verifyScript = new VerifyMidnightRatifierMainnet();
+
+        _mockMainnetMakerController();
     }
 
     function test_verifyMainnet_passesForCorrectDeployment() public {
@@ -248,6 +265,13 @@ contract VerifyMidnightRatifierMainnetScriptTest is VerifyMidnightRatifierScript
     function test_verifyMainnet_revertsOnQuoterFreezerRoleMismatch()    public { _test_revertsOnQuoterFreezerRoleMismatch(); }
     function test_verifyMainnet_revertsOnQuoterManagerRoleMismatch()    public { _test_revertsOnQuoterManagerRoleMismatch(); }
     function test_verifyMainnet_revertsOnBytecodeMismatch()             public { _test_revertsOnBytecodeMismatch(); }
+    function test_verifyMainnet_revertsOnLiveController()               public { _test_revertsOnLiveController(); }
+
+    function test_verifyMainnet_revertsOnTakerOnlyController() public {
+        MidnightRatifier ratifier = _deployRatifier();
+        _mockMainnetTakerController();
+        _expectRevert(ratifier, "verify/controller-maker-mode");
+    }
 
     function _verify(MidnightRatifier ratifier, address deployer) internal view override {
         verifyScript.verify(address(ratifier), deployer, QUOTER, MAX_OFFER_WINDOW);

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 pragma solidity ^0.8.34;
 
-import { Test } from "forge-std/Test.sol";
-
 import { Base }     from "grove-address-registry/Base.sol";
 import { Ethereum } from "grove-address-registry/Ethereum.sol";
 
@@ -15,7 +13,9 @@ import {
     DeployMidnightRatifierCustom
 } from "../script/DeployMidnightRatifier.s.sol";
 
-abstract contract DeployMidnightRatifierScriptTestBase is Test {
+import { MakerControllerMocks } from "./utils/MakerControllerMocks.sol";
+
+abstract contract DeployMidnightRatifierScriptTestBase is MakerControllerMocks {
 
     address constant QUOTER = 0x000000000000000000000000000000000000dEaD;
 
@@ -51,6 +51,8 @@ contract DeployMidnightRatifierBaseScriptTest is DeployMidnightRatifierScriptTes
 
     function setUp() public {
         vm.createSelectFork("base");
+
+        _mockBaseMakerController();
     }
 
     function test_baseScript_deploysWithRegistryAddresses() public {
@@ -94,12 +96,32 @@ contract DeployMidnightRatifierBaseScriptTest is DeployMidnightRatifierScriptTes
         deployScript.deploy(QUOTER, 0);
     }
 
+    function test_baseScript_revertsOnLiveController() public {
+        DeployMidnightRatifierBase deployScript = new DeployMidnightRatifierBase();
+
+        vm.clearMockedCalls();
+
+        vm.expectRevert("MidnightPeripheryDeploy/controller-midnight");
+        deployScript.deploy(QUOTER, MAX_OFFER_WINDOW);
+    }
+
+    function test_baseScript_revertsOnTakerOnlyController() public {
+        DeployMidnightRatifierBase deployScript = new DeployMidnightRatifierBase();
+
+        _mockBaseTakerController();
+
+        vm.expectRevert("MidnightPeripheryDeploy/controller-maker-mode");
+        deployScript.deploy(QUOTER, MAX_OFFER_WINDOW);
+    }
+
 }
 
 contract DeployMidnightRatifierMainnetScriptTest is DeployMidnightRatifierScriptTestBase {
 
     function setUp() public {
         vm.createSelectFork("mainnet");
+
+        _mockMainnetMakerController();
     }
 
     function test_mainnetScript_deploysWithRegistryAddresses() public {
@@ -141,6 +163,24 @@ contract DeployMidnightRatifierMainnetScriptTest is DeployMidnightRatifierScript
 
         vm.expectRevert("DeployMidnightRatifier/zero-max-offer-window");
         deployScript.deploy(QUOTER, 0);
+    }
+
+    function test_mainnetScript_revertsOnLiveController() public {
+        DeployMidnightRatifierMainnet deployScript = new DeployMidnightRatifierMainnet();
+
+        vm.clearMockedCalls();
+
+        vm.expectRevert("MidnightPeripheryDeploy/controller-midnight");
+        deployScript.deploy(QUOTER, MAX_OFFER_WINDOW);
+    }
+
+    function test_mainnetScript_revertsOnTakerOnlyController() public {
+        DeployMidnightRatifierMainnet deployScript = new DeployMidnightRatifierMainnet();
+
+        _mockMainnetTakerController();
+
+        vm.expectRevert("MidnightPeripheryDeploy/controller-maker-mode");
+        deployScript.deploy(QUOTER, MAX_OFFER_WINDOW);
     }
 
 }

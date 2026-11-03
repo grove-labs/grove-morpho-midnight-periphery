@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 pragma solidity ^0.8.34;
 
-import { Test } from "forge-std/Test.sol";
-
 import { Base }     from "grove-address-registry/Base.sol";
 import { Ethereum } from "grove-address-registry/Ethereum.sol";
 
@@ -15,8 +13,10 @@ import {
     VerifyProxyBasicFillStrategyCustom
 } from "../script/VerifyProxyBasicFillStrategy.s.sol";
 
+import { MakerControllerMocks } from "./utils/MakerControllerMocks.sol";
+
 // Mismatch cases skip `run()` because env is process-global across parallel tests.
-abstract contract VerifyProxyBasicFillStrategyScriptTestBase is Test {
+abstract contract VerifyProxyBasicFillStrategyScriptTestBase is MakerControllerMocks {
 
     address midnight;
     address proxy;
@@ -71,6 +71,12 @@ abstract contract VerifyProxyBasicFillStrategyScriptTestBase is Test {
         _verifyBytecode(strategy);
     }
 
+    function _test_revertsOnLiveController() internal {
+        ProxyBasicFillStrategy strategy = _deployStrategy();
+        vm.clearMockedCalls();
+        _expectRevert(strategy, "verify/controller-midnight");
+    }
+
 }
 
 contract VerifyProxyBasicFillStrategyBaseScriptTest is VerifyProxyBasicFillStrategyScriptTestBase {
@@ -85,6 +91,8 @@ contract VerifyProxyBasicFillStrategyBaseScriptTest is VerifyProxyBasicFillStrat
         controller = Base.ALM_CONTROLLER;
 
         verifyScript = new VerifyProxyBasicFillStrategyBase();
+
+        _mockBaseMakerController();
     }
 
     function test_verifyBase_passesForCorrectDeployment() public {
@@ -102,6 +110,13 @@ contract VerifyProxyBasicFillStrategyBaseScriptTest is VerifyProxyBasicFillStrat
     function test_verifyBase_revertsOnProxyMismatch()      public { _test_revertsOnProxyMismatch(); }
     function test_verifyBase_revertsOnControllerMismatch() public { _test_revertsOnControllerMismatch(); }
     function test_verifyBase_revertsOnBytecodeMismatch()   public { _test_revertsOnBytecodeMismatch(); }
+    function test_verifyBase_revertsOnLiveController()     public { _test_revertsOnLiveController(); }
+
+    function test_verifyBase_revertsOnTakerOnlyController() public {
+        ProxyBasicFillStrategy strategy = _deployStrategy();
+        _mockBaseTakerController();
+        _expectRevert(strategy, "verify/controller-maker-mode");
+    }
 
     function _verify(ProxyBasicFillStrategy strategy) internal view override {
         verifyScript.verify(address(strategy));
@@ -125,6 +140,8 @@ contract VerifyProxyBasicFillStrategyMainnetScriptTest is VerifyProxyBasicFillSt
         controller = Ethereum.PAU_CONTROLLER;
 
         verifyScript = new VerifyProxyBasicFillStrategyMainnet();
+
+        _mockMainnetMakerController();
     }
 
     function test_verifyMainnet_passesForCorrectDeployment() public {
@@ -142,6 +159,13 @@ contract VerifyProxyBasicFillStrategyMainnetScriptTest is VerifyProxyBasicFillSt
     function test_verifyMainnet_revertsOnProxyMismatch()      public { _test_revertsOnProxyMismatch(); }
     function test_verifyMainnet_revertsOnControllerMismatch() public { _test_revertsOnControllerMismatch(); }
     function test_verifyMainnet_revertsOnBytecodeMismatch()   public { _test_revertsOnBytecodeMismatch(); }
+    function test_verifyMainnet_revertsOnLiveController()     public { _test_revertsOnLiveController(); }
+
+    function test_verifyMainnet_revertsOnTakerOnlyController() public {
+        ProxyBasicFillStrategy strategy = _deployStrategy();
+        _mockMainnetTakerController();
+        _expectRevert(strategy, "verify/controller-maker-mode");
+    }
 
     function _verify(ProxyBasicFillStrategy strategy) internal view override {
         verifyScript.verify(address(strategy));

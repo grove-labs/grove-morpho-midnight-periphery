@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+pragma solidity ^0.8.34;
+
+import { Test } from "forge-std/Test.sol";
+
+import { Base }     from "grove-address-registry/Base.sol";
+import { Ethereum } from "grove-address-registry/Ethereum.sol";
+
+import { IMidnightController } from "../../src/interfaces/IMidnightController.sol";
+
+import {
+    IForeignControllerLike,
+    IPauMidnightControllerLike,
+    MidnightPeripheryDeploy
+} from "../../deploy/MidnightPeripheryDeploy.sol";
+
+abstract contract MakerControllerMocks is Test {
+
+    function _mockMakerController(address controller, bytes4 midnightGetter, address midnight) internal {
+        vm.mockCall(controller, abi.encodeWithSelector(midnightGetter), abi.encode(midnight));
+        vm.mockCall(
+            controller,
+            abi.encodeWithSelector(IMidnightController.midnight_isCallbackAllowed.selector),
+            abi.encode(false)
+        );
+    }
+
+    function _mockTakerController(address controller, bytes4 midnightGetter, address midnight) internal {
+        vm.clearMockedCalls();
+        vm.mockCall(controller, abi.encodeWithSelector(midnightGetter), abi.encode(midnight));
+        vm.mockCallRevert(
+            controller,
+            abi.encodeWithSelector(IMidnightController.midnight_isCallbackAllowed.selector),
+            ""
+        );
+    }
+
+    function _mockBaseMakerController() internal {
+        _mockMakerController(
+            Base.ALM_CONTROLLER,
+            IForeignControllerLike.midnight.selector,
+            MidnightPeripheryDeploy.BASE_MIDNIGHT
+        );
+    }
+
+    function _mockMainnetMakerController() internal {
+        _mockMakerController(
+            Ethereum.PAU_CONTROLLER,
+            IPauMidnightControllerLike.midnight_midnight.selector,
+            MidnightPeripheryDeploy.MAINNET_MIDNIGHT
+        );
+    }
+
+    function _mockBaseTakerController() internal {
+        _mockTakerController(
+            Base.ALM_CONTROLLER,
+            IForeignControllerLike.midnight.selector,
+            MidnightPeripheryDeploy.BASE_MIDNIGHT
+        );
+    }
+
+    function _mockMainnetTakerController() internal {
+        _mockTakerController(
+            Ethereum.PAU_CONTROLLER,
+            IPauMidnightControllerLike.midnight_midnight.selector,
+            MidnightPeripheryDeploy.MAINNET_MIDNIGHT
+        );
+    }
+
+}

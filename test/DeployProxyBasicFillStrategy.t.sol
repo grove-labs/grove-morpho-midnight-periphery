@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 pragma solidity ^0.8.34;
 
-import { Test } from "forge-std/Test.sol";
-
 import { Base }     from "grove-address-registry/Base.sol";
 import { Ethereum } from "grove-address-registry/Ethereum.sol";
 
@@ -15,7 +13,9 @@ import {
     DeployProxyBasicFillStrategyCustom
 } from "../script/DeployProxyBasicFillStrategy.s.sol";
 
-abstract contract DeployProxyBasicFillStrategyScriptTestBase is Test {
+import { MakerControllerMocks } from "./utils/MakerControllerMocks.sol";
+
+abstract contract DeployProxyBasicFillStrategyScriptTestBase is MakerControllerMocks {
 
     function _assertWiring(
         ProxyBasicFillStrategy strategy,
@@ -34,6 +34,8 @@ contract DeployProxyBasicFillStrategyBaseScriptTest is DeployProxyBasicFillStrat
 
     function setUp() public {
         vm.createSelectFork("base");
+
+        _mockBaseMakerController();
     }
 
     function test_baseScript_deploysWithRegistryAddresses() public {
@@ -60,12 +62,32 @@ contract DeployProxyBasicFillStrategyBaseScriptTest is DeployProxyBasicFillStrat
         deployScript.run();
     }
 
+    function test_baseScript_revertsOnLiveController() public {
+        DeployProxyBasicFillStrategyBase deployScript = new DeployProxyBasicFillStrategyBase();
+
+        vm.clearMockedCalls();
+
+        vm.expectRevert("MidnightPeripheryDeploy/controller-midnight");
+        deployScript.run();
+    }
+
+    function test_baseScript_revertsOnTakerOnlyController() public {
+        DeployProxyBasicFillStrategyBase deployScript = new DeployProxyBasicFillStrategyBase();
+
+        _mockBaseTakerController();
+
+        vm.expectRevert("MidnightPeripheryDeploy/controller-maker-mode");
+        deployScript.run();
+    }
+
 }
 
 contract DeployProxyBasicFillStrategyMainnetScriptTest is DeployProxyBasicFillStrategyScriptTestBase {
 
     function setUp() public {
         vm.createSelectFork("mainnet");
+
+        _mockMainnetMakerController();
     }
 
     function test_mainnetScript_deploysWithRegistryAddresses() public {
@@ -89,6 +111,24 @@ contract DeployProxyBasicFillStrategyMainnetScriptTest is DeployProxyBasicFillSt
         vm.chainId(8453);
 
         vm.expectRevert("DeployProxyBasicFillStrategyMainnet/not-mainnet");
+        deployScript.run();
+    }
+
+    function test_mainnetScript_revertsOnLiveController() public {
+        DeployProxyBasicFillStrategyMainnet deployScript = new DeployProxyBasicFillStrategyMainnet();
+
+        vm.clearMockedCalls();
+
+        vm.expectRevert("MidnightPeripheryDeploy/controller-midnight");
+        deployScript.run();
+    }
+
+    function test_mainnetScript_revertsOnTakerOnlyController() public {
+        DeployProxyBasicFillStrategyMainnet deployScript = new DeployProxyBasicFillStrategyMainnet();
+
+        _mockMainnetTakerController();
+
+        vm.expectRevert("MidnightPeripheryDeploy/controller-maker-mode");
         deployScript.run();
     }
 

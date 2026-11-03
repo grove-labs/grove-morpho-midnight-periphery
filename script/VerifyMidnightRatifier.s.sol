@@ -12,7 +12,8 @@ import { MidnightPeripheryDeploy } from "../deploy/MidnightPeripheryDeploy.sol";
 /// @notice Shared verification logic for MidnightRatifier deployments. Each concrete script supplies
 ///         the expected wiring and role addresses; `_verify` asserts the live ratifier matches, that
 ///         the deployer holds no ratifier role and that the quoter holds no role beyond QUOTER_ROLE,
-///         and `_verifyBytecode` asserts its runtime code equals a local copy built with the same
+///         `_verifyController` asserts the controller serves Midnight maker mode, and
+///         `_verifyBytecode` asserts its runtime code equals a local copy built with the same
 ///         constructor arguments, reverting on the first mismatch.
 abstract contract VerifyMidnightRatifierScriptBase is Script {
 
@@ -49,6 +50,14 @@ abstract contract VerifyMidnightRatifierScriptBase is Script {
         console.log("MidnightRatifier verified:", ratifier_);
     }
 
+    function _verifyController(address controller, address controllerMidnight, address midnight)
+        internal
+        view
+    {
+        require(controllerMidnight == midnight,                     "verify/controller-midnight");
+        require(MidnightPeripheryDeploy.servesMakerMode(controller), "verify/controller-maker-mode");
+    }
+
     function _verifyBytecode(address ratifier_, MidnightRatifier copy) internal view {
         require(keccak256(ratifier_.code) == keccak256(address(copy).code), "verify/ratifier-bytecode");
 
@@ -58,8 +67,9 @@ abstract contract VerifyMidnightRatifierScriptBase is Script {
 }
 
 /// @notice Post-deployment verification for the Base deployment. Checks a live MidnightRatifier
-///         against the hardcoded Grove Base addresses and the Base Midnight singleton, then checks
-///         its runtime code. Reverts on the first mismatch.
+///         against the hardcoded Grove Base addresses and the Base Midnight singleton, checks that
+///         the ForeignController serves Midnight maker mode, then checks its runtime code. Reverts
+///         on the first mismatch.
 ///
 ///         Required environment variables:
 ///           RATIFIER_ADDRESS          - deployed MidnightRatifier to verify
@@ -96,6 +106,12 @@ contract VerifyMidnightRatifierBase is VerifyMidnightRatifierScriptBase {
             quoter         : quoter,
             maxOfferWindow : maxOfferWindow
         });
+
+        _verifyController({
+            controller         : Base.ALM_CONTROLLER,
+            controllerMidnight : MidnightPeripheryDeploy.baseControllerMidnight(Base.ALM_CONTROLLER),
+            midnight           : MidnightPeripheryDeploy.BASE_MIDNIGHT
+        });
     }
 
     function verifyBytecode(address ratifier_, address quoter, uint256 maxOfferWindow) public {
@@ -106,7 +122,8 @@ contract VerifyMidnightRatifierBase is VerifyMidnightRatifierScriptBase {
 
 /// @notice Post-deployment verification for the mainnet deployment. Checks a live MidnightRatifier
 ///         against the hardcoded Grove Ethereum mainnet addresses and the mainnet Midnight
-///         singleton, then checks its runtime code. Reverts on the first mismatch.
+///         singleton, checks that PAU_CONTROLLER serves Midnight maker mode, then checks its
+///         runtime code. Reverts on the first mismatch.
 ///
 ///         Required environment variables:
 ///           RATIFIER_ADDRESS          - deployed MidnightRatifier to verify
@@ -142,6 +159,12 @@ contract VerifyMidnightRatifierMainnet is VerifyMidnightRatifierScriptBase {
             controller     : Ethereum.PAU_CONTROLLER,
             quoter         : quoter,
             maxOfferWindow : maxOfferWindow
+        });
+
+        _verifyController({
+            controller         : Ethereum.PAU_CONTROLLER,
+            controllerMidnight : MidnightPeripheryDeploy.mainnetControllerMidnight(Ethereum.PAU_CONTROLLER),
+            midnight           : MidnightPeripheryDeploy.MAINNET_MIDNIGHT
         });
     }
 

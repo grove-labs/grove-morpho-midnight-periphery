@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 pragma solidity ^0.8.34;
 
-import { Test } from "forge-std/Test.sol";
-
 import { Ethereum } from "grove-address-registry/Ethereum.sol";
 
 import { MidnightRatifier }        from "../src/ratifiers/MidnightRatifier.sol";
@@ -30,9 +28,11 @@ import {
     VerifyProxyBasicFillStrategyCustom
 } from "../script/VerifyProxyBasicFillStrategy.s.sol";
 
+import { MakerControllerMocks } from "./utils/MakerControllerMocks.sol";
+
 // Env is process-global across parallel tests, so every test here writes the same values: each one
 // broadcasts its ratifier, then its strategy, from DEFAULT_SENDER at the same starting nonce.
-abstract contract DeployAndVerifyMidnightPeripheryTestBase is Test {
+abstract contract DeployAndVerifyMidnightPeripheryTestBase is MakerControllerMocks {
 
     address constant QUOTER = 0x000000000000000000000000000000000000dEaD;
 
@@ -78,6 +78,8 @@ contract DeployAndVerifyMidnightPeripheryBaseTest is DeployAndVerifyMidnightPeri
 
     function setUp() public {
         vm.createSelectFork("base");
+
+        _mockBaseMakerController();
     }
 
     function test_base_deployThenVerify() public {
@@ -116,6 +118,8 @@ contract DeployAndVerifyMidnightPeripheryMainnetTest is DeployAndVerifyMidnightP
 
     function setUp() public {
         vm.createSelectFork("mainnet");
+
+        _mockMainnetMakerController();
     }
 
     function test_mainnet_deployThenVerify() public {

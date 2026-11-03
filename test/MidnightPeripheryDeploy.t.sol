@@ -1,0 +1,262 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+pragma solidity ^0.8.34;
+
+import { Test } from "forge-std/Test.sol";
+
+import { Base }     from "grove-address-registry/Base.sol";
+import { Ethereum } from "grove-address-registry/Ethereum.sol";
+
+import { ForeignController } from "lib/grove-alm-controller/src/ForeignController.sol";
+
+import { Beacon }        from "diamond-pau/Beacon.sol";
+import { PAUFactory }    from "diamond-pau/PAUFactory.sol";
+import { BeaconConfig }  from "diamond-pau/libraries/BeaconConfig.sol";
+import { IFacet }        from "diamond-pau/facets/IFacet.sol";
+import { MidnightFacet } from "diamond-pau/facets/midnight/MidnightFacet.sol";
+
+import { IMidnightFacet } from "diamond-pau/facets/midnight/IMidnightFacet.sol";
+
+import {
+    IMidnightController as IDiamondMidnightController
+} from "diamond-pau/facets/midnight/IMidnightController.sol";
+
+import { IBeacon }                 from "diamond-pau/interfaces/IBeacon.sol";
+import { IController }             from "diamond-pau/interfaces/IController.sol";
+import { IEnumerableIntegrations } from "diamond-pau/interfaces/IEnumerableIntegrations.sol";
+
+import { IMidnightController } from "../src/interfaces/IMidnightController.sol";
+
+import {
+    IForeignControllerLike,
+    IPauMidnightControllerLike,
+    MidnightPeripheryDeploy
+} from "../deploy/MidnightPeripheryDeploy.sol";
+
+import { MidnightGetterController } from "./mocks/MidnightGetterController.sol";
+
+contract MidnightPeripheryDeployHarness {
+
+    function requireBaseMakerController(address controller) external view {
+        MidnightPeripheryDeploy.requireBaseMakerController(controller);
+    }
+
+    function requireMainnetMakerController(address controller) external view {
+        MidnightPeripheryDeploy.requireMainnetMakerController(controller);
+    }
+
+}
+
+contract MidnightPeripheryDeploySelectorsTest is Test {
+
+    function test_controllerSelectors() public view {
+        assertEq(IForeignControllerLike.midnight.selector,              bytes4(0x7372014e));
+        assertEq(ForeignController(address(0)).midnight.selector,       bytes4(0x7372014e));
+        assertEq(IPauMidnightControllerLike.midnight_midnight.selector, bytes4(0x4ca576a5));
+        assertEq(IDiamondMidnightController.midnight_midnight.selector, bytes4(0x4ca576a5));
+
+        assertEq(IMidnightController.midnight_isCallbackAllowed.selector,        bytes4(0x5c0f4590));
+        assertEq(ForeignController.midnight_isCallbackAllowed.selector,          bytes4(0x5c0f4590));
+        assertEq(IDiamondMidnightController.midnight_isCallbackAllowed.selector, bytes4(0x5c0f4590));
+    }
+
+}
+
+abstract contract MidnightPeripheryDeployControllerTestBase is Test {
+
+    bytes internal constant MIDNIGHT_ERROR  = "MidnightPeripheryDeploy/controller-midnight";
+    bytes internal constant MAKER_ERROR     = "MidnightPeripheryDeploy/controller-maker-mode";
+
+    MidnightPeripheryDeployHarness internal harness;
+
+    function _expectMakerProbe(address controller, bytes4 midnightGetter) internal {
+        vm.expectCall(controller, abi.encodeWithSelector(midnightGetter));
+        vm.expectCall(
+            controller,
+            abi.encodeCall(IMidnightController.midnight_isCallbackAllowed, (bytes32(0), address(1), true))
+        );
+    }
+
+}
+
+contract MidnightPeripheryDeployBaseControllerTest is MidnightPeripheryDeployControllerTestBase {
+
+    function setUp() public {
+        vm.createSelectFork("base");
+
+        harness = new MidnightPeripheryDeployHarness();
+    }
+
+    function _foreignController(address midnight) internal returns (address) {
+        return address(new ForeignController(
+            makeAddr("admin"),
+            makeAddr("proxy"),
+            makeAddr("rateLimits"),
+            address(0),
+            address(0),
+            address(0),
+            address(0),
+            address(0),
+            address(0),
+            midnight
+        ));
+    }
+
+    function test_base_liveControllerFailsMidnightCheck() public {
+        vm.expectRevert(MIDNIGHT_ERROR);
+        harness.requireBaseMakerController(Base.ALM_CONTROLLER);
+    }
+
+    function test_base_takerOnlyControllerFailsMakerModeCheck() public {
+        address controller = address(new MidnightGetterController(MidnightPeripheryDeploy.BASE_MIDNIGHT));
+
+        vm.expectRevert(MAKER_ERROR);
+        harness.requireBaseMakerController(controller);
+    }
+
+    function test_base_makerControllerOnOtherMidnightFailsMidnightCheck() public {
+        address controller = _foreignController(MidnightPeripheryDeploy.MAINNET_MIDNIGHT);
+
+        vm.expectRevert(MIDNIGHT_ERROR);
+        harness.requireBaseMakerController(controller);
+    }
+
+    function test_base_mainnetGetterFailsMidnightCheck() public {
+        address controller = _foreignController(MidnightPeripheryDeploy.BASE_MIDNIGHT);
+
+        vm.expectRevert(MIDNIGHT_ERROR);
+        harness.requireMainnetMakerController(controller);
+    }
+
+    function test_base_makerControllerPasses() public {
+        address controller = _foreignController(MidnightPeripheryDeploy.BASE_MIDNIGHT);
+
+        _expectMakerProbe(controller, IForeignControllerLike.midnight.selector);
+        harness.requireBaseMakerController(controller);
+
+        assertFalse(ForeignController(controller).midnight_isCallbackAllowed(bytes32(0), address(1), true));
+    }
+
+}
+
+contract MidnightPeripheryDeployMainnetControllerTest is MidnightPeripheryDeployControllerTestBase {
+
+    address internal admin       = makeAddr("admin");
+    address internal beaconAdmin = makeAddr("beaconAdmin");
+
+    function setUp() public {
+        vm.createSelectFork("mainnet");
+
+        harness = new MidnightPeripheryDeployHarness();
+    }
+
+    function _diamondController(address midnight, bool makerMode) internal returns (address controller) {
+        Beacon     beacon  = new Beacon(beaconAdmin);
+        PAUFactory factory = new PAUFactory(address(beacon));
+
+        controller = factory.deployController(
+            factory.deployAccessControls(admin),
+            factory.deployALMProxy(admin),
+            factory.deployRateLimits(admin)
+        );
+
+        address facet = address(new MidnightFacet(midnight));
+
+        vm.startPrank(beaconAdmin);
+        if (makerMode) {
+            BeaconConfig.setMidnightIntegration(address(beacon), facet);
+        } else {
+            IBeacon(address(beacon)).setIntegration(BeaconConfig.MIDNIGHT_INTEGRATION, _takerConfig(facet));
+        }
+        vm.stopPrank();
+
+        bytes32[] memory integrationIds = new bytes32[](1);
+        integrationIds[0] = BeaconConfig.MIDNIGHT_INTEGRATION;
+
+        vm.prank(admin);
+        IController(payable(controller)).updateIntegrations(integrationIds);
+    }
+
+    // The taker surface: the first ten wires of `BeaconConfig.setMidnightIntegration`.
+    function _takerConfig(address facet) internal pure returns (IEnumerableIntegrations.Config memory) {
+        IEnumerableIntegrations.Wire[] memory wires = new IEnumerableIntegrations.Wire[](10);
+
+        wires[0] = IEnumerableIntegrations.Wire(
+            IDiamondMidnightController.midnight_setMarketConfig.selector, IMidnightFacet.setMarketConfig.selector
+        );
+        wires[1] = IEnumerableIntegrations.Wire(
+            IDiamondMidnightController.midnight_getMarketConfig.selector, IMidnightFacet.getMarketConfig.selector
+        );
+        wires[2] = IEnumerableIntegrations.Wire(
+            IDiamondMidnightController.midnight_buy.selector, IMidnightFacet.buy.selector
+        );
+        wires[3] = IEnumerableIntegrations.Wire(
+            IDiamondMidnightController.midnight_sell.selector, IMidnightFacet.sell.selector
+        );
+        wires[4] = IEnumerableIntegrations.Wire(
+            IDiamondMidnightController.midnight_redeem.selector, IMidnightFacet.redeem.selector
+        );
+        wires[5] = IEnumerableIntegrations.Wire(
+            IDiamondMidnightController.midnight_getBuyRateLimitKey.selector,
+            IMidnightFacet.getBuyRateLimitKey.selector
+        );
+        wires[6] = IEnumerableIntegrations.Wire(
+            IDiamondMidnightController.midnight_getSellRateLimitKey.selector,
+            IMidnightFacet.getSellRateLimitKey.selector
+        );
+        wires[7] = IEnumerableIntegrations.Wire(
+            IDiamondMidnightController.midnight_getRedeemRateLimitKey.selector,
+            IMidnightFacet.getRedeemRateLimitKey.selector
+        );
+        wires[8] = IEnumerableIntegrations.Wire(
+            IDiamondMidnightController.midnight_midnight.selector, IMidnightFacet.midnight.selector
+        );
+        wires[9] = IEnumerableIntegrations.Wire(
+            IDiamondMidnightController.midnight_VERSION.selector, IFacet.VERSION.selector
+        );
+
+        return IEnumerableIntegrations.Config({ facet : facet, wires : wires });
+    }
+
+    function test_mainnet_liveControllerFailsMidnightCheck() public {
+        vm.expectRevert(MIDNIGHT_ERROR);
+        harness.requireMainnetMakerController(Ethereum.PAU_CONTROLLER);
+    }
+
+    function test_mainnet_takerOnlyControllerFailsMakerModeCheck() public {
+        address controller = _diamondController(MidnightPeripheryDeploy.MAINNET_MIDNIGHT, false);
+
+        assertEq(
+            IDiamondMidnightController(controller).midnight_midnight(),
+            MidnightPeripheryDeploy.MAINNET_MIDNIGHT
+        );
+
+        vm.expectRevert(MAKER_ERROR);
+        harness.requireMainnetMakerController(controller);
+    }
+
+    function test_mainnet_makerControllerOnOtherMidnightFailsMidnightCheck() public {
+        address controller = _diamondController(MidnightPeripheryDeploy.BASE_MIDNIGHT, true);
+
+        vm.expectRevert(MIDNIGHT_ERROR);
+        harness.requireMainnetMakerController(controller);
+    }
+
+    function test_mainnet_baseGetterFailsMidnightCheck() public {
+        address controller = _diamondController(MidnightPeripheryDeploy.MAINNET_MIDNIGHT, true);
+
+        vm.expectRevert(MIDNIGHT_ERROR);
+        harness.requireBaseMakerController(controller);
+    }
+
+    function test_mainnet_makerControllerPasses() public {
+        address controller = _diamondController(MidnightPeripheryDeploy.MAINNET_MIDNIGHT, true);
+
+        _expectMakerProbe(controller, IPauMidnightControllerLike.midnight_midnight.selector);
+        harness.requireMainnetMakerController(controller);
+
+        assertFalse(
+            IDiamondMidnightController(controller).midnight_isCallbackAllowed(bytes32(0), address(1), true)
+        );
+    }
+
+}

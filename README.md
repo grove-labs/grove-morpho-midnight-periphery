@@ -142,6 +142,8 @@ The ratifier has a freezer role, granted by the admin, for fast incident respons
 - **Block** rejects one specific offer by its EIP-712 digest. The freezer or the admin can
   unblock it.
 - **Remove a quoter or manager** revokes the role without a governance vote.
+- A manager can grant `QUOTER_ROLE` to any key, its own included, so a compromised manager can sign
+  offers: freeze the ratifier, or call `removeManager` before `removeQuoter`.
 
 The admin can grant and revoke every role directly, including quoters, without holding the
 manager role.
@@ -251,6 +253,13 @@ as an immutable, so every later Base controller upgrade needs a new ratifier and
 `midnight_fundFill`, `midnight_isCallbackAllowed` and `midnight_getDesignatedGroups`. The strategy
 calls the first, and the ratifier calls the other two.
 
+The `...Base` and `...Mainnet` deploy and verify scripts check part of this on chain: the controller
+must report the chain's Midnight singleton (`midnight()` on Base, `midnight_midnight()` on mainnet)
+and answer a static call to `midnight_isCallbackAllowed`, or the deploy reverts with
+`MidnightPeripheryDeploy/controller-midnight` or `MidnightPeripheryDeploy/controller-maker-mode` and
+the verify with `verify/controller-midnight` or `verify/controller-maker-mode`. The Custom variants
+do not run this check.
+
 **Custom variants.** The `...Custom` deploy and verify variants check no chain id and no Midnight
 singleton; each verify proves only that its contract matches the same environment. The strategy
 accepts callbacks from whatever `MIDNIGHT_SINGLETON` names, and a buy callback has the host move
@@ -271,26 +280,28 @@ must name the same `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` and `MIDNIGHT_CONTROLL
    `DEPLOYER_ADDRESS` to the account that broadcast it, keep `MIDNIGHT_QUOTER` and
    `MIDNIGHT_MAX_OFFER_WINDOW` set to the deployed values, and run
    `make verify-midnight-ratifier-<base|mainnet>`. It checks every immutable, the admin and quoter
-   roles, that `DEPLOYER_ADDRESS` is not zero and holds no ratifier role, that the quoter holds
-   neither `FREEZER_ROLE` nor `MANAGER_ROLE`, and that the runtime code equals a copy built locally
-   with the same arguments. `DEPLOYER_ADDRESS` is a trusted input: the verify cannot prove it is the
-   account that broadcast. For the strategy, set `STRATEGY_ADDRESS` and run
-   `make verify-proxy-basic-fill-strategy-<base|mainnet>`. It checks the three immutables and the
-   runtime code the same way. Each reverts on the first mismatch. A custom deployment uses
-   `VerifyMidnightRatifierCustom` and `VerifyProxyBasicFillStrategyCustom`. Before the spell
-   authorizes the ratifier, scan its deployed runtime for the opcodes both hosts forbid (`CALL`,
-   `CALLCODE`, `DELEGATECALL`, `CREATE`, `CREATE2` and `SELFDESTRUCT`); the verify scripts do not
-   run this scan.
+   roles, that `DEPLOYER_ADDRESS` is not zero and holds no ratifier role, that the quoter holds none
+   of `DEFAULT_ADMIN_ROLE`, `FREEZER_ROLE` and `MANAGER_ROLE`, that the controller serves Midnight
+   maker mode (`...Base` and `...Mainnet` only), and that the runtime code equals a copy built
+   locally with the same arguments. `DEPLOYER_ADDRESS` is a trusted input: the verify cannot prove
+   it is the account that broadcast. For the strategy, set `STRATEGY_ADDRESS` and run
+   `make verify-proxy-basic-fill-strategy-<base|mainnet>`. It checks the three immutables, that the
+   controller serves Midnight maker mode, and the runtime code the same way. Each reverts on the
+   first mismatch. A custom deployment uses `VerifyMidnightRatifierCustom` and
+   `VerifyProxyBasicFillStrategyCustom`. Before the spell authorizes the ratifier, scan its deployed
+   runtime for the opcodes both hosts forbid (`CALL`, `CALLCODE`, `DELEGATECALL`, `CREATE`,
+   `CREATE2` and `SELFDESTRUCT`); the verify scripts do not run this scan.
 4. Run the spell.
 
 The scripts only deploy. Everything else comes in the spell, configured as each host's doc
 describes: ALM `MIDNIGHT.md` ("Admin configuration" and "Rate-limit model") and diamond-pau
 `docs/MIDNIGHT_INTEGRATION.md` ("Configuration (before first trade)" and "Enabling maker mode on a
 market"). The order is: the market config and market keys, the make config (`maxOfferSize`), the
-offer groups, the strategy keys,
-the ratifier's `FREEZER_ROLE` and `MANAGER_ROLE` grants, on diamond-pau the `MIDNIGHT_FREEZER_ROLE` grant in `AccessControls`, and the
-ratifier authorization last. The spell grants `FREEZER_ROLE` and `MANAGER_ROLE` to keys other than
-the quoter.
+offer groups, the strategy keys, the ratifier's `FREEZER_ROLE` and `MANAGER_ROLE` grants, on
+diamond-pau the `MIDNIGHT_FREEZER_ROLE` grant in `AccessControls` (role id
+`0x734f97facdc17c5a0364162ede289ef3fc7501314999442287d4c3f97235a585`, not the ALM's
+`keccak256("FREEZER")`), and the ratifier authorization last. The spell grants `FREEZER_ROLE` and
+`MANAGER_ROLE` to keys other than the quoter.
 
 ## Development
 

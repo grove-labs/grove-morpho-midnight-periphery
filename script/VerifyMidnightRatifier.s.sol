@@ -44,8 +44,9 @@ abstract contract VerifyMidnightRatifierScriptBase is Script {
         require(!ratifier.hasRole(ratifier.FREEZER_ROLE(),       deployer), "verify/deployer-freezer-role");
         require(!ratifier.hasRole(ratifier.MANAGER_ROLE(),       deployer), "verify/deployer-manager-role");
 
-        require(!ratifier.hasRole(ratifier.FREEZER_ROLE(), quoter), "verify/quoter-freezer-role");
-        require(!ratifier.hasRole(ratifier.MANAGER_ROLE(), quoter), "verify/quoter-manager-role");
+        require(!ratifier.hasRole(ratifier.DEFAULT_ADMIN_ROLE(), quoter), "verify/quoter-admin-role");
+        require(!ratifier.hasRole(ratifier.FREEZER_ROLE(),       quoter), "verify/quoter-freezer-role");
+        require(!ratifier.hasRole(ratifier.MANAGER_ROLE(),       quoter), "verify/quoter-manager-role");
 
         console.log("MidnightRatifier verified:", ratifier_);
     }

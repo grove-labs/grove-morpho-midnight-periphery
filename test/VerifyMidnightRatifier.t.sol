@@ -141,6 +141,10 @@ abstract contract VerifyMidnightRatifierScriptTestBase is MakerControllerMocks {
         _expectRevert(ratifier, reason);
     }
 
+    function _test_revertsOnQuoterAdminRoleMismatch() internal {
+        _test_revertsOnQuoterExtraRoleMismatch(bytes32(0), "verify/quoter-admin-role");
+    }
+
     function _test_revertsOnQuoterFreezerRoleMismatch() internal {
         _test_revertsOnQuoterExtraRoleMismatch(keccak256("FREEZER_ROLE"), "verify/quoter-freezer-role");
     }
@@ -202,6 +206,7 @@ contract VerifyMidnightRatifierBaseScriptTest is VerifyMidnightRatifierScriptTes
     function test_verifyBase_revertsOnDeployerQuoterRoleMismatch()   public { _test_revertsOnDeployerQuoterRoleMismatch(); }
     function test_verifyBase_revertsOnDeployerFreezerRoleMismatch()  public { _test_revertsOnDeployerFreezerRoleMismatch(); }
     function test_verifyBase_revertsOnDeployerManagerRoleMismatch()  public { _test_revertsOnDeployerManagerRoleMismatch(); }
+    function test_verifyBase_revertsOnQuoterAdminRoleMismatch()      public { _test_revertsOnQuoterAdminRoleMismatch(); }
     function test_verifyBase_revertsOnQuoterFreezerRoleMismatch()    public { _test_revertsOnQuoterFreezerRoleMismatch(); }
     function test_verifyBase_revertsOnQuoterManagerRoleMismatch()    public { _test_revertsOnQuoterManagerRoleMismatch(); }
     function test_verifyBase_revertsOnBytecodeMismatch()             public { _test_revertsOnBytecodeMismatch(); }
@@ -262,6 +267,7 @@ contract VerifyMidnightRatifierMainnetScriptTest is VerifyMidnightRatifierScript
     function test_verifyMainnet_revertsOnDeployerQuoterRoleMismatch()   public { _test_revertsOnDeployerQuoterRoleMismatch(); }
     function test_verifyMainnet_revertsOnDeployerFreezerRoleMismatch()  public { _test_revertsOnDeployerFreezerRoleMismatch(); }
     function test_verifyMainnet_revertsOnDeployerManagerRoleMismatch()  public { _test_revertsOnDeployerManagerRoleMismatch(); }
+    function test_verifyMainnet_revertsOnQuoterAdminRoleMismatch()      public { _test_revertsOnQuoterAdminRoleMismatch(); }
     function test_verifyMainnet_revertsOnQuoterFreezerRoleMismatch()    public { _test_revertsOnQuoterFreezerRoleMismatch(); }
     function test_verifyMainnet_revertsOnQuoterManagerRoleMismatch()    public { _test_revertsOnQuoterManagerRoleMismatch(); }
     function test_verifyMainnet_revertsOnBytecodeMismatch()             public { _test_revertsOnBytecodeMismatch(); }
@@ -313,9 +319,16 @@ contract VerifyMidnightRatifierCustomScriptTest is VerifyMidnightRatifierScriptT
     function test_verifyCustom_revertsOnDeployerQuoterRoleMismatch()   public { _test_revertsOnDeployerQuoterRoleMismatch(); }
     function test_verifyCustom_revertsOnDeployerFreezerRoleMismatch()  public { _test_revertsOnDeployerFreezerRoleMismatch(); }
     function test_verifyCustom_revertsOnDeployerManagerRoleMismatch()  public { _test_revertsOnDeployerManagerRoleMismatch(); }
+    function test_verifyCustom_revertsOnQuoterAdminRoleMismatch()      public { _test_revertsOnQuoterAdminRoleMismatch(); }
     function test_verifyCustom_revertsOnQuoterFreezerRoleMismatch()    public { _test_revertsOnQuoterFreezerRoleMismatch(); }
     function test_verifyCustom_revertsOnQuoterManagerRoleMismatch()    public { _test_revertsOnQuoterManagerRoleMismatch(); }
     function test_verifyCustom_revertsOnBytecodeMismatch()             public { _test_revertsOnBytecodeMismatch(); }
+
+    function test_verifyCustom_revertsWhenAdminIsQuoter() public {
+        admin = QUOTER;
+        MidnightRatifier ratifier = _deployRatifier();
+        _expectRevert(ratifier, "verify/quoter-admin-role");
+    }
 
     function _verify(MidnightRatifier ratifier, address deployer) internal view override {
         verifyScript.verify(

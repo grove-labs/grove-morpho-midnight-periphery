@@ -21,8 +21,9 @@ The controller enforces the economics of every fill: price limits, fees and rate
 expected controller interface is in `src/interfaces/IMidnightController.sol`:
 
 - `midnight_isCallbackAllowed(marketId, callback, buy)` is true only when the callback is
-  non-zero, making is enabled for the market, and both the strategy's key and the market's key
-  for that direction are set. It ignores spent capacity.
+  non-zero, making is enabled for the market, both the strategy's key and the market's key for
+  that direction are set, and, for a buy, the market's `maxBuyTick` is non-zero. It ignores spent
+  capacity.
 - `midnight_fundFill(marketId, buy, assets, units, pendingFee)` checks the fill's price against the
   controller's bounds and debits the strategy's key, then the market's key, for that direction. A
   buy also moves `assets` of the loan token from the proxy to the strategy. On a sell the
@@ -254,11 +255,13 @@ as an immutable, so every later Base controller upgrade needs a new ratifier and
 calls the first, and the ratifier calls the other two.
 
 The `...Base` and `...Mainnet` deploy and verify scripts check part of this on chain: the controller
-must report the chain's Midnight singleton (`midnight()` on Base, `midnight_midnight()` on mainnet)
-and answer a static call to `midnight_isCallbackAllowed`, or the deploy reverts with
-`MidnightPeripheryDeploy/controller-midnight` or `MidnightPeripheryDeploy/controller-maker-mode` and
-the verify with `verify/controller-midnight` or `verify/controller-maker-mode`. The Custom variants
-do not run this check.
+must report the chain's Midnight singleton (`midnight()` on Base, `midnight_midnight()` on
+mainnet), answer a static call to `midnight_isCallbackAllowed`, and report through `proxy()` the
+proxy the ratifier and the strategy are built with (`Base.ALM_PROXY` on Base, `Ethereum.PAU_PROXY`
+on mainnet), or the deploy reverts with `MidnightPeripheryDeploy/controller-midnight`,
+`MidnightPeripheryDeploy/controller-maker-mode` or `MidnightPeripheryDeploy/controller-proxy` and
+the verify with `verify/controller-midnight`, `verify/controller-maker-mode` or
+`verify/controller-proxy`. The Custom variants do not run this check.
 
 **Custom variants.** The `...Custom` deploy and verify variants check no chain id and no Midnight
 singleton; each verify proves only that its contract matches the same environment. The strategy

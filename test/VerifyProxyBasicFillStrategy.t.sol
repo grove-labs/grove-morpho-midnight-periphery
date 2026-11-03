@@ -77,6 +77,12 @@ abstract contract VerifyProxyBasicFillStrategyScriptTestBase is MakerControllerM
         _expectRevert(strategy, "verify/controller-midnight");
     }
 
+    function _test_revertsOnControllerProxyMismatch() internal {
+        ProxyBasicFillStrategy strategy = _deployStrategy();
+        _mockControllerProxy(controller, makeAddr("otherProxy"));
+        _expectRevert(strategy, "verify/controller-proxy");
+    }
+
 }
 
 contract VerifyProxyBasicFillStrategyBaseScriptTest is VerifyProxyBasicFillStrategyScriptTestBase {
@@ -111,6 +117,7 @@ contract VerifyProxyBasicFillStrategyBaseScriptTest is VerifyProxyBasicFillStrat
     function test_verifyBase_revertsOnControllerMismatch() public { _test_revertsOnControllerMismatch(); }
     function test_verifyBase_revertsOnBytecodeMismatch()   public { _test_revertsOnBytecodeMismatch(); }
     function test_verifyBase_revertsOnLiveController()     public { _test_revertsOnLiveController(); }
+    function test_verifyBase_revertsOnControllerProxyMismatch() public { _test_revertsOnControllerProxyMismatch(); }
 
     function test_verifyBase_revertsOnTakerOnlyController() public {
         ProxyBasicFillStrategy strategy = _deployStrategy();
@@ -160,6 +167,7 @@ contract VerifyProxyBasicFillStrategyMainnetScriptTest is VerifyProxyBasicFillSt
     function test_verifyMainnet_revertsOnControllerMismatch() public { _test_revertsOnControllerMismatch(); }
     function test_verifyMainnet_revertsOnBytecodeMismatch()   public { _test_revertsOnBytecodeMismatch(); }
     function test_verifyMainnet_revertsOnLiveController()     public { _test_revertsOnLiveController(); }
+    function test_verifyMainnet_revertsOnControllerProxyMismatch() public { _test_revertsOnControllerProxyMismatch(); }
 
     function test_verifyMainnet_revertsOnTakerOnlyController() public {
         ProxyBasicFillStrategy strategy = _deployStrategy();

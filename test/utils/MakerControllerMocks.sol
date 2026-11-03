@@ -9,6 +9,7 @@ import { Ethereum } from "grove-address-registry/Ethereum.sol";
 import { IMidnightController } from "../../src/interfaces/IMidnightController.sol";
 
 import {
+    IControllerProxyLike,
     IForeignControllerLike,
     IPauMidnightControllerLike,
     MidnightPeripheryDeploy
@@ -33,6 +34,10 @@ abstract contract MakerControllerMocks is Test {
             abi.encodeWithSelector(IMidnightController.midnight_isCallbackAllowed.selector),
             ""
         );
+    }
+
+    function _mockControllerProxy(address controller, address proxy) internal {
+        vm.mockCall(controller, abi.encodeWithSelector(IControllerProxyLike.proxy.selector), abi.encode(proxy));
     }
 
     function _mockBaseMakerController() internal {

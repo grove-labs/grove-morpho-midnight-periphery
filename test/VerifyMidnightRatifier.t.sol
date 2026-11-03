@@ -165,6 +165,12 @@ abstract contract VerifyMidnightRatifierScriptTestBase is MakerControllerMocks {
         _expectRevert(ratifier, "verify/controller-midnight");
     }
 
+    function _test_revertsOnControllerProxyMismatch() internal {
+        MidnightRatifier ratifier = _deployRatifier();
+        _mockControllerProxy(controller, makeAddr("otherProxy"));
+        _expectRevert(ratifier, "verify/controller-proxy");
+    }
+
 }
 
 contract VerifyMidnightRatifierBaseScriptTest is VerifyMidnightRatifierScriptTestBase {
@@ -211,6 +217,7 @@ contract VerifyMidnightRatifierBaseScriptTest is VerifyMidnightRatifierScriptTes
     function test_verifyBase_revertsOnQuoterManagerRoleMismatch()    public { _test_revertsOnQuoterManagerRoleMismatch(); }
     function test_verifyBase_revertsOnBytecodeMismatch()             public { _test_revertsOnBytecodeMismatch(); }
     function test_verifyBase_revertsOnLiveController()               public { _test_revertsOnLiveController(); }
+    function test_verifyBase_revertsOnControllerProxyMismatch()      public { _test_revertsOnControllerProxyMismatch(); }
 
     function test_verifyBase_revertsOnTakerOnlyController() public {
         MidnightRatifier ratifier = _deployRatifier();
@@ -272,6 +279,7 @@ contract VerifyMidnightRatifierMainnetScriptTest is VerifyMidnightRatifierScript
     function test_verifyMainnet_revertsOnQuoterManagerRoleMismatch()    public { _test_revertsOnQuoterManagerRoleMismatch(); }
     function test_verifyMainnet_revertsOnBytecodeMismatch()             public { _test_revertsOnBytecodeMismatch(); }
     function test_verifyMainnet_revertsOnLiveController()               public { _test_revertsOnLiveController(); }
+    function test_verifyMainnet_revertsOnControllerProxyMismatch()      public { _test_revertsOnControllerProxyMismatch(); }
 
     function test_verifyMainnet_revertsOnTakerOnlyController() public {
         MidnightRatifier ratifier = _deployRatifier();

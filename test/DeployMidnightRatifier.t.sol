@@ -114,6 +114,15 @@ contract DeployMidnightRatifierBaseScriptTest is DeployMidnightRatifierScriptTes
         deployScript.deploy(QUOTER, MAX_OFFER_WINDOW);
     }
 
+    function test_baseScript_revertsOnControllerProxyMismatch() public {
+        DeployMidnightRatifierBase deployScript = new DeployMidnightRatifierBase();
+
+        _mockControllerProxy(Base.ALM_CONTROLLER, makeAddr("otherProxy"));
+
+        vm.expectRevert("MidnightPeripheryDeploy/controller-proxy");
+        deployScript.deploy(QUOTER, MAX_OFFER_WINDOW);
+    }
+
 }
 
 contract DeployMidnightRatifierMainnetScriptTest is DeployMidnightRatifierScriptTestBase {
@@ -180,6 +189,15 @@ contract DeployMidnightRatifierMainnetScriptTest is DeployMidnightRatifierScript
         _mockMainnetTakerController();
 
         vm.expectRevert("MidnightPeripheryDeploy/controller-maker-mode");
+        deployScript.deploy(QUOTER, MAX_OFFER_WINDOW);
+    }
+
+    function test_mainnetScript_revertsOnControllerProxyMismatch() public {
+        DeployMidnightRatifierMainnet deployScript = new DeployMidnightRatifierMainnet();
+
+        _mockControllerProxy(Ethereum.PAU_CONTROLLER, makeAddr("otherProxy"));
+
+        vm.expectRevert("MidnightPeripheryDeploy/controller-proxy");
         deployScript.deploy(QUOTER, MAX_OFFER_WINDOW);
     }
 

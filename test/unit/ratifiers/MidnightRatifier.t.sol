@@ -72,6 +72,7 @@ contract MidnightRatifierTestBase is Test {
         controller.setDesignatedGroups(_marketId(), BUY_GROUP, SELL_GROUP);
 
         _setMaxOfferSize(_marketId(), MAX_OFFER_SIZE);
+        _setMaxBuyTick(_marketId(), TICK_99);
 
         rateLimits.setRateLimitData(controller.getBuyRateLimitKey(_marketId()),  MAX_OFFER_SIZE);
         rateLimits.setRateLimitData(controller.getSellRateLimitKey(_marketId()), MAX_OFFER_SIZE);
@@ -104,6 +105,20 @@ contract MidnightRatifierTestBase is Test {
                 maxOfferSize : maxOfferSize,
                 maturity     : uint64(marketMaturity),
                 loanToken    : loanToken
+            })
+        );
+    }
+
+    function _setMaxBuyTick(bytes32 marketId, uint16 maxBuyTick) internal {
+        controller.setMarketConfig(
+            marketId,
+            MockMidnightController.MarketConfig({
+                maxBuyTick       : maxBuyTick,
+                minSellTick      : TICK_98,
+                minBuyYield      : 0,
+                maxSellYield     : 0,
+                maxContinuousFee : 0,
+                maxLossFactor    : 0
             })
         );
     }
@@ -837,6 +852,13 @@ contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
 
     function test_isRatified_marketKeyUnset() external {
         rateLimits.setRateLimitData(controller.getBuyRateLimitKey(_marketId()), 0);
+
+        _assertRejected(_buyOffer(), MidnightRatifier.CallbackNotAllowed.selector);
+        _assertRatified(_sellOffer());
+    }
+
+    function test_isRatified_maxBuyTickZero() external {
+        _setMaxBuyTick(_marketId(), 0);
 
         _assertRejected(_buyOffer(), MidnightRatifier.CallbackNotAllowed.selector);
         _assertRatified(_sellOffer());

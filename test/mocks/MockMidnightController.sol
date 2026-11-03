@@ -191,6 +191,7 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
     {
         if (callback == address(0))                    return false;
         if (_makeConfigs[marketId].maxOfferSize == 0) return false;
+        if (buy && _marketConfigs[marketId].maxBuyTick == 0) return false;
 
         bytes32 strategyKey = buy
             ? getStrategyBuyRateLimitKey(callback, marketId)

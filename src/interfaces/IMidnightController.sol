@@ -31,8 +31,9 @@ interface IMidnightController {
     function midnight_getDesignatedGroups(bytes32 marketId)
         external view returns (DesignatedGroups memory);
 
-    /// @notice True if `callback` is non-zero, making is enabled on `marketId`, and both the
-    ///         strategy key and the market key for the direction are set. Ignores spent capacity.
+    /// @notice True if `callback` is non-zero, making is enabled on `marketId`, both the strategy
+    ///         key and the market key for the direction are set, and, for a buy, the market's
+    ///         `maxBuyTick` is non-zero. Ignores spent capacity.
     function midnight_isCallbackAllowed(bytes32 marketId, address callback, bool buy)
         external view returns (bool);
 

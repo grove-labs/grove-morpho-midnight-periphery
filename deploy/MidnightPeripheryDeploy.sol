@@ -22,6 +22,14 @@ interface IPauMidnightControllerLike {
 
 }
 
+/// @notice The proxy getter both Grove controllers serve: the ALM `ForeignController` and the
+///         diamond PAU controller.
+interface IControllerProxyLike {
+
+    function proxy() external view returns (address);
+
+}
+
 library MidnightPeripheryDeploy {
 
     address internal constant BASE_MIDNIGHT    = 0xAdedD8ab6dE832766Fedf0FaC4992E5C4D3EA18A;
@@ -30,13 +38,19 @@ library MidnightPeripheryDeploy {
     /// @notice The Midnight singleton the Base controller reports through `midnight()`, or zero if
     ///         the call reverts or does not return one word.
     function baseControllerMidnight(address controller) internal view returns (address) {
-        return _controllerMidnight(controller, IForeignControllerLike.midnight.selector);
+        return _controllerAddress(controller, IForeignControllerLike.midnight.selector);
     }
 
     /// @notice The Midnight singleton the mainnet controller reports through `midnight_midnight()`,
     ///         or zero if the call reverts or does not return one word.
     function mainnetControllerMidnight(address controller) internal view returns (address) {
-        return _controllerMidnight(controller, IPauMidnightControllerLike.midnight_midnight.selector);
+        return _controllerAddress(controller, IPauMidnightControllerLike.midnight_midnight.selector);
+    }
+
+    /// @notice The proxy the controller reports through `proxy()`, or zero if the call reverts or
+    ///         does not return one word.
+    function controllerProxy(address controller) internal view returns (address) {
+        return _controllerAddress(controller, IControllerProxyLike.proxy.selector);
     }
 
     /// @notice True if a static call to the maker view `midnight_isCallbackAllowed` succeeds and
@@ -49,24 +63,32 @@ library MidnightPeripheryDeploy {
         return success && data.length == 32;
     }
 
-    /// @notice Reverts unless the Base controller reports the Base Midnight singleton and serves
-    ///         maker mode.
+    /// @notice Reverts unless the Base controller reports the Base Midnight singleton, serves maker
+    ///         mode and reports the ALM proxy.
     function requireBaseMakerController(address controller) internal view {
         require(
             baseControllerMidnight(controller) == BASE_MIDNIGHT,
             "MidnightPeripheryDeploy/controller-midnight"
         );
         require(servesMakerMode(controller), "MidnightPeripheryDeploy/controller-maker-mode");
+        require(
+            controllerProxy(controller) == Base.ALM_PROXY,
+            "MidnightPeripheryDeploy/controller-proxy"
+        );
     }
 
-    /// @notice Reverts unless the mainnet controller reports the mainnet Midnight singleton and
-    ///         serves maker mode.
+    /// @notice Reverts unless the mainnet controller reports the mainnet Midnight singleton, serves
+    ///         maker mode and reports the diamond PAU proxy.
     function requireMainnetMakerController(address controller) internal view {
         require(
             mainnetControllerMidnight(controller) == MAINNET_MIDNIGHT,
             "MidnightPeripheryDeploy/controller-midnight"
         );
         require(servesMakerMode(controller), "MidnightPeripheryDeploy/controller-maker-mode");
+        require(
+            controllerProxy(controller) == Ethereum.PAU_PROXY,
+            "MidnightPeripheryDeploy/controller-proxy"
+        );
     }
 
     /// @notice Deploys MidnightRatifier with explicit constructor arguments.
@@ -170,7 +192,7 @@ library MidnightPeripheryDeploy {
         });
     }
 
-    function _controllerMidnight(address controller, bytes4 getter) private view returns (address) {
+    function _controllerAddress(address controller, bytes4 getter) private view returns (address) {
         ( bool success, bytes memory data ) = controller.staticcall(abi.encodeWithSelector(getter));
 
         if (!success || data.length != 32) return address(0);

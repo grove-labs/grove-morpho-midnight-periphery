@@ -27,6 +27,7 @@ import { IEnumerableIntegrations } from "diamond-pau/interfaces/IEnumerableInteg
 import { IMidnightController } from "../src/interfaces/IMidnightController.sol";
 
 import {
+    IControllerProxyLike,
     IForeignControllerLike,
     IPauMidnightControllerLike,
     MidnightPeripheryDeploy
@@ -44,6 +45,10 @@ contract MidnightPeripheryDeployHarness {
         MidnightPeripheryDeploy.requireMainnetMakerController(controller);
     }
 
+    function controllerProxy(address controller) external view returns (address) {
+        return MidnightPeripheryDeploy.controllerProxy(controller);
+    }
+
 }
 
 contract MidnightPeripheryDeploySelectorsTest is Test {
@@ -57,6 +62,10 @@ contract MidnightPeripheryDeploySelectorsTest is Test {
         assertEq(IMidnightController.midnight_isCallbackAllowed.selector,        bytes4(0x5c0f4590));
         assertEq(ForeignController.midnight_isCallbackAllowed.selector,          bytes4(0x5c0f4590));
         assertEq(IDiamondMidnightController.midnight_isCallbackAllowed.selector, bytes4(0x5c0f4590));
+
+        assertEq(IControllerProxyLike.proxy.selector,          bytes4(0xec556889));
+        assertEq(ForeignController(address(0)).proxy.selector, bytes4(0xec556889));
+        assertEq(IController.proxy.selector,                   bytes4(0xec556889));
     }
 
 }
@@ -65,6 +74,7 @@ abstract contract MidnightPeripheryDeployControllerTestBase is Test {
 
     bytes internal constant MIDNIGHT_ERROR  = "MidnightPeripheryDeploy/controller-midnight";
     bytes internal constant MAKER_ERROR     = "MidnightPeripheryDeploy/controller-maker-mode";
+    bytes internal constant PROXY_ERROR     = "MidnightPeripheryDeploy/controller-proxy";
 
     MidnightPeripheryDeployHarness internal harness;
 
@@ -74,6 +84,27 @@ abstract contract MidnightPeripheryDeployControllerTestBase is Test {
             controller,
             abi.encodeCall(IMidnightController.midnight_isCallbackAllowed, (bytes32(0), address(1), true))
         );
+        vm.expectCall(controller, abi.encodeWithSelector(IControllerProxyLike.proxy.selector));
+    }
+
+    function _mockProxyGetterRevert(address controller, address proxy) internal {
+        vm.mockCallRevert(
+            controller,
+            abi.encodeWithSelector(IControllerProxyLike.proxy.selector),
+            abi.encode(proxy)
+        );
+    }
+
+    function _mockProxyGetterTwoWords(address controller, address proxy) internal {
+        vm.mockCall(
+            controller,
+            abi.encodeWithSelector(IControllerProxyLike.proxy.selector),
+            abi.encode(proxy, uint256(0))
+        );
+    }
+
+    function _mockProxyGetter(address controller, address proxy) internal {
+        vm.mockCall(controller, abi.encodeWithSelector(IControllerProxyLike.proxy.selector), abi.encode(proxy));
     }
 
 }
@@ -87,9 +118,13 @@ contract MidnightPeripheryDeployBaseControllerTest is MidnightPeripheryDeployCon
     }
 
     function _foreignController(address midnight) internal returns (address) {
+        return _foreignController(midnight, Base.ALM_PROXY);
+    }
+
+    function _foreignController(address midnight, address proxy) internal returns (address) {
         return address(new ForeignController(
             makeAddr("admin"),
-            makeAddr("proxy"),
+            proxy,
             makeAddr("rateLimits"),
             address(0),
             address(0),
@@ -104,6 +139,35 @@ contract MidnightPeripheryDeployBaseControllerTest is MidnightPeripheryDeployCon
     function test_base_liveControllerFailsMidnightCheck() public {
         vm.expectRevert(MIDNIGHT_ERROR);
         harness.requireBaseMakerController(Base.ALM_CONTROLLER);
+    }
+
+    function test_base_liveControllerReportsRegistryProxy() public view {
+        assertEq(harness.controllerProxy(Base.ALM_CONTROLLER), Base.ALM_PROXY);
+    }
+
+    function test_base_makerControllerOnOtherProxyFailsProxyCheck() public {
+        address controller = _foreignController(MidnightPeripheryDeploy.BASE_MIDNIGHT, makeAddr("otherProxy"));
+
+        vm.expectRevert(PROXY_ERROR);
+        harness.requireBaseMakerController(controller);
+    }
+
+    function test_base_revertingProxyGetterFailsProxyCheck() public {
+        address controller = _foreignController(MidnightPeripheryDeploy.BASE_MIDNIGHT);
+
+        _mockProxyGetterRevert(controller, Base.ALM_PROXY);
+
+        vm.expectRevert(PROXY_ERROR);
+        harness.requireBaseMakerController(controller);
+    }
+
+    function test_base_twoWordProxyGetterFailsProxyCheck() public {
+        address controller = _foreignController(MidnightPeripheryDeploy.BASE_MIDNIGHT);
+
+        _mockProxyGetterTwoWords(controller, Base.ALM_PROXY);
+
+        vm.expectRevert(PROXY_ERROR);
+        harness.requireBaseMakerController(controller);
     }
 
     function test_base_takerOnlyControllerFailsMakerModeCheck() public {
@@ -133,6 +197,7 @@ contract MidnightPeripheryDeployBaseControllerTest is MidnightPeripheryDeployCon
         _expectMakerProbe(controller, IForeignControllerLike.midnight.selector);
         harness.requireBaseMakerController(controller);
 
+        assertEq(address(ForeignController(controller).proxy()), Base.ALM_PROXY);
         assertFalse(ForeignController(controller).midnight_isCallbackAllowed(bytes32(0), address(1), true));
     }
 
@@ -222,6 +287,37 @@ contract MidnightPeripheryDeployMainnetControllerTest is MidnightPeripheryDeploy
         harness.requireMainnetMakerController(Ethereum.PAU_CONTROLLER);
     }
 
+    function test_mainnet_liveControllerReportsRegistryProxy() public view {
+        assertEq(harness.controllerProxy(Ethereum.PAU_CONTROLLER), Ethereum.PAU_PROXY);
+    }
+
+    function test_mainnet_makerControllerOnOtherProxyFailsProxyCheck() public {
+        address controller = _diamondController(MidnightPeripheryDeploy.MAINNET_MIDNIGHT, true);
+
+        assertNotEq(IController(payable(controller)).proxy(), Ethereum.PAU_PROXY);
+
+        vm.expectRevert(PROXY_ERROR);
+        harness.requireMainnetMakerController(controller);
+    }
+
+    function test_mainnet_revertingProxyGetterFailsProxyCheck() public {
+        address controller = _diamondController(MidnightPeripheryDeploy.MAINNET_MIDNIGHT, true);
+
+        _mockProxyGetterRevert(controller, Ethereum.PAU_PROXY);
+
+        vm.expectRevert(PROXY_ERROR);
+        harness.requireMainnetMakerController(controller);
+    }
+
+    function test_mainnet_twoWordProxyGetterFailsProxyCheck() public {
+        address controller = _diamondController(MidnightPeripheryDeploy.MAINNET_MIDNIGHT, true);
+
+        _mockProxyGetterTwoWords(controller, Ethereum.PAU_PROXY);
+
+        vm.expectRevert(PROXY_ERROR);
+        harness.requireMainnetMakerController(controller);
+    }
+
     function test_mainnet_takerOnlyControllerFailsMakerModeCheck() public {
         address controller = _diamondController(MidnightPeripheryDeploy.MAINNET_MIDNIGHT, false);
 
@@ -250,6 +346,8 @@ contract MidnightPeripheryDeployMainnetControllerTest is MidnightPeripheryDeploy
 
     function test_mainnet_makerControllerPasses() public {
         address controller = _diamondController(MidnightPeripheryDeploy.MAINNET_MIDNIGHT, true);
+
+        _mockProxyGetter(controller, Ethereum.PAU_PROXY);
 
         _expectMakerProbe(controller, IPauMidnightControllerLike.midnight_midnight.selector);
         harness.requireMainnetMakerController(controller);

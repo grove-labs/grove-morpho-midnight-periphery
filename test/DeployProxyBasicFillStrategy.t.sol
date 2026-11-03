@@ -80,6 +80,15 @@ contract DeployProxyBasicFillStrategyBaseScriptTest is DeployProxyBasicFillStrat
         deployScript.run();
     }
 
+    function test_baseScript_revertsOnControllerProxyMismatch() public {
+        DeployProxyBasicFillStrategyBase deployScript = new DeployProxyBasicFillStrategyBase();
+
+        _mockControllerProxy(Base.ALM_CONTROLLER, makeAddr("otherProxy"));
+
+        vm.expectRevert("MidnightPeripheryDeploy/controller-proxy");
+        deployScript.run();
+    }
+
 }
 
 contract DeployProxyBasicFillStrategyMainnetScriptTest is DeployProxyBasicFillStrategyScriptTestBase {
@@ -129,6 +138,15 @@ contract DeployProxyBasicFillStrategyMainnetScriptTest is DeployProxyBasicFillSt
         _mockMainnetTakerController();
 
         vm.expectRevert("MidnightPeripheryDeploy/controller-maker-mode");
+        deployScript.run();
+    }
+
+    function test_mainnetScript_revertsOnControllerProxyMismatch() public {
+        DeployProxyBasicFillStrategyMainnet deployScript = new DeployProxyBasicFillStrategyMainnet();
+
+        _mockControllerProxy(Ethereum.PAU_CONTROLLER, makeAddr("otherProxy"));
+
+        vm.expectRevert("MidnightPeripheryDeploy/controller-proxy");
         deployScript.run();
     }
 

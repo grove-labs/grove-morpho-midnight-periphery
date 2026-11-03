@@ -285,11 +285,13 @@ must name the same `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` and `MIDNIGHT_CONTROLL
    `make verify-midnight-ratifier-<base|mainnet>`. It checks every immutable, the admin and quoter
    roles, that `DEPLOYER_ADDRESS` is not zero and holds no ratifier role, that the quoter holds none
    of `DEFAULT_ADMIN_ROLE`, `FREEZER_ROLE` and `MANAGER_ROLE`, that the controller serves Midnight
-   maker mode (`...Base` and `...Mainnet` only), and that the runtime code equals a copy built
-   locally with the same arguments. `DEPLOYER_ADDRESS` is a trusted input: the verify cannot prove
-   it is the account that broadcast. For the strategy, set `STRATEGY_ADDRESS` and run
+   maker mode and reports through `proxy()` the proxy the ratifier is built with (`...Base` and
+   `...Mainnet` only), and that the runtime code equals a copy built locally with the same
+   arguments. `DEPLOYER_ADDRESS` is a trusted input: the verify cannot prove it is the account
+   that broadcast. For the strategy, set `STRATEGY_ADDRESS` and run
    `make verify-proxy-basic-fill-strategy-<base|mainnet>`. It checks the three immutables, that the
-   controller serves Midnight maker mode, and the runtime code the same way. Each reverts on the
+   controller serves Midnight maker mode and reports the strategy's proxy through `proxy()`
+   (`...Base` and `...Mainnet` only), and the runtime code the same way. Each reverts on the
    first mismatch. A custom deployment uses `VerifyMidnightRatifierCustom` and
    `VerifyProxyBasicFillStrategyCustom`. Before the spell authorizes the ratifier, scan its deployed
    runtime for the opcodes both hosts forbid (`CALL`, `CALLCODE`, `DELEGATECALL`, `CREATE`,

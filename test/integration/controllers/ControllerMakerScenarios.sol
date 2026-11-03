@@ -278,6 +278,34 @@ abstract contract ControllerMakerScenarios is ControllerIntegrationBase {
         _expectTakeRevert(_buyOffer(BUY_TICK), FILL_UNITS, borrower, _err("fill-price-too-high"));
     }
 
+    function test_zeroMaxBuyTick_ratifierRefusesBuysButNotSells() external {
+        _buyIn(FILL_UNITS);
+
+        _setMarketConfig(0, TICK_98, MAX_CONTINUOUS_FEE_CBPS);
+
+        assertFalse(
+            IMidnightController(controller).midnight_isCallbackAllowed(
+                _marketId(), address(strategy), true
+            )
+        );
+        assertTrue(
+            IMidnightController(controller).midnight_isCallbackAllowed(
+                _marketId(), address(strategy), false
+            )
+        );
+
+        _expectTakeRevert(
+            _buyOffer(BUY_TICK),
+            FILL_UNITS,
+            borrower,
+            abi.encodeWithSelector(MidnightRatifier.CallbackNotAllowed.selector)
+        );
+
+        _take(_sellOffer(TICK_99), FILL_UNITS, lender);
+
+        assertEq(_credit(proxy), 0);
+    }
+
     function test_makerBuy_liveContinuousFeeAboveCeiling() external {
         _setMarketConfig(TICK_99, TICK_98, 50_00);
 

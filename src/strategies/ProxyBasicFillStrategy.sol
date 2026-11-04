@@ -15,6 +15,8 @@ import { IMidnightController } from "../interfaces/IMidnightController.sol";
 
 import { CALLBACK_SUCCESS as CALLBACK_SUCCESS_, Market } from "../interfaces/MidnightTypes.sol";
 
+/// @notice Pass-through maker callback: reports each fill of the proxy's offers to the controller,
+///         which funds buys from the proxy. Holds no role.
 contract ProxyBasicFillStrategy is ReentrancyGuard {
 
     using SafeERC20 for IERC20;
@@ -84,7 +86,7 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
     {
         require(buyer == proxy, BuyerNotProxy());
 
-        // Midnight calls back with zero on a consumed offer; reverting would fail the taker.
+        // A dust buy rounds to zero assets but still calls back; reverting would fail the taker.
         if (buyerAssets == 0) return CALLBACK_SUCCESS;
 
         IMidnightController(controller).midnight_fundFill({
@@ -118,7 +120,7 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
         require(seller   == proxy, SellerNotProxy());
         require(receiver == proxy, ReceiverNotProxy());
 
-        // Midnight calls back with zero on a consumed offer; reverting would fail the taker.
+        // A zero-unit take still calls back; reverting would fail the taker.
         if (units == 0) return CALLBACK_SUCCESS;
 
         IMidnightController(controller).midnight_fundFill({

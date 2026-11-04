@@ -6,7 +6,6 @@ import { Test } from "../../../lib/forge-std/src/Test.sol";
 import {
     IAccessControl
 } from "../../../lib/openzeppelin-contracts/contracts/access/IAccessControl.sol";
-import { ECDSA } from "../../../lib/openzeppelin-contracts/contracts/utils/cryptography/ECDSA.sol";
 
 import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
 
@@ -72,12 +71,57 @@ contract MidnightRatifierTestBase is Test {
 
         controller.setDesignatedGroups(_marketId(), BUY_GROUP, SELL_GROUP);
 
-        controller.setCallbackAllowed(_marketId(), strategy, true);
+        _setMaxOfferSize(_marketId(), MAX_OFFER_SIZE);
+        _setMaxBuyTick(_marketId(), TICK_99);
+
+        rateLimits.setRateLimitData(controller.getBuyRateLimitKey(_marketId()),  MAX_OFFER_SIZE);
+        rateLimits.setRateLimitData(controller.getSellRateLimitKey(_marketId()), MAX_OFFER_SIZE);
+
+        _onboard(_marketId(), strategy, true,  true);
+        _onboard(_marketId(), strategy, false, true);
     }
 
     /**********************************************************************************************/
     /*** Helpers                                                                                ***/
     /**********************************************************************************************/
+
+    function _onboard(bytes32 marketId, address callback, bool buy, bool onboarded) internal {
+        bytes32 key = buy
+            ? controller.getStrategyBuyRateLimitKey(callback, marketId)
+            : controller.getStrategySellRateLimitKey(callback, marketId);
+
+        rateLimits.setRateLimitData(key, onboarded ? MAX_OFFER_SIZE : 0);
+    }
+
+    function _onboard(bytes32 marketId, address callback, bool onboarded) internal {
+        _onboard(marketId, callback, true,  onboarded);
+        _onboard(marketId, callback, false, onboarded);
+    }
+
+    function _setMaxOfferSize(bytes32 marketId, uint256 maxOfferSize) internal {
+        controller.setMakeConfig(
+            marketId,
+            MockMidnightController.MakeConfig({
+                maxOfferSize : maxOfferSize,
+                maturity     : uint64(marketMaturity),
+                loanToken    : loanToken
+            })
+        );
+    }
+
+    function _setMaxBuyTick(bytes32 marketId, uint16 maxBuyTick) internal {
+        controller.setMarketConfig(
+            marketId,
+            MockMidnightController.MarketConfig({
+                maxBuyTick       : maxBuyTick,
+                minSellTick      : TICK_98,
+                minBuyYield      : 0,
+                maxSellYield     : 0,
+                maxContinuousFee : 0,
+                maxLossFactor    : 0
+            })
+        );
+    }
 
     function _market() internal view returns (Market memory) {
         return Market({
@@ -521,8 +565,21 @@ contract MidnightRatifierSignatureTests is MidnightRatifierTestBase {
     function test_isRatified_malformedSignature() external {
         Offer memory offer = _buyOffer();
 
-        vm.expectRevert(abi.encodeWithSelector(ECDSA.ECDSAInvalidSignatureLength.selector, 2));
+        vm.expectRevert(MidnightRatifier.InvalidSignature.selector);
         ratifier.isRatified(offer, hex"dead", taker);
+    }
+
+    function test_isRatified_failedRecoveryDoesNotMatchAZeroQuoter() external {
+        vm.prank(admin);
+        ratifier.grantRole(QUOTER_ROLE, address(0));
+
+        Offer memory offer = _buyOffer();
+
+        vm.expectRevert(MidnightRatifier.InvalidSignature.selector);
+        ratifier.isRatified(offer, hex"dead", taker);
+
+        vm.expectRevert(MidnightRatifier.InvalidSignature.selector);
+        ratifier.isRatified(offer, new bytes(65), taker);
     }
 
     function test_isRatified_otherRatifierDomain() external {
@@ -725,10 +782,9 @@ contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
         buy.maxUnits         = type(uint128).max;
         buy.continuousFeeCap = type(uint256).max;
 
-        sell.tick       = type(uint256).max;
-        sell.reduceOnly = false;
-        sell.maxUnits   = 0;
-        sell.maxAssets  = type(uint128).max;
+        sell.tick      = type(uint256).max;
+        sell.maxUnits  = 0;
+        sell.maxAssets = type(uint128).max;
 
         _assertRatified(buy);
         _assertRatified(sell);
@@ -773,9 +829,43 @@ contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
         _assertRejected(offer, MidnightRatifier.CallbackNotAllowed.selector);
     }
 
-    function test_isRatified_callbackWhitelistIsPerMarket() external {
-        controller.setCallbackAllowed(keccak256("otherMarket"), strategy, true);
-        controller.setCallbackAllowed(_marketId(),              strategy, false);
+    function test_isRatified_strategyKeysArePerMarket() external {
+        _onboard(keccak256("otherMarket"), strategy, true);
+        _onboard(_marketId(),              strategy, false);
+
+        _assertRejected(_buyOffer(),  MidnightRatifier.CallbackNotAllowed.selector);
+        _assertRejected(_sellOffer(), MidnightRatifier.CallbackNotAllowed.selector);
+    }
+
+    function test_isRatified_strategyKeysArePerDirection() external {
+        _onboard(_marketId(), strategy, false, false);
+
+        _assertRatified(_buyOffer());
+        _assertRejected(_sellOffer(), MidnightRatifier.CallbackNotAllowed.selector);
+
+        _onboard(_marketId(), strategy, false, true);
+        _onboard(_marketId(), strategy, true,  false);
+
+        _assertRejected(_buyOffer(), MidnightRatifier.CallbackNotAllowed.selector);
+        _assertRatified(_sellOffer());
+    }
+
+    function test_isRatified_marketKeyUnset() external {
+        rateLimits.setRateLimitData(controller.getBuyRateLimitKey(_marketId()), 0);
+
+        _assertRejected(_buyOffer(), MidnightRatifier.CallbackNotAllowed.selector);
+        _assertRatified(_sellOffer());
+    }
+
+    function test_isRatified_maxBuyTickZero() external {
+        _setMaxBuyTick(_marketId(), 0);
+
+        _assertRejected(_buyOffer(), MidnightRatifier.CallbackNotAllowed.selector);
+        _assertRatified(_sellOffer());
+    }
+
+    function test_isRatified_makeDisabled() external {
+        _setMaxOfferSize(_marketId(), 0);
 
         _assertRejected(_buyOffer(),  MidnightRatifier.CallbackNotAllowed.selector);
         _assertRejected(_sellOffer(), MidnightRatifier.CallbackNotAllowed.selector);
@@ -784,7 +874,7 @@ contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
     function test_isRatified_secondAllowedCallback() external {
         address other = makeAddr("otherStrategy");
 
-        controller.setCallbackAllowed(_marketId(), other, true);
+        _onboard(_marketId(), other, true);
 
         Offer memory buy  = _buyOffer();
         Offer memory sell = _sellOffer();
@@ -800,7 +890,34 @@ contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
         Offer memory offer = _buyOffer();
         offer.callback = address(0);
 
-        _assertRejected(offer, MidnightRatifier.CallbackNotAllowed.selector);
+        _assertRejected(offer, MidnightRatifier.NoCallback.selector);
+    }
+
+    function test_isRatified_noCallbackEvenIfTheControllerAllowsIt() external {
+        _onboard(_marketId(), address(0), true);
+
+        Offer memory buy  = _buyOffer();
+        Offer memory sell = _sellOffer();
+
+        buy.callback  = address(0);
+        sell.callback = address(0);
+
+        _assertRejected(buy,  MidnightRatifier.NoCallback.selector);
+        _assertRejected(sell, MidnightRatifier.NoCallback.selector);
+    }
+
+    function test_isRatified_buyReduceOnly() external {
+        Offer memory offer = _buyOffer();
+        offer.reduceOnly = true;
+
+        _assertRejected(offer, MidnightRatifier.InvalidReduceOnly.selector);
+    }
+
+    function test_isRatified_sellNotReduceOnly() external {
+        Offer memory offer = _sellOffer();
+        offer.reduceOnly = false;
+
+        _assertRejected(offer, MidnightRatifier.InvalidReduceOnly.selector);
     }
 
     function test_isRatified_sellCallbackNotAllowed() external {
@@ -814,7 +931,7 @@ contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
         Offer memory offer = _sellOffer();
         offer.callback = address(0);
 
-        _assertRejected(offer, MidnightRatifier.CallbackNotAllowed.selector);
+        _assertRejected(offer, MidnightRatifier.NoCallback.selector);
     }
 
 }
@@ -860,8 +977,8 @@ contract MidnightRatifierRetroactiveTests is MidnightRatifierTestBase {
         _assertRestingSell(MidnightRatifier.WrongGroup.selector);
     }
 
-    function test_delistingCallbackVoidsRestingOffers() external {
-        controller.setCallbackAllowed(_marketId(), strategy, false);
+    function test_zeroingStrategyKeysVoidsRestingOffers() external {
+        _onboard(_marketId(), strategy, false);
 
         _assertRestingBuy(MidnightRatifier.CallbackNotAllowed.selector);
         _assertRestingSell(MidnightRatifier.CallbackNotAllowed.selector);
@@ -898,7 +1015,7 @@ contract MidnightRatifierFuzzTests is MidnightRatifierTestBase {
 
         bytes32 highS = bytes32(SECP256K1_N - uint256(s));
 
-        vm.expectRevert(abi.encodeWithSelector(ECDSA.ECDSAInvalidSignatureS.selector, highS));
+        vm.expectRevert(MidnightRatifier.InvalidSignature.selector);
         ratifier.isRatified(offer, abi.encodePacked(r, highS, v == 27 ? 28 : 27), taker);
     }
 
@@ -982,11 +1099,19 @@ contract MidnightRatifierFuzzTests is MidnightRatifierTestBase {
 
         offer.callback = callback;
 
-        _assertRejected(offer, MidnightRatifier.CallbackNotAllowed.selector);
+        bytes4 rejection = callback == address(0)
+            ? MidnightRatifier.NoCallback.selector
+            : MidnightRatifier.CallbackNotAllowed.selector;
 
-        controller.setCallbackAllowed(_marketId(), callback, true);
+        _assertRejected(offer, rejection);
 
-        _assertRatified(offer);
+        _onboard(_marketId(), callback, buy, true);
+
+        if (callback == address(0)) {
+            _assertRejected(offer, rejection);
+        } else {
+            _assertRatified(offer);
+        }
     }
 
     function testFuzz_isRatified_ignoresEconomicTerms(
@@ -994,7 +1119,6 @@ contract MidnightRatifierFuzzTests is MidnightRatifierTestBase {
         uint256 tick,
         uint128 maxUnits,
         uint128 maxAssets,
-        bool    reduceOnly,
         uint256 continuousFeeCap,
         bytes   memory callbackData
     )
@@ -1006,11 +1130,22 @@ contract MidnightRatifierFuzzTests is MidnightRatifierTestBase {
         offer.tick             = tick;
         offer.maxUnits         = maxUnits;
         offer.maxAssets        = maxAssets;
-        offer.reduceOnly       = reduceOnly;
         offer.continuousFeeCap = continuousFeeCap;
         offer.callbackData     = callbackData;
 
         _assertRatified(offer);
+    }
+
+    function testFuzz_isRatified_reduceOnly(bool buy, bool reduceOnly) external {
+        Offer memory offer = _offer(buy);
+
+        offer.reduceOnly = reduceOnly;
+
+        if (reduceOnly == !buy) {
+            _assertRatified(offer);
+        } else {
+            _assertRejected(offer, MidnightRatifier.InvalidReduceOnly.selector);
+        }
     }
 
     function testFuzz_signatureDoesNotTransferAcrossDirections(bool buy) external {

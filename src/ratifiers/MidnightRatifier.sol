@@ -48,8 +48,10 @@ contract MidnightRatifier is AccessControl {
     error GroupNotDesignated();
     error InvalidMidnight();
     error InvalidReceiver();
+    error InvalidReduceOnly();
     error InvalidSignature();
     error MakerNotProxy();
+    error NoCallback();
     error NotOurRatifier();
     error OfferExpired();
     error OfferIsBlocked();
@@ -134,6 +136,8 @@ contract MidnightRatifier is AccessControl {
     /*** Freezer Functions                                                                      ***/
     /**********************************************************************************************/
 
+    /// @notice The maker kill switch: refuses every offer until the admin unfreezes. It stops only
+    ///         this ratifier, and not a keyed strategy calling `midnight_fundFill` directly.
     function freeze() external onlyRole(FREEZER_ROLE) {
         require(!frozen, AlreadyFrozen());
 
@@ -209,7 +213,7 @@ contract MidnightRatifier is AccessControl {
         bytes32 marketId = MidnightMath.toId(offer.market);
 
         _requireGroup(offer, marketId);
-        _requireCallback(offer, marketId);
+        _requireCallback(marketId, offer.callback, offer.buy);
 
         return CALLBACK_SUCCESS;
     }
@@ -235,8 +239,12 @@ contract MidnightRatifier is AccessControl {
     }
 
     function _requireSignature(bytes32 offerDigest, bytes memory ratifierData) internal view {
+        ( address signer, ECDSA.RecoverError recoverError, ) =
+            ECDSA.tryRecover(offerDigest, ratifierData);
+
+        // A failed recovery yields the zero address, which must not pass if it is ever a quoter.
         require(
-            hasRole(QUOTER_ROLE, ECDSA.recover(offerDigest, ratifierData)),
+            recoverError == ECDSA.RecoverError.NoError && hasRole(QUOTER_ROLE, signer),
             InvalidSignature()
         );
     }
@@ -251,6 +259,9 @@ contract MidnightRatifier is AccessControl {
             offer.receiverIfMakerIsSeller == (offer.buy ? address(0) : proxy),
             InvalidReceiver()
         );
+
+        // A maker sell must never open debt; a reduce-only buy could never fill a debt-free proxy.
+        require(offer.reduceOnly == !offer.buy, InvalidReduceOnly());
     }
 
     function _requireLifetime(Offer memory offer) internal view {
@@ -272,9 +283,12 @@ contract MidnightRatifier is AccessControl {
         require(offer.group == expectedGroup, WrongGroup());
     }
 
-    function _requireCallback(Offer memory offer, bytes32 marketId) internal view {
+    function _requireCallback(bytes32 marketId, address callback, bool buy) internal view {
+        // Midnight skips a zero callback, so its fills would never reach fundFill or its meters.
+        require(callback != address(0), NoCallback());
+
         require(
-            IMidnightController(controller).midnight_isCallbackAllowed(marketId, offer.callback),
+            IMidnightController(controller).midnight_isCallbackAllowed(marketId, callback, buy),
             CallbackNotAllowed()
         );
     }

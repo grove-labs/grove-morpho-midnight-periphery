@@ -73,10 +73,10 @@ contract ProxyBasicFillStrategyTestBase is Test {
 
         _setMaxOfferSize(MAX_OFFER_SIZE);
 
-        controller.setCallbackAllowed(_marketId(), address(strategy), true);
-
-        rateLimits.setRateLimitData(_buyKey(),  MAX_OFFER_SIZE);
-        rateLimits.setRateLimitData(_sellKey(), MAX_OFFER_SIZE);
+        rateLimits.setRateLimitData(_strategyBuyKey(),  MAX_OFFER_SIZE);
+        rateLimits.setRateLimitData(_strategySellKey(), MAX_OFFER_SIZE);
+        rateLimits.setRateLimitData(_buyKey(),          MAX_OFFER_SIZE);
+        rateLimits.setRateLimitData(_sellKey(),         MAX_OFFER_SIZE);
 
         loanToken.mint(proxy, MAX_OFFER_SIZE);
 
@@ -111,6 +111,14 @@ contract ProxyBasicFillStrategyTestBase is Test {
 
     function _sellKey() internal view returns (bytes32) {
         return controller.getSellRateLimitKey(_marketId());
+    }
+
+    function _strategyBuyKey() internal view returns (bytes32) {
+        return controller.getStrategyBuyRateLimitKey(address(strategy), _marketId());
+    }
+
+    function _strategySellKey() internal view returns (bytes32) {
+        return controller.getStrategySellRateLimitKey(address(strategy), _marketId());
     }
 
     function _setMaxOfferSize(uint256 maxOfferSize) internal {
@@ -354,8 +362,10 @@ contract ProxyBasicFillStrategyFundingTests is ProxyBasicFillStrategyTestBase {
         assertEq(_balance(address(strategy)), assets);
         assertEq(_allowance(),                assets);
 
-        assertEq(rateLimits.getCurrentRateLimit(_buyKey()),  MAX_OFFER_SIZE - assets);
-        assertEq(rateLimits.getCurrentRateLimit(_sellKey()), MAX_OFFER_SIZE);
+        assertEq(rateLimits.getCurrentRateLimit(_strategyBuyKey()),  MAX_OFFER_SIZE - assets);
+        assertEq(rateLimits.getCurrentRateLimit(_buyKey()),          MAX_OFFER_SIZE - assets);
+        assertEq(rateLimits.getCurrentRateLimit(_strategySellKey()), MAX_OFFER_SIZE);
+        assertEq(rateLimits.getCurrentRateLimit(_sellKey()),         MAX_OFFER_SIZE);
     }
 
     function test_onBuy_forwardsPendingFee() external {
@@ -413,12 +423,12 @@ contract ProxyBasicFillStrategyFundingTests is ProxyBasicFillStrategyTestBase {
     }
 
     function test_onBuy_controllerRevertBubbles() external {
-        controller.setCallbackAllowed(_marketId(), address(strategy), false);
+        rateLimits.setRateLimitData(_strategyBuyKey(), 0);
 
         uint256 assets = _honestAssets(FILL_UNITS);
 
         vm.prank(address(midnight));
-        vm.expectRevert("MockMidnightController/callback-not-allowed");
+        vm.expectRevert("RateLimits/zero-maxAmount");
         strategy.onBuy(_marketId(), _market(), assets, FILL_UNITS, 0, proxy, new bytes(0));
     }
 
@@ -473,8 +483,10 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
 
         assertEq(_onSell(assets, FILL_UNITS, 0), strategy.CALLBACK_SUCCESS());
 
-        assertEq(rateLimits.getCurrentRateLimit(_sellKey()), MAX_OFFER_SIZE - assets);
-        assertEq(rateLimits.getCurrentRateLimit(_buyKey()),  MAX_OFFER_SIZE);
+        assertEq(rateLimits.getCurrentRateLimit(_strategySellKey()), MAX_OFFER_SIZE - assets);
+        assertEq(rateLimits.getCurrentRateLimit(_sellKey()),         MAX_OFFER_SIZE - assets);
+        assertEq(rateLimits.getCurrentRateLimit(_strategyBuyKey()),  MAX_OFFER_SIZE);
+        assertEq(rateLimits.getCurrentRateLimit(_buyKey()),          MAX_OFFER_SIZE);
 
         assertEq(_balance(proxy),             MAX_OFFER_SIZE);
         assertEq(_balance(address(strategy)), 0);
@@ -578,13 +590,13 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
         );
     }
 
-    function test_onSell_callbackNotAllowed() external {
-        controller.setCallbackAllowed(_marketId(), address(strategy), false);
+    function test_onSell_strategyNotOnboarded() external {
+        rateLimits.setRateLimitData(_strategySellKey(), 0);
 
         uint256 assets = _honestSellAssets(FILL_UNITS, 0);
 
         vm.prank(address(midnight));
-        vm.expectRevert("MockMidnightController/callback-not-allowed");
+        vm.expectRevert("RateLimits/zero-maxAmount");
         strategy.onSell(
             _marketId(), _market(), assets, FILL_UNITS, 0, proxy, proxy, new bytes(0)
         );

@@ -15,35 +15,13 @@ import { MidnightMath } from "../../src/libraries/MidnightMath.sol";
 import { MidnightRatifier }       from "../../src/ratifiers/MidnightRatifier.sol";
 import { ProxyBasicFillStrategy } from "../../src/strategies/ProxyBasicFillStrategy.sol";
 
+import { AcceptAllRatifier }      from "../mocks/AcceptAllRatifier.sol";
 import { MockMidnightController } from "../mocks/MockMidnightController.sol";
 import { MockRateLimits }         from "../mocks/MockRateLimits.sol";
 import { ReentrantToken }         from "../mocks/ReentrantToken.sol";
 
-import { MidnightPricing } from "../utils/MidnightPricing.sol";
-
-// Struct-taking entrypoints, typed with the vendored structs (same ABI as upstream).
-interface IMidnightStructs {
-
-    function take(
-        Offer memory offer,
-        bytes memory ratifierData,
-        uint256      units,
-        address      taker,
-        address      receiverIfTakerIsSeller,
-        address      takerCallback,
-        bytes memory takerCallbackData
-    ) external returns (uint256 buyerAssets, uint256 sellerAssets);
-
-    function touchMarket(Market memory market) external returns (bytes32);
-
-    function supplyCollateral(
-        Market memory market,
-        uint256      collateralIndex,
-        uint256      assets,
-        address      onBehalf
-    ) external;
-
-}
+import { IMidnightStructs } from "../utils/IMidnightStructs.sol";
+import { MidnightPricing }  from "../utils/MidnightPricing.sol";
 
 contract MidnightMakerIntegrationTestBase is Test {
 
@@ -133,16 +111,16 @@ contract MidnightMakerIntegrationTestBase is Test {
         controller.setMakeConfig(
             _marketId(),
             MockMidnightController.MakeConfig({
-                maxOfferSize : 1,
+                maxOfferSize : LIMIT,
                 maturity     : uint64(marketMaturity),
                 loanToken    : address(loanToken)
             })
         );
         controller.setDesignatedGroups(_marketId(), BUY_GROUP, SELL_GROUP);
-        controller.setCallbackAllowed(_marketId(), address(strategy), true);
-
-        rateLimits.setRateLimitData(_buyKey(),  LIMIT);
-        rateLimits.setRateLimitData(_sellKey(), LIMIT);
+        rateLimits.setRateLimitData(_strategyBuyKey(),  LIMIT);
+        rateLimits.setRateLimitData(_strategySellKey(), LIMIT);
+        rateLimits.setRateLimitData(_buyKey(),          LIMIT);
+        rateLimits.setRateLimitData(_sellKey(),         LIMIT);
 
         loanToken.mint(proxy, LIMIT);
 
@@ -200,6 +178,14 @@ contract MidnightMakerIntegrationTestBase is Test {
 
     function _sellKey() internal view returns (bytes32) {
         return controller.getSellRateLimitKey(_marketId());
+    }
+
+    function _strategyBuyKey() internal view returns (bytes32) {
+        return controller.getStrategyBuyRateLimitKey(address(strategy), _marketId());
+    }
+
+    function _strategySellKey() internal view returns (bytes32) {
+        return controller.getStrategySellRateLimitKey(address(strategy), _marketId());
     }
 
     function _limit(bytes32 key) internal view returns (uint256) {
@@ -336,8 +322,10 @@ contract MidnightMakerBuyIntegrationTests is MidnightMakerIntegrationTestBase {
         assertEq(_debt(proxy),     0);
         assertEq(_debt(borrower),  FILL_UNITS);
 
-        assertEq(_limit(_buyKey()),  LIMIT - buyerAssets);
-        assertEq(_limit(_sellKey()), LIMIT);
+        assertEq(_limit(_strategyBuyKey()),  LIMIT - buyerAssets);
+        assertEq(_limit(_buyKey()),          LIMIT - buyerAssets);
+        assertEq(_limit(_strategySellKey()), LIMIT);
+        assertEq(_limit(_sellKey()),         LIMIT);
 
         assertEq(IMidnight(midnight).consumed(proxy, BUY_GROUP), FILL_UNITS);
 
@@ -497,8 +485,9 @@ contract MidnightMakerSellIntegrationTests is MidnightMakerIntegrationTestBase {
         assertEq(_debt(proxy),    0);
         assertEq(_credit(lender), FILL_UNITS);
 
-        assertEq(_limit(_sellKey()), LIMIT - sellerAssets);
-        assertEq(_limit(_buyKey()),  buyBefore);
+        assertEq(_limit(_strategySellKey()), LIMIT - sellerAssets);
+        assertEq(_limit(_sellKey()),         LIMIT - sellerAssets);
+        assertEq(_limit(_buyKey()),          buyBefore);
 
         assertEq(IMidnight(midnight).consumed(proxy, SELL_GROUP), FILL_UNITS);
 
@@ -592,6 +581,20 @@ contract MidnightMakerSellIntegrationTests is MidnightMakerIntegrationTestBase {
 
         offer.maxUnits   = uint128(2 * OFFER_UNITS);
         offer.reduceOnly = false;
+
+        _expectTakeRevert(
+            offer,
+            HOLDING + 1,
+            lender,
+            abi.encodeWithSelector(MidnightRatifier.InvalidReduceOnly.selector)
+        );
+
+        AcceptAllRatifier openRatifier = new AcceptAllRatifier();
+
+        vm.prank(proxy);
+        IMidnight(midnight).setIsAuthorized(address(openRatifier), true, proxy);
+
+        offer.ratifier = address(openRatifier);
 
         _expectTakeRevert(
             offer, HOLDING + 1, lender, bytes("MockMidnightController/debt-not-zero")
@@ -706,8 +709,8 @@ contract MidnightMakerAuthorizationIntegrationTests is MidnightMakerIntegrationT
         );
     }
 
-    function test_callbackDelisted() external {
-        controller.setCallbackAllowed(_marketId(), address(strategy), false);
+    function test_strategyKeyZeroed() external {
+        rateLimits.setRateLimitData(_strategyBuyKey(), 0);
 
         _expectTakeRevert(
             _buyOffer(BUY_TICK),
@@ -726,7 +729,7 @@ contract MidnightMakerAuthorizationIntegrationTests is MidnightMakerIntegrationT
             offer,
             FILL_UNITS,
             borrower,
-            abi.encodeWithSelector(MidnightRatifier.CallbackNotAllowed.selector)
+            abi.encodeWithSelector(MidnightRatifier.NoCallback.selector)
         );
     }
 
@@ -894,14 +897,6 @@ contract MidnightMakerCircuitBreakerIntegrationTests is MidnightMakerIntegration
         );
 
         assertEq(_credit(proxy), FILL_UNITS);
-    }
-
-}
-
-contract AcceptAllRatifier {
-
-    function isRatified(Offer memory, bytes memory, address) external pure returns (bytes32) {
-        return keccak256("morpho.midnight.callbackSuccess");
     }
 
 }

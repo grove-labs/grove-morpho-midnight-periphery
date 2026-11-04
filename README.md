@@ -122,9 +122,10 @@ runs operator-role strategies against the real hosts is future work.
 
 ### Trust boundary
 
-`midnight_fundFill` holds no role on either host; on the diamond this is a documented exception
-to the facet rulebook's role requirement for callback entry points reached from a third party's
-transaction. The strategy key bounds it per market and direction exactly as a role would. A
+`midnight_fundFill` holds no role on either host; on the diamond this departs from the facet
+rulebook's role requirement (A-1, A-2) for callback entry points reached from a third party's
+transaction, and no exception has been requested yet. The strategy key bounds it per market and
+direction exactly as a role would. A
 keyed strategy can still call it with no fill behind it: a fabricated buy can draw up to the
 lower of the strategy buy key and the market buy key, and a fabricated sell only spends the sell
 budgets. If both buy keys are unlimited, which the guideline above rules out for the market key, a

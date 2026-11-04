@@ -8,27 +8,299 @@ ALM `ForeignController` and the diamond-pau `MidnightFacet`.
 
 - **`MidnightRatifier`** approves the proxy's offers on Midnight. It accepts an offer only if
   an authorized quoter signed it and its basic terms are valid: the right parties, a bounded
-  lifetime, the designated offer group and a callback the controller allows. The proxy
-  authorizes the ratifier on Midnight, and that authorization covers the proxy's whole position,
-  so the ratifier must only ever make static calls.
+  lifetime, the designated offer group, `reduceOnly` set on sells and only on sells, and a
+  non-zero callback that the controller has onboarded for the offer's market and direction. The
+  proxy authorizes exactly one ratifier on Midnight (see "One ratifier per proxy" below), and
+  that authorization covers the proxy's whole position, so the ratifier must only ever make static
+  calls.
 - **`ProxyBasicFillStrategy`** is the callback Midnight calls when one of the proxy's offers is
   filled. It reports each fill to the controller, which funds buys from the proxy and records
-  sells.
+  sells. It holds no role.
 
 The controller enforces the economics of every fill: price limits, fees and rate limits. The
-expected controller interface is in `src/interfaces/IMidnightController.sol`.
+expected controller interface is in `src/interfaces/IMidnightController.sol`:
+
+- `midnight_isCallbackAllowed(marketId, callback, buy)` is true only when the callback is
+  non-zero, making is enabled for the market, both the strategy's key and the market's key for
+  that direction are set, and, for a buy, the market's `maxBuyTick` is non-zero. It ignores spent
+  capacity.
+- `midnight_fundFill(marketId, buy, assets, units, pendingFee)` checks the fill's price against the
+  controller's bounds and debits the strategy's key, then the market's key, for that direction. A
+  buy also moves `assets` of the loan token from the proxy to the strategy. On a sell the
+  controller uses the lower of the reported fee per unit and the fee the proxy's remaining
+  position still carries, so misreporting the fee can only tighten the floor.
+- `midnight_getDesignatedGroups(marketId)` returns the offer groups the ratifier accepts for buys
+  and sells.
+
+Each strategy is onboarded per market and direction by setting
+`keccak256(abi.encode(LIMIT_MIDNIGHT_STRATEGY_BUY, strategy, marketId))` and its `SELL` twin on
+the controller's rate limits, and offboarded by zeroing them. A key set to `type(uint256).max` is
+unlimited and still counts as onboarded.
+
+The market **buy** key is kept finite; that is the intended configuration. Unlimited keys remain
+technically possible, but if a strategy's buy key and the market buy key are both unlimited, a
+faulty strategy exposes the proxy's whole loan-token balance: its buys, fabricated ones included,
+are then bounded only by that balance.
+
+### Dust callbacks
+
+Midnight places no lower bound on `units`, so any offer can be taken for zero units and the
+callback still fires, and a small enough buy rounds `buyerAssets` down to zero. The strategy
+returns success without calling `fundFill` when `buyerAssets == 0` on a buy, or when `units == 0`
+on a sell or a zero-unit take. Nothing is metered and nothing moves. A zero-asset buy gives the
+proxy free dust credit. This is a conformance rule: `fundFill` refuses both cases, so a strategy
+that called it would fail an unrelated taker's transaction.
+
+A sell whose assets round to zero (`units > 0`, `sellerAssets == 0`) reverts by design; strategies
+do not short-circuit it. Midnight has already taken the proxy's units when `onSell` runs, so a
+short-circuit would hand those units away with no floor and no meter; the revert costs only the
+dust taker. The strategy reports the fill, and `midnight_fundFill` reverts with
+`MidnightLib/zero-assets` on ALM and `MidnightFacet/zero-assets` on diamond-pau.
+
+A group cancel sets the group's consumed amount to the `uint128` maximum. Afterwards a take of an
+offer whose `maxUnits` (or `maxAssets`, when set) is below that maximum reverts in Midnight with
+`ConsumedUnits()` (or `ConsumedAssets()`) before any callback, even at zero units. An offer capped
+at the maximum still reaches its callback at zero units, which is a dust no-op.
+
+### Exits near the end of a position
+
+A full exit has no carried fee to read, so the controllers price it at the zero-fee yield floor,
+not at par. A near-full exit whose carried fee rounds to zero gets the same floor, because
+Midnight rounds the fee a fill sheds up. Both only tighten the floor, but a quoter that prices
+such an exit at the fee-adjusted floor will see the taker's fill revert with
+`fill-price-too-low`.
+
+## Strategy conformance rules
+
+The controller cannot see Midnight's fill, so an onboarded strategy is trusted code. Every
+strategy must:
+
+- be callable only by the Midnight singleton;
+- check that the buyer, seller and receiver are the proxy;
+- call `midnight_fundFill` once per callback, with the callback's direction and exactly Midnight's
+  `assets`, `units` and pending fee value;
+- return success without calling `midnight_fundFill` on a dust callback (see above);
+- let a sell whose assets round to zero reach `midnight_fundFill` and revert, never short-circuit
+  it (see above);
+- leave no allowance behind, and no balance in the strategy itself;
+- never take amounts, venues or slippage from callback data.
+
+**Pass-through strategies** hold no role.
+
+**Operator-role strategies** (phase 3) source liquidity inside the callback through the host's
+own venues and hold its operator role: `RELAYER` on the ALM, granted and revoked by the FC admin
+(the FC `FREEZER` can also `removeRelayer`), and `ALLOCATOR_ROLE` on the diamond, granted and
+revoked by the allocator role admin in `AccessControls`. Each must be immutable, run one
+hardcoded sourcing sequence, and be audited on its own. Governance onboards it per market and
+direction by key; to offboard it, zero its keys and revoke the role. Sourcing may leave residual
+dust on the proxy, or run a cleanup step after `midnight_fundFill`; the strategy itself still ends
+every callback empty. Midnight pays a sell's proceeds to the proxy before `onSell`, so a sell
+strategy can redeploy them in the same callback.
+
+The role is the whole operator surface, not just the sequence the strategy runs: the strategy can
+spend every rate limit the role can, and only revoking the role ends that. Per fill, the outflow is
+at most the lowest of `maxOfferSize`, the strategy key and the market key for the direction; a
+venue key binds only the amount the sequence sources through that venue.
+
+**Phase 3 design considerations.** These describe risks, not restrictions; which strategies phase
+3 builds is not decided.
+
+- The taker chooses the timing and size of a fill, so sourcing inside the callback runs when the
+  taker wants. Sourcing with price impact can be sandwiched inside the same transaction, and a
+  slippage bound derived from a spot price the taker can move protects nothing.
+- Sourcing paths share venue rate limits with human operators, and a taker can consume that
+  capacity.
+- USDS minting exists only on mainnet. The ALM's Midnight integration lives on
+  `ForeignController`, which has no mint integration, so mint-based sourcing is diamond-only.
+
+### Trust boundary
+
+`midnight_fundFill` holds no role on either host; on the diamond this departs from the facet
+rulebook's role requirement (A-1, A-2) for callback entry points reached from a third party's
+transaction, and no exception has been requested yet. The strategy key bounds it per market and
+direction exactly as a role would. A
+keyed strategy can still call it with no fill behind it: a fabricated buy can draw up to the
+lower of the strategy buy key and the market buy key, and a fabricated sell only spends the sell
+budgets. If both buy keys are unlimited, which the guideline above rules out for the market key, a
+fabricated buy is bounded only by the proxy's loan-token balance. Neither a ratifier freeze nor a
+group cancel stops this. Zeroing a strategy's keys stops that strategy; zeroing `maxOfferSize` (by
+the FC `FREEZER` or admin on ALM, by the `MIDNIGHT_FREEZER_ROLE` holder or admin on diamond-pau)
+stops every strategy on that market, fabricated `fundFill` calls included, because it is
+`fundFill`'s first check.
 
 ## Circuit breakers
 
 The ratifier has a freezer role, granted by the admin, for fast incident response:
 
-- **Freeze** stops the ratifier from approving any offer. Only the admin can unfreeze.
+- **Freeze** stops the ratifier from approving any offer. Only the freezer can freeze; the admin
+  must grant itself the role first. Only the admin can unfreeze.
 - **Block** rejects one specific offer by its EIP-712 digest. The freezer or the admin can
   unblock it.
 - **Remove a quoter or manager** revokes the role without a governance vote.
+- A manager can grant `QUOTER_ROLE` to any key, its own included, so a compromised manager can sign
+  offers: freeze the ratifier, or call `removeManager` before `removeQuoter`.
 
 The admin can grant and revoke every role directly, including quoters, without holding the
 manager role.
+
+Anyone can call `rescue(token)` on the strategy. It only ever sends the strategy's whole balance
+of that token to the proxy.
+
+**Ratifier freeze.** The ratifier's `freeze()`, held by its `FREEZER_ROLE`, is the maker kill
+switch: it stops new ratified maker fills in both directions, and only the ratifier admin can
+`unfreeze()`. Each host, on each chain, has its own ratifier deployment bound to one proxy and one
+controller, and a freeze stops only that ratifier. It does not stop a keyed strategy calling
+`fundFill` directly. Zeroing that strategy's keys stops it; zeroing `maxOfferSize` stops every
+strategy on the market.
+
+### One ratifier per proxy
+
+Each proxy has exactly one authorized ratifier on each host. The ratifier's logic is immutable, so
+changing it means swapping ratifiers:
+
+1. Deploy a new `MidnightRatifier` bound to the same Midnight, proxy and controller.
+2. Its admin grants the quoter, freezer and manager roles on it (`QUOTER_ROLE`, `FREEZER_ROLE`,
+   `MANAGER_ROLE`).
+3. In one governance action, the host admin authorizes the new ratifier and deauthorizes the old
+   one (`setMidnightRatifierAuthorization` on ALM, `midnight_setRatifierAuthorization` on
+   diamond-pau).
+
+The ratifier's address is part of every offer, so offers signed for the old ratifier die with its
+deauthorization and quoters re-sign against the new one. The swap is one governance action, so two
+ratifiers are never authorized at once; the runbook still freezes every ratifier the proxy has
+authorized, so a breach of this rule cannot leave one live.
+
+### Incident runbook
+
+1. Freeze every ratifier the affected proxy has authorized; under the rule above that is one.
+2. Then the host step:
+   - **ALM:** the FC `FREEZER` zeroes `maxOfferSize` on each affected market, cancels the
+     designated groups, and calls `removeRelayer` for operator-role strategies. ALM has no proxy
+     freeze, and removing relayers does not stop maker fills, because pass-through strategies
+     hold no role.
+     Revoking the controller's `CONTROLLER` role on the ALMProxy also blocks `cancelMidnightOfferGroup`, for the FC `FREEZER` too, so zeroing `maxOfferSize` is the lever that still works then.
+   - **diamond-pau:** the `MIDNIGHT_FREEZER_ROLE` holder zeroes `maxOfferSize` on each affected
+     market or the admin deauthorizes the ratifier, and the `MIDNIGHT_FREEZER_ROLE` holder or an
+     allocator cancels the designated groups, all before any proxy freeze. The proxy is the
+     standard `ALMProxy` (`PAU_PROXY`), on which `PAU_CONTROLLER` holds `CONTROLLER`; a proxy
+     freeze is the proxy admin revoking that role, a governance action. It stops maker buys but
+     not maker sells, which move no proxy funds, and it blocks `midnight_cancelOfferGroup` and
+     `midnight_setRatifierAuthorization`, which reach Midnight through the proxy.
+     `midnight_setMakeConfig(market, 0)` makes no proxy call, so the `MIDNIGHT_FREEZER_ROLE` holder can still zero `maxOfferSize` after a proxy freeze, which then stops maker sells.
+3. Governance zeroes the strategy keys and revokes any operator role a strategy holds.
+
+### Strategy compromised
+
+A ratifier freeze does not stop a compromised strategy: it can call `midnight_fundFill` directly,
+with no fill behind it, until its keys or the market's `maxOfferSize` are zero.
+Strategy keys are hashes in `RateLimits` and cannot be listed on-chain, so keep each strategy's keyed markets on record off-chain; if the list is uncertain, zero every market whose latest `MidnightMakeConfigSet` has a non-zero `maxOfferSize`.
+Every lever is visible in the mempool, and a compromised strategy can draw the remaining buy budget in front of it, so send the freezer's and governance's transactions through a private relay.
+
+- **ALM:**
+  1. The FC `FREEZER` zeroes `maxOfferSize` on every market the strategy is keyed for, one call
+     per market. That stops fabricated `fundFill` calls on those markets, for every strategy.
+     Each call needs the full `marketId`.
+  2. Governance zeroes the strategy's keys.
+  3. For an operator-role strategy, the FC `FREEZER` calls `removeRelayer` on it.
+- **diamond-pau:**
+  1. The `MIDNIGHT_FREEZER_ROLE` holder zeroes `maxOfferSize` on every market the strategy is
+     keyed for, one call per market. That stops fabricated `midnight_fundFill` calls on those
+     markets, for every strategy.
+     Each call needs the full `Market` struct, which Midnight's `toMarket(marketId)` returns.
+  2. Governance zeroes the strategy's keys.
+  3. For an operator-role strategy, the `ALLOCATOR_ROLE` admin revokes the role in
+     `AccessControls`, which ends the strategy's operator surface but not its
+     `midnight_fundFill` calls, since those carry no role gate.
+
+Both controllers give the Midnight freezer the same two levers:
+
+- **ALM:** The Midnight freezer (`FREEZER`) can disable making on a market by setting `maxOfferSize` to zero, which stops every strategy on that market, fabricated `fundFill` calls included; only the admin can set it back to a non-zero value. The Midnight freezer (`FREEZER`) can also cancel an offer group, which retires the group permanently; only governance can set new groups.
+- **diamond-pau:** The Midnight freezer (`MIDNIGHT_FREEZER_ROLE` in `AccessControls`) can disable making on a market by setting `maxOfferSize` to zero, which stops every strategy on that market, fabricated `fundFill` calls included; only the admin can set it back to a non-zero value. The Midnight freezer (`MIDNIGHT_FREEZER_ROLE` in `AccessControls`) can also cancel an offer group, which retires the group permanently; only governance can set new groups.
+
+On both hosts, zeroing `maxOfferSize` still reads the market from Midnight (`toMarket`). That is accepted: the
+Midnight singleton is immutable and market records are permanent, so the read cannot start
+failing.
+
+Offer groups are tracked by Midnight per maker, not per market. Cancelling a group cancels it on
+every market that designates it, and re-designating a market's groups retires the offers signed
+for the old ones. Midnight accepts a cancel for any group id, including one never designated, so a compromised freezer or allocator (ALM `RELAYER`) can retire replacement groups as soon as their ids are public, for example while a spell naming them is pending; revoke the compromised role before the new group ids are published.
+
+## Deploying
+
+Each contract has its own deploy and verify script, for one host on one chain:
+`script/DeployMidnightRatifier.s.sol` and `script/VerifyMidnightRatifier.s.sol` for the
+`MidnightRatifier`, `script/DeployProxyBasicFillStrategy.s.sol` and
+`script/VerifyProxyBasicFillStrategy.s.sol` for the `ProxyBasicFillStrategy`. Each script has three
+variants. The `...Base` variants require the Base chain id and wire the ALM proxy, the
+`ForeignController` and, for the ratifier, the Grove executor from `grove-address-registry`. The
+`...Mainnet` variants require chain id 1 and wire `PAU_PROXY`, `PAU_CONTROLLER` and, for the
+ratifier, the Grove proxy. Both take the chain's Midnight singleton and their wiring from
+`deploy/MidnightPeripheryDeploy.sol`. The `...Custom` variants read every argument from the
+environment.
+
+**Base precondition.** Deploy on Base only after the maker-mode `ForeignController` is live,
+`grove-address-registry` names it as `Base.ALM_CONTROLLER`, and this repository is repinned to that
+registry commit. A `ForeignController` takes the Midnight singleton only in its constructor, so
+maker mode on Base is a new controller address. The ratifier and the strategy store the controller
+as an immutable, so every later Base controller upgrade needs a new ratifier and a new strategy.
+
+**Mainnet precondition.** Deploy on mainnet only after `PAU_CONTROLLER` serves
+`midnight_fundFill`, `midnight_isCallbackAllowed` and `midnight_getDesignatedGroups`. The strategy
+calls the first, and the ratifier calls the other two.
+
+The `...Base` and `...Mainnet` deploy and verify scripts check part of this on chain: the controller
+must report the chain's Midnight singleton (`midnight()` on Base, `midnight_midnight()` on
+mainnet), answer a static call to `midnight_isCallbackAllowed`, and report through `proxy()` the
+proxy the ratifier and the strategy are built with (`Base.ALM_PROXY` on Base, `Ethereum.PAU_PROXY`
+on mainnet), or the deploy reverts with `MidnightPeripheryDeploy/controller-midnight`,
+`MidnightPeripheryDeploy/controller-maker-mode` or `MidnightPeripheryDeploy/controller-proxy` and
+the verify with `verify/controller-midnight`, `verify/controller-maker-mode` or
+`verify/controller-proxy`. The Custom variants do not run this check.
+
+**Custom variants.** The `...Custom` deploy and verify variants check no chain id and no Midnight
+singleton; each verify proves only that its contract matches the same environment. The strategy
+accepts callbacks from whatever `MIDNIGHT_SINGLETON` names, and a buy callback has the host move
+loan token from the proxy to the strategy, which then approves that address. A wrong singleton can
+therefore drain the proxy once the spell sets the strategy's keys. The Custom ratifier and strategy
+must name the same `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` and `MIDNIGHT_CONTROLLER`.
+
+1. For the ratifier, set `MIDNIGHT_QUOTER` (granted `QUOTER_ROLE`) and `MIDNIGHT_MAX_OFFER_WINDOW`
+   (in seconds); its deploy scripts refuse zero for either. The strategy needs neither. The Custom
+   ratifier also reads `MIDNIGHT_ADMIN`, and both Custom contracts read `MIDNIGHT_SINGLETON`,
+   `MIDNIGHT_PROXY` and `MIDNIGHT_CONTROLLER`.
+2. Deploy the ratifier and the strategy, in either order:
+   `make deploy-midnight-ratifier-<base|mainnet>` and
+   `make deploy-proxy-basic-fill-strategy-<base|mainnet>`. The mainnet targets broadcast from the
+   `GROVE_MAINNET_DEPLOYER` account and the Base targets from `GROVE_BASE_DEPLOYER`. Each logs its
+   contract's address and wiring.
+3. Verify each contract. For the ratifier, set `RATIFIER_ADDRESS` to its address and
+   `DEPLOYER_ADDRESS` to the account that broadcast it, keep `MIDNIGHT_QUOTER` and
+   `MIDNIGHT_MAX_OFFER_WINDOW` set to the deployed values, and run
+   `make verify-midnight-ratifier-<base|mainnet>`. It checks every immutable, the admin and quoter
+   roles, that `DEPLOYER_ADDRESS` is not zero and holds no ratifier role, that the quoter holds none
+   of `DEFAULT_ADMIN_ROLE`, `FREEZER_ROLE` and `MANAGER_ROLE`, that the controller serves Midnight
+   maker mode and reports through `proxy()` the proxy the ratifier is built with (`...Base` and
+   `...Mainnet` only), and that the runtime code equals a copy built locally with the same
+   arguments. `DEPLOYER_ADDRESS` is a trusted input: the verify cannot prove it is the account
+   that broadcast. For the strategy, set `STRATEGY_ADDRESS` and run
+   `make verify-proxy-basic-fill-strategy-<base|mainnet>`. It checks the three immutables, that the
+   controller serves Midnight maker mode and reports the strategy's proxy through `proxy()`
+   (`...Base` and `...Mainnet` only), and the runtime code the same way. Each reverts on the
+   first mismatch. A custom deployment uses `VerifyMidnightRatifierCustom` and
+   `VerifyProxyBasicFillStrategyCustom`. Before the spell authorizes the ratifier, scan its deployed
+   runtime for the opcodes both hosts forbid (`CALL`, `CALLCODE`, `DELEGATECALL`, `CREATE`,
+   `CREATE2` and `SELFDESTRUCT`); the verify scripts do not run this scan.
+4. Run the spell.
+
+The scripts only deploy. Everything else comes in the spell, configured as each host's doc
+describes: ALM `MIDNIGHT.md` ("Admin configuration" and "Rate-limit model") and diamond-pau
+`docs/MIDNIGHT_INTEGRATION.md` ("Configuration (before first trade)" and "Enabling maker mode on a
+market"). The order is: the market config and market keys, the make config (`maxOfferSize`), the
+offer groups, the strategy keys, the ratifier's `FREEZER_ROLE` and `MANAGER_ROLE` grants, on
+diamond-pau the `MIDNIGHT_FREEZER_ROLE` grant in `AccessControls` (role id
+`0x734f97facdc17c5a0364162ede289ef3fc7501314999442287d4c3f97235a585`, not the ALM's
+`keccak256("FREEZER")`), and the ratifier authorization last. The spell grants `FREEZER_ROLE` and
+`MANAGER_ROLE` to keys other than the quoter.
 
 ## Development
 

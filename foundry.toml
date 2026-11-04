@@ -12,6 +12,9 @@ fs_permissions = [
     { access = "read-write", path = "./script/output/"}
 ]
 evm_version = 'osaka'
+remappings = [
+    'grove-address-registry/=lib/grove-address-registry/src/'
+]
 additional_compiler_profiles = [{ name = "midnight", via_ir = true, optimizer_runs = 466 }]
 compilation_restrictions = [
     { paths = "lib/midnight/src/Midnight.sol", via_ir = true, optimizer_runs = 466 },

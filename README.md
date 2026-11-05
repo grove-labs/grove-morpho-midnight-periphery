@@ -186,6 +186,7 @@ authorized, so a breach of this rule cannot leave one live.
      no proxy freeze, and removing relayers does not stop maker fills, because pass-through
      strategies hold no role.
      Revoking the controller's `CONTROLLER` role on the ALMProxy also blocks `cancelMidnightOfferGroup`, for the FC `FREEZER` too, so zeroing `maxOfferSize` is the lever that still works then.
+     A compromised quoter can sign offers in groups nobody has seen, so cancelling the groups the quoter uses does not retire them; the ratifier freezer calls `removeQuoter` on that key before any `unfreeze()`.
    - **diamond-pau:** the `MIDNIGHT_FREEZER_ROLE` holder zeroes `maxOfferSize` on each affected
      market or the admin deauthorizes the ratifier, and the `MIDNIGHT_FREEZER_ROLE` holder or an
      allocator cancels the groups the quoter uses, all before any proxy freeze. The proxy is the
@@ -194,6 +195,7 @@ authorized, so a breach of this rule cannot leave one live.
      not maker sells, which move no proxy funds, and it blocks `midnight_cancelOfferGroup` and
      `midnight_setRatifierAuthorization`, which reach Midnight through the proxy.
      `midnight_setMakeConfig(market, 0)` makes no proxy call, so the `MIDNIGHT_FREEZER_ROLE` holder can still zero `maxOfferSize` after a proxy freeze, which then stops maker sells.
+     A compromised quoter can sign offers in groups nobody has seen, so cancelling the groups the quoter uses does not retire them; the ratifier freezer calls `removeQuoter` on that key before any `unfreeze()`.
 3. Governance zeroes the strategy keys and revokes any operator role a strategy holds.
 
 ### Strategy compromised
@@ -231,6 +233,8 @@ failing.
 Offer groups are tracked by Midnight per maker, not per market. Cancelling a group cancels it on
 every market whose offers use it.
 Groups are operator-managed: any number and any id, per market or across markets. Retiring a group is permanent.
+Midnight counts consumption per group, so offers that share a group share its capacity and are cancelled together.
+Midnight keeps no list of groups and a cancel needs the exact id, so keep every group id the quoter has used on record off-chain.
 Midnight accepts a cancel for any group id, so a compromised canceller (`RELAYER` or `FREEZER` on ALM, allocator or `MIDNIGHT_FREEZER_ROLE` on diamond-pau) can retire any group the quoter uses, including new ones; revoke the compromised role before quoting in new groups.
 
 ## Deploying

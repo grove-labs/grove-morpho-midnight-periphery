@@ -8,7 +8,7 @@ ALM `ForeignController` and the diamond-pau `MidnightFacet`.
 
 - **`MidnightRatifier`** approves the proxy's offers on Midnight. It accepts an offer only if
   an authorized quoter signed it and its basic terms are valid: the right parties, a bounded
-  lifetime, the designated offer group, `reduceOnly` set on sells and only on sells, and a
+  lifetime, `reduceOnly` set on sells and only on sells, and a
   non-zero callback that the controller has onboarded for the offer's market and direction. The
   proxy authorizes exactly one ratifier on Midnight (see "One ratifier per proxy" below), and
   that authorization covers the proxy's whole position, so the ratifier must only ever make static
@@ -29,8 +29,6 @@ expected controller interface is in `src/interfaces/IMidnightController.sol`:
   buy also moves `assets` of the loan token from the proxy to the strategy. On a sell the
   controller uses the lower of the reported fee per unit and the fee the proxy's remaining
   position still carries, so misreporting the fee can only tighten the floor.
-- `midnight_getDesignatedGroups(marketId)` returns the offer groups the ratifier accepts for buys
-  and sells.
 
 Each strategy is onboarded per market and direction by setting
 `keccak256(abi.encode(LIMIT_MIDNIGHT_STRATEGY_BUY, strategy, marketId))` and its `SELL` twin on
@@ -155,10 +153,12 @@ of that token to the proxy.
 
 **Ratifier freeze.** The ratifier's `freeze()`, held by its `FREEZER_ROLE`, is the maker kill
 switch: it stops new ratified maker fills in both directions, and only the ratifier admin can
-`unfreeze()`. Each host, on each chain, has its own ratifier deployment bound to one proxy and one
+`unfreeze()`.
+The ratifier freeze stops resting offers in every group, because Midnight calls `isRatified` on every fill; zeroing `maxOfferSize` stops one market; the rate limits and `maxOfferSize` stay the hard caps.
+Each host, on each chain, has its own ratifier deployment bound to one proxy and one
 controller, and a freeze stops only that ratifier. It does not stop a keyed strategy calling
-`fundFill` directly. Zeroing that strategy's keys stops it; zeroing `maxOfferSize` stops every
-strategy on the market.
+`fundFill` directly. Zeroing that strategy's keys stops it; zeroing `maxOfferSize` also stops
+fabricated `fundFill` calls.
 
 ### One ratifier per proxy
 
@@ -182,13 +182,13 @@ authorized, so a breach of this rule cannot leave one live.
 1. Freeze every ratifier the affected proxy has authorized; under the rule above that is one.
 2. Then the host step:
    - **ALM:** the FC `FREEZER` zeroes `maxOfferSize` on each affected market, cancels the
-     designated groups, and calls `removeRelayer` for operator-role strategies. ALM has no proxy
-     freeze, and removing relayers does not stop maker fills, because pass-through strategies
-     hold no role.
+     groups the quoter uses, and calls `removeRelayer` for operator-role strategies. ALM has
+     no proxy freeze, and removing relayers does not stop maker fills, because pass-through
+     strategies hold no role.
      Revoking the controller's `CONTROLLER` role on the ALMProxy also blocks `cancelMidnightOfferGroup`, for the FC `FREEZER` too, so zeroing `maxOfferSize` is the lever that still works then.
    - **diamond-pau:** the `MIDNIGHT_FREEZER_ROLE` holder zeroes `maxOfferSize` on each affected
      market or the admin deauthorizes the ratifier, and the `MIDNIGHT_FREEZER_ROLE` holder or an
-     allocator cancels the designated groups, all before any proxy freeze. The proxy is the
+     allocator cancels the groups the quoter uses, all before any proxy freeze. The proxy is the
      standard `ALMProxy` (`PAU_PROXY`), on which `PAU_CONTROLLER` holds `CONTROLLER`; a proxy
      freeze is the proxy admin revoking that role, a governance action. It stops maker buys but
      not maker sells, which move no proxy funds, and it blocks `midnight_cancelOfferGroup` and
@@ -221,16 +221,17 @@ Every lever is visible in the mempool, and a compromised strategy can draw the r
 
 Both controllers give the Midnight freezer the same two levers:
 
-- **ALM:** The Midnight freezer (`FREEZER`) can disable making on a market by setting `maxOfferSize` to zero, which stops every strategy on that market, fabricated `fundFill` calls included; only the admin can set it back to a non-zero value. The Midnight freezer (`FREEZER`) can also cancel an offer group, which retires the group permanently; only governance can set new groups.
-- **diamond-pau:** The Midnight freezer (`MIDNIGHT_FREEZER_ROLE` in `AccessControls`) can disable making on a market by setting `maxOfferSize` to zero, which stops every strategy on that market, fabricated `fundFill` calls included; only the admin can set it back to a non-zero value. The Midnight freezer (`MIDNIGHT_FREEZER_ROLE` in `AccessControls`) can also cancel an offer group, which retires the group permanently; only governance can set new groups.
+- **ALM:** The Midnight freezer (`FREEZER`) can disable making on a market by setting `maxOfferSize` to zero, which stops every strategy on that market, fabricated `fundFill` calls included; only the admin can set it back to a non-zero value. The Midnight freezer (`FREEZER`) can also cancel an offer group, which retires the group permanently.
+- **diamond-pau:** The Midnight freezer (`MIDNIGHT_FREEZER_ROLE` in `AccessControls`) can disable making on a market by setting `maxOfferSize` to zero, which stops every strategy on that market, fabricated `fundFill` calls included; only the admin can set it back to a non-zero value. The Midnight freezer (`MIDNIGHT_FREEZER_ROLE` in `AccessControls`) can also cancel an offer group, which retires the group permanently.
 
 On both hosts, zeroing `maxOfferSize` still reads the market from Midnight (`toMarket`). That is accepted: the
 Midnight singleton is immutable and market records are permanent, so the read cannot start
 failing.
 
 Offer groups are tracked by Midnight per maker, not per market. Cancelling a group cancels it on
-every market that designates it, and re-designating a market's groups retires the offers signed
-for the old ones. Midnight accepts a cancel for any group id, including one never designated, so a compromised freezer or allocator (ALM `RELAYER`) can retire replacement groups as soon as their ids are public, for example while a spell naming them is pending; revoke the compromised role before the new group ids are published.
+every market whose offers use it.
+Groups are operator-managed: any number and any id, per market or across markets. Retiring a group is permanent.
+Midnight accepts a cancel for any group id, so a compromised canceller (`RELAYER` or `FREEZER` on ALM, allocator or `MIDNIGHT_FREEZER_ROLE` on diamond-pau) can retire any group the quoter uses, including new ones; revoke the compromised role before quoting in new groups.
 
 ## Deploying
 
@@ -252,8 +253,8 @@ maker mode on Base is a new controller address. The ratifier and the strategy st
 as an immutable, so every later Base controller upgrade needs a new ratifier and a new strategy.
 
 **Mainnet precondition.** Deploy on mainnet only after `PAU_CONTROLLER` serves
-`midnight_fundFill`, `midnight_isCallbackAllowed` and `midnight_getDesignatedGroups`. The strategy
-calls the first, and the ratifier calls the other two.
+`midnight_fundFill` and `midnight_isCallbackAllowed`. The strategy calls the first, and the
+ratifier calls the second.
 
 The `...Base` and `...Mainnet` deploy and verify scripts check part of this on chain: the controller
 must report the chain's Midnight singleton (`midnight()` on Base, `midnight_midnight()` on
@@ -303,7 +304,7 @@ The scripts only deploy. Everything else comes in the spell, configured as each 
 describes: ALM `MIDNIGHT.md` ("Admin configuration" and "Rate-limit model") and diamond-pau
 `docs/MIDNIGHT_INTEGRATION.md` ("Configuration (before first trade)" and "Enabling maker mode on a
 market"). The order is: the market config and market keys, the make config (`maxOfferSize`), the
-offer groups, the strategy keys, the ratifier's `FREEZER_ROLE` and `MANAGER_ROLE` grants, on
+strategy keys, the ratifier's `FREEZER_ROLE` and `MANAGER_ROLE` grants, on
 diamond-pau the `MIDNIGHT_FREEZER_ROLE` grant in `AccessControls` (role id
 `0x734f97facdc17c5a0364162ede289ef3fc7501314999442287d4c3f97235a585`, not the ALM's
 `keccak256("FREEZER")`), and the ratifier authorization last. The spell grants `FREEZER_ROLE` and

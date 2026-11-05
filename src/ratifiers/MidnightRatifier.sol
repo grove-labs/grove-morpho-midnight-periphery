@@ -45,7 +45,6 @@ contract MidnightRatifier is AccessControl {
     error OfferNotBlocked();
 
     error CallbackNotAllowed();
-    error GroupNotDesignated();
     error InvalidMidnight();
     error InvalidReceiver();
     error InvalidReduceOnly();
@@ -58,7 +57,6 @@ contract MidnightRatifier is AccessControl {
     error OfferWindowInverted();
     error OfferWindowTooLong();
     error RatifierFrozen();
-    error WrongGroup();
 
     /**********************************************************************************************/
     /*** Constants and Immutables                                                               ***/
@@ -212,7 +210,6 @@ contract MidnightRatifier is AccessControl {
 
         bytes32 marketId = MidnightMath.toId(offer.market);
 
-        _requireGroup(offer, marketId);
         _requireCallback(marketId, offer.callback, offer.buy);
 
         return CALLBACK_SUCCESS;
@@ -271,16 +268,6 @@ contract MidnightRatifier is AccessControl {
             offer.expiry - offer.start <= maxOfferWindow,
             OfferWindowTooLong()
         );
-    }
-
-    function _requireGroup(Offer memory offer, bytes32 marketId) internal view {
-        IMidnightController.DesignatedGroups memory groups =
-            IMidnightController(controller).midnight_getDesignatedGroups(marketId);
-
-        bytes32 expectedGroup = offer.buy ? groups.buyGroup : groups.sellGroup;
-
-        require(expectedGroup != 0,           GroupNotDesignated());
-        require(offer.group == expectedGroup, WrongGroup());
     }
 
     function _requireCallback(bytes32 marketId, address callback, bool buy) internal view {

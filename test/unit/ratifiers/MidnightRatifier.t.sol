@@ -69,8 +69,6 @@ contract MidnightRatifierTestBase is Test {
 
         marketMaturity = block.timestamp + 180 days;
 
-        controller.setDesignatedGroups(_marketId(), BUY_GROUP, SELL_GROUP);
-
         _setMaxOfferSize(_marketId(), MAX_OFFER_SIZE);
         _setMaxBuyTick(_marketId(), TICK_99);
 
@@ -607,7 +605,6 @@ contract MidnightRatifierSignatureTests is MidnightRatifierTestBase {
         offer.ratifier         = makeAddr("otherRatifier");
         offer.continuousFeeCap = CONTINUOUS_FEE_CAP + 1;
         offer.tick             = TICK_99 + 1;
-        offer.group            = keccak256("notTheBuyGroup");
 
         bytes memory signature = _signWith(offer, 0xBAD);
 
@@ -790,36 +787,21 @@ contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
         _assertRatified(sell);
     }
 
-    function test_isRatified_buyGroupNotDesignated() external {
-        controller.setDesignatedGroups(_marketId(), 0, SELL_GROUP);
-
-        Offer memory offer = _buyOffer();
-        offer.group = 0;
-
-        _assertRejected(offer, MidnightRatifier.GroupNotDesignated.selector);
-        _assertRatified(_sellOffer());
-    }
-
-    function test_isRatified_sellGroupNotDesignated() external {
-        controller.setDesignatedGroups(_marketId(), BUY_GROUP, 0);
-
-        Offer memory offer = _sellOffer();
-        offer.group = 0;
-
-        _assertRejected(offer, MidnightRatifier.GroupNotDesignated.selector);
-        _assertRatified(_buyOffer());
-    }
-
-    function test_isRatified_wrongGroup() external {
-        Offer memory buy = _buyOffer();
-        buy.group = SELL_GROUP;
-
-        _assertRejected(buy, MidnightRatifier.WrongGroup.selector);
-
+    function test_isRatified_buyAndSellInAnyGroup() external {
+        Offer memory buy  = _buyOffer();
         Offer memory sell = _sellOffer();
+
+        buy.group  = SELL_GROUP;
         sell.group = BUY_GROUP;
 
-        _assertRejected(sell, MidnightRatifier.WrongGroup.selector);
+        _assertRatified(buy);
+        _assertRatified(sell);
+
+        buy.group  = 0;
+        sell.group = 0;
+
+        _assertRatified(buy);
+        _assertRatified(sell);
     }
 
     function test_isRatified_buyCallbackNotAllowed() external {
@@ -970,13 +952,6 @@ contract MidnightRatifierRetroactiveTests is MidnightRatifierTestBase {
         }
     }
 
-    function test_rotatingGroupsVoidsRestingOffers() external {
-        controller.setDesignatedGroups(_marketId(), keccak256("buy-2"), keccak256("sell-2"));
-
-        _assertRestingBuy(MidnightRatifier.WrongGroup.selector);
-        _assertRestingSell(MidnightRatifier.WrongGroup.selector);
-    }
-
     function test_zeroingStrategyKeysVoidsRestingOffers() external {
         _onboard(_marketId(), strategy, false);
 
@@ -1080,16 +1055,18 @@ contract MidnightRatifierFuzzTests is MidnightRatifierTestBase {
         _assertRejected(offer, MidnightRatifier.MakerNotProxy.selector);
     }
 
-    function testFuzz_isRatified_group(bytes32 group, bool buy) external {
+    function testFuzz_isRatified_anyGroup(bytes32 group, bool buy) external {
+        bytes4 getDesignatedGroups = bytes4(keccak256("midnight_getDesignatedGroups(bytes32)"));
+
+        assertEq(getDesignatedGroups, bytes4(0x87d2a293));
+
         Offer memory offer = _offer(buy);
 
         offer.group = group;
 
-        if (group == (buy ? BUY_GROUP : SELL_GROUP)) {
-            _assertRatified(offer);
-        } else {
-            _assertRejected(offer, MidnightRatifier.WrongGroup.selector);
-        }
+        vm.expectCall(address(controller), abi.encodePacked(getDesignatedGroups), 0);
+
+        _assertRatified(offer);
     }
 
     function testFuzz_isRatified_callback(address callback, bool buy) external {

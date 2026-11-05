@@ -116,7 +116,6 @@ contract MidnightMakerIntegrationTestBase is Test {
                 loanToken    : address(loanToken)
             })
         );
-        controller.setDesignatedGroups(_marketId(), BUY_GROUP, SELL_GROUP);
         rateLimits.setRateLimitData(_strategyBuyKey(),  LIMIT);
         rateLimits.setRateLimitData(_strategySellKey(), LIMIT);
         rateLimits.setRateLimitData(_buyKey(),          LIMIT);
@@ -698,15 +697,19 @@ contract MidnightMakerAuthorizationIntegrationTests is MidnightMakerIntegrationT
         );
     }
 
-    function test_rotatedGroups() external {
-        controller.setDesignatedGroups(_marketId(), keccak256("next-buy"), SELL_GROUP);
+    function test_offersFillInAnyGroup() external {
+        Offer memory first  = _buyOffer(BUY_TICK);
+        Offer memory second = _buyOffer(BUY_TICK);
 
-        _expectTakeRevert(
-            _buyOffer(BUY_TICK),
-            FILL_UNITS,
-            borrower,
-            abi.encodeWithSelector(MidnightRatifier.WrongGroup.selector)
-        );
+        first.group  = keccak256("next-buy");
+        second.group = SELL_GROUP;
+
+        _take(first,  FILL_UNITS, borrower);
+        _take(second, FILL_UNITS, borrower);
+
+        assertEq(IMidnight(midnight).consumed(proxy, first.group),  FILL_UNITS);
+        assertEq(IMidnight(midnight).consumed(proxy, second.group), FILL_UNITS);
+        assertEq(IMidnight(midnight).consumed(proxy, BUY_GROUP),    0);
     }
 
     function test_strategyKeyZeroed() external {

@@ -50,9 +50,8 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
 
     MockRateLimits public immutable rateLimits;
 
-    mapping(bytes32 => MarketConfig)     internal _marketConfigs;
-    mapping(bytes32 => MakeConfig)       internal _makeConfigs;
-    mapping(bytes32 => DesignatedGroups) internal _groups;
+    mapping(bytes32 => MarketConfig) internal _marketConfigs;
+    mapping(bytes32 => MakeConfig)   internal _makeConfigs;
 
     constructor(address proxy_, address midnight_, MockRateLimits rateLimits_) {
         proxy      = proxy_;
@@ -66,10 +65,6 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
 
     function setMakeConfig(bytes32 marketId, MakeConfig memory config) external {
         _makeConfigs[marketId] = config;
-    }
-
-    function setDesignatedGroups(bytes32 marketId, bytes32 buyGroup, bytes32 sellGroup) external {
-        _groups[marketId] = DesignatedGroups(buyGroup, sellGroup);
     }
 
     function midnight_fundFill(
@@ -178,12 +173,6 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
         public pure returns (bytes32)
     {
         return keccak256(abi.encode(LIMIT_MIDNIGHT_STRATEGY_SELL, strategy, marketId));
-    }
-
-    function midnight_getDesignatedGroups(bytes32 marketId)
-        external view returns (DesignatedGroups memory)
-    {
-        return _groups[marketId];
     }
 
     function midnight_isCallbackAllowed(bytes32 marketId, address callback, bool buy)

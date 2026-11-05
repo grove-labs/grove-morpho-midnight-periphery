@@ -7,6 +7,3 @@
 [submodule "lib/midnight"]
 	path = lib/midnight
 	url = https://github.com/morpho-org/midnight
-[submodule "lib/grove-address-registry"]
-	path = lib/grove-address-registry
-	url = https://github.com/grove-labs/grove-address-registry

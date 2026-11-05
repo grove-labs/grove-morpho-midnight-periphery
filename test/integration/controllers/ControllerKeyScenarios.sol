@@ -27,7 +27,7 @@ abstract contract ControllerKeyScenarios is ControllerIntegrationBase {
     }
 
     function _hostSelectors()
-        internal pure virtual returns (bytes4 fundFill, bytes4 isCallbackAllowed, bytes4 groups);
+        internal pure virtual returns (bytes4 fundFill, bytes4 isCallbackAllowed);
 
     /**********************************************************************************************/
     /*** T-SEL                                                                                  ***/
@@ -36,7 +36,6 @@ abstract contract ControllerKeyScenarios is ControllerIntegrationBase {
     function test_sel_peripheryInterfaceMatchesTheSpec() external pure {
         assertEq(IMidnightController.midnight_fundFill.selector,          bytes4(0xfb9e2099));
         assertEq(IMidnightController.midnight_isCallbackAllowed.selector, bytes4(0x5c0f4590));
-        assertEq(IMidnightController.midnight_getDesignatedGroups.selector, bytes4(0x87d2a293));
 
         assertEq(
             IMidnightController.midnight_fundFill.selector,
@@ -46,18 +45,13 @@ abstract contract ControllerKeyScenarios is ControllerIntegrationBase {
             IMidnightController.midnight_isCallbackAllowed.selector,
             bytes4(keccak256("midnight_isCallbackAllowed(bytes32,address,bool)"))
         );
-        assertEq(
-            IMidnightController.midnight_getDesignatedGroups.selector,
-            bytes4(keccak256("midnight_getDesignatedGroups(bytes32)"))
-        );
     }
 
     function test_sel_hostInterfaceMatchesThePeriphery() external pure {
-        ( bytes4 fundFill, bytes4 isCallbackAllowed, bytes4 groups ) = _hostSelectors();
+        ( bytes4 fundFill, bytes4 isCallbackAllowed ) = _hostSelectors();
 
         assertEq(fundFill,          IMidnightController.midnight_fundFill.selector);
         assertEq(isCallbackAllowed, IMidnightController.midnight_isCallbackAllowed.selector);
-        assertEq(groups,            IMidnightController.midnight_getDesignatedGroups.selector);
     }
 
     function test_sel_hostRoutesEveryPeripherySelector() external {
@@ -67,18 +61,6 @@ abstract contract ControllerKeyScenarios is ControllerIntegrationBase {
 
         assertTrue(ok);
         assertTrue(abi.decode(data, (bool)));
-
-        ( ok, data ) = controller.staticcall(
-            abi.encodeWithSelector(bytes4(0x87d2a293), _marketId())
-        );
-
-        assertTrue(ok);
-
-        IMidnightController.DesignatedGroups memory groups =
-            abi.decode(data, (IMidnightController.DesignatedGroups));
-
-        assertEq(groups.buyGroup,  BUY_GROUP);
-        assertEq(groups.sellGroup, SELL_GROUP);
 
         vm.expectRevert(ZERO_MAX_AMOUNT);
         vm.prank(attacker);
@@ -91,6 +73,12 @@ abstract contract ControllerKeyScenarios is ControllerIntegrationBase {
         ( bool ok, ) = controller.staticcall(
             abi.encodeWithSelector(bytes4(0xd5c1c367), _marketId(), address(strategy))
         );
+
+        assertFalse(ok);
+
+        assertEq(bytes4(keccak256("midnight_getDesignatedGroups(bytes32)")), bytes4(0x87d2a293));
+
+        ( ok, ) = controller.staticcall(abi.encodeWithSelector(bytes4(0x87d2a293), _marketId()));
 
         assertFalse(ok);
 

@@ -133,7 +133,6 @@ abstract contract ControllerIntegrationBase is Test {
 
         _setMarketConfig(TICK_99, TICK_98, MAX_CONTINUOUS_FEE_CBPS);
         _setMakeConfig(LIMIT);
-        _setGroups(BUY_GROUP, SELL_GROUP);
         _authorizeRatifier(address(ratifier), true);
 
         _setRateLimit(_buyKey(),    LIMIT);
@@ -178,15 +177,14 @@ abstract contract ControllerIntegrationBase is Test {
 
     function _setMakeConfigFor(Market memory market, uint256 maxOfferSize) internal virtual;
 
-    function _setGroupsFor(Market memory market, bytes32 buyGroup, bytes32 sellGroup)
-        internal virtual;
-
     // The host's controller freezer, not the admin.
     function _disableMake() internal virtual;
 
     function _authorizeRatifier(address ratifier_, bool authorized) internal virtual;
 
     function _cancelGroup(bytes32 group) internal virtual;
+
+    function _relayerCancelGroup(bytes32 group) internal virtual;
 
     function _relayerBuy(Offer memory offer, uint256 units, uint256 maxAssetsIn)
         internal virtual returns (uint256 assetsSpent);
@@ -223,10 +221,6 @@ abstract contract ControllerIntegrationBase is Test {
 
     function _setMakeConfig(uint256 maxOfferSize) internal {
         _setMakeConfigFor(_market(), maxOfferSize);
-    }
-
-    function _setGroups(bytes32 buyGroup, bytes32 sellGroup) internal {
-        _setGroupsFor(_market(), buyGroup, sellGroup);
     }
 
     function _buyKey() internal view returns (bytes32) {
@@ -394,7 +388,6 @@ abstract contract ControllerIntegrationBase is Test {
 
         _setMarketConfigFor(_marketB(), TICK_99, TICK_98, MAX_CONTINUOUS_FEE_CBPS);
         _setMakeConfigFor(_marketB(), LIMIT);
-        _setGroupsFor(_marketB(), B_BUY_GROUP, B_SELL_GROUP);
 
         _setRateLimit(_buyKeyFor(_marketBId()),  LIMIT);
         _setRateLimit(_sellKeyFor(_marketBId()), LIMIT);

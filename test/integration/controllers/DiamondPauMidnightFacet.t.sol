@@ -51,9 +51,6 @@ interface IDiamondMidnight {
 
     function midnight_setMakeConfig(Market memory market, uint256 maxOfferSize) external;
 
-    function midnight_setDesignatedGroups(bytes32 marketId, bytes32 buyGroup, bytes32 sellGroup)
-        external;
-
     function midnight_setRatifierAuthorization(address ratifier, bool authorized) external;
 
     function midnight_cancelOfferGroup(bytes32 group) external;
@@ -168,13 +165,6 @@ abstract contract DiamondPauMidnightFacetHost is ControllerIntegrationBase {
         _diamond().midnight_setMakeConfig(market, maxOfferSize);
     }
 
-    function _setGroupsFor(Market memory market, bytes32 buyGroup, bytes32 sellGroup)
-        internal override
-    {
-        vm.prank(admin);
-        _diamond().midnight_setDesignatedGroups(MidnightMath.toId(market), buyGroup, sellGroup);
-    }
-
     function _disableMake() internal override {
         vm.prank(midnightFreezer);
         _diamond().midnight_setMakeConfig(_market(), 0);
@@ -187,6 +177,11 @@ abstract contract DiamondPauMidnightFacetHost is ControllerIntegrationBase {
 
     function _cancelGroup(bytes32 group) internal override {
         vm.prank(midnightFreezer);
+        _diamond().midnight_cancelOfferGroup(group);
+    }
+
+    function _relayerCancelGroup(bytes32 group) internal override {
+        vm.prank(relayer);
         _diamond().midnight_cancelOfferGroup(group);
     }
 
@@ -251,12 +246,11 @@ contract DiamondPauMidnightFacetIntegrationTest is
 {
 
     function _hostSelectors()
-        internal pure override returns (bytes4 fundFill, bytes4 isCallbackAllowed, bytes4 groups)
+        internal pure override returns (bytes4 fundFill, bytes4 isCallbackAllowed)
     {
         return (
             IDiamondMidnightController.midnight_fundFill.selector,
-            IDiamondMidnightController.midnight_isCallbackAllowed.selector,
-            IDiamondMidnightController.midnight_getDesignatedGroups.selector
+            IDiamondMidnightController.midnight_isCallbackAllowed.selector
         );
     }
 

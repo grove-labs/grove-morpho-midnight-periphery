@@ -177,28 +177,67 @@ abstract contract ControllerSafetyScenarios is ControllerIntegrationBase {
     /*** Groups                                                                                 ***/
     /**********************************************************************************************/
 
-    function test_groups_redesignationRetiresOldOffers() external {
-        bytes32 newBuyGroup = keccak256("new-buy-group");
+    function test_groups_ratifierAcceptsOffersInAnyGroup() external {
+        Offer memory buyInSellGroup = _buyOffer(BUY_TICK);
+        Offer memory buyInZeroGroup = _buyOffer(BUY_TICK);
+        Offer memory sellInBuyGroup = _sellOffer(TICK_99);
 
-        _setGroups(newBuyGroup, SELL_GROUP);
+        buyInSellGroup.group = SELL_GROUP;
+        buyInZeroGroup.group = bytes32(0);
+        sellInBuyGroup.group = BUY_GROUP;
 
-        _expectRatifierRevert(_buyOffer(BUY_TICK), borrower, MidnightRatifier.WrongGroup.selector);
+        _take(buyInSellGroup, FILL_UNITS, borrower);
+        _take(buyInZeroGroup, FILL_UNITS, borrower);
+        _take(sellInBuyGroup, FILL_UNITS, lender);
+
+        assertEq(_credit(proxy), FILL_UNITS);
+    }
+
+    function testFuzz_groups_ratifierAcceptsAnyGroup(bytes32 group, bool buy) external {
+        if (!buy) _buyIn(FILL_UNITS);
+
+        Offer memory offer = buy ? _buyOffer(BUY_TICK) : _sellOffer(TICK_99);
+
+        offer.group = group;
+
+        _take(offer, FILL_UNITS, buy ? borrower : lender);
+
+        assertEq(_credit(proxy), buy ? FILL_UNITS : 0);
+    }
+
+    function testFuzz_groups_relayerCancelsAnyGroup(bytes32 group) external {
+        _assertCancelRetiresGroup(group, true);
+    }
+
+    function testFuzz_groups_freezerCancelsAnyGroup(bytes32 group) external {
+        _assertCancelRetiresGroup(group, false);
+    }
+
+    function _assertCancelRetiresGroup(bytes32 group, bool byRelayer) internal {
+        vm.assume(group != BUY_GROUP);
 
         Offer memory offer = _buyOffer(BUY_TICK);
 
-        offer.group = newBuyGroup;
+        offer.group = group;
 
         _take(offer, FILL_UNITS, borrower);
 
-        assertEq(_credit(proxy), FILL_UNITS);
+        if (byRelayer) _relayerCancelGroup(group);
+        else           _cancelGroup(group);
+
+        _expectTakeRevert(
+            offer, FILL_UNITS, borrower, abi.encodeWithSelector(IMidnight.ConsumedUnits.selector)
+        );
+
+        _buyIn(FILL_UNITS);
+
+        assertEq(_credit(proxy), 2 * FILL_UNITS);
     }
 
     // Midnight tracks consumption per (maker, group), so a group shared across markets is
     // cancelled on all of them at once.
     function test_groups_sharedAcrossMarketsCancelTogether() external {
         _onboardMarketB();
-
-        _setGroupsFor(_marketB(), BUY_GROUP, SELL_GROUP);
 
         _setRateLimit(_strategyBuyKeyFor(address(strategy), _marketBId()), LIMIT);
 

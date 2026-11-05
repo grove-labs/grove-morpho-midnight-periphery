@@ -23,8 +23,6 @@ contract ConformanceController is IMidnightController {
         if (buy) require(loanToken.transferFrom(proxy, msg.sender, assets), "transfer-failed");
     }
 
-    function midnight_getDesignatedGroups(bytes32) external pure returns (DesignatedGroups memory) {}
-
     function midnight_isCallbackAllowed(bytes32, address, bool) external pure returns (bool) {
         return true;
     }

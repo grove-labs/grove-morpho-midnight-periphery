@@ -60,8 +60,6 @@ interface IAlmForeignController is IAccessControlLike {
 
     function setMidnightMakeConfig(bytes32 marketId, uint256 maxOfferSize) external;
 
-    function setMidnightGroups(bytes32 marketId, bytes32 buyGroup, bytes32 sellGroup) external;
-
     function setMidnightRatifierAuthorization(address ratifier, bool authorized) external;
 
     function cancelMidnightOfferGroup(bytes32 group) external;
@@ -157,13 +155,6 @@ abstract contract AlmForeignControllerHost is ControllerIntegrationBase {
         _fc().setMidnightMakeConfig(MidnightMath.toId(market), maxOfferSize);
     }
 
-    function _setGroupsFor(Market memory market, bytes32 buyGroup, bytes32 sellGroup)
-        internal override
-    {
-        vm.prank(admin);
-        _fc().setMidnightGroups(MidnightMath.toId(market), buyGroup, sellGroup);
-    }
-
     function _disableMake() internal override {
         vm.prank(controllerFreezer);
         _fc().setMidnightMakeConfig(_marketId(), 0);
@@ -176,6 +167,11 @@ abstract contract AlmForeignControllerHost is ControllerIntegrationBase {
 
     function _cancelGroup(bytes32 group) internal override {
         vm.prank(controllerFreezer);
+        _fc().cancelMidnightOfferGroup(group);
+    }
+
+    function _relayerCancelGroup(bytes32 group) internal override {
+        vm.prank(relayer);
         _fc().cancelMidnightOfferGroup(group);
     }
 
@@ -242,12 +238,11 @@ contract AlmForeignControllerIntegrationTest is
 {
 
     function _hostSelectors()
-        internal pure override returns (bytes4 fundFill, bytes4 isCallbackAllowed, bytes4 groups)
+        internal pure override returns (bytes4 fundFill, bytes4 isCallbackAllowed)
     {
         return (
             ForeignController.midnight_fundFill.selector,
-            ForeignController.midnight_isCallbackAllowed.selector,
-            ForeignController.midnight_getDesignatedGroups.selector
+            ForeignController.midnight_isCallbackAllowed.selector
         );
     }
 

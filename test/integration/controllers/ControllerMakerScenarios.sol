@@ -23,12 +23,6 @@ abstract contract ControllerMakerScenarios is ControllerIntegrationBase {
     /**********************************************************************************************/
 
     function test_wiring() external view {
-        IMidnightController.DesignatedGroups memory groups =
-            IMidnightController(controller).midnight_getDesignatedGroups(_marketId());
-
-        assertEq(groups.buyGroup,  BUY_GROUP);
-        assertEq(groups.sellGroup, SELL_GROUP);
-
         assertTrue(
             IMidnightController(controller).midnight_isCallbackAllowed(
                 _marketId(), address(strategy), true

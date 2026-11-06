@@ -69,7 +69,6 @@ contract MidnightRatifierTestBase is Test {
 
         marketMaturity = block.timestamp + 180 days;
 
-        _setMaxOfferSize(_marketId(), MAX_OFFER_SIZE);
         _setMaxBuyTick(_marketId(), TICK_99);
 
         rateLimits.setRateLimitData(controller.getBuyRateLimitKey(_marketId()),  MAX_OFFER_SIZE);
@@ -96,17 +95,6 @@ contract MidnightRatifierTestBase is Test {
         _onboard(marketId, callback, false, onboarded);
     }
 
-    function _setMaxOfferSize(bytes32 marketId, uint256 maxOfferSize) internal {
-        controller.setMakeConfig(
-            marketId,
-            MockMidnightController.MakeConfig({
-                maxOfferSize : maxOfferSize,
-                maturity     : uint64(marketMaturity),
-                loanToken    : loanToken
-            })
-        );
-    }
-
     function _setMaxBuyTick(bytes32 marketId, uint16 maxBuyTick) internal {
         controller.setMarketConfig(
             marketId,
@@ -116,7 +104,10 @@ contract MidnightRatifierTestBase is Test {
                 minBuyYield      : 0,
                 maxSellYield     : 0,
                 maxContinuousFee : 0,
-                maxLossFactor    : 0
+                maxLossFactor    : 0,
+                maxMakeOfferSize : uint128(MAX_OFFER_SIZE),
+                maturity         : uint64(marketMaturity),
+                loanToken        : loanToken
             })
         );
     }
@@ -847,7 +838,7 @@ contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
     }
 
     function test_isRatified_makeDisabled() external {
-        _setMaxOfferSize(_marketId(), 0);
+        controller.disableMake(_marketId());
 
         _assertRejected(_buyOffer(),  MidnightRatifier.CallbackNotAllowed.selector);
         _assertRejected(_sellOffer(), MidnightRatifier.CallbackNotAllowed.selector);

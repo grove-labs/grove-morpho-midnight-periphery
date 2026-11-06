@@ -25,12 +25,6 @@ interface IMidnightLike {
 // must approve this contract for the loan token. The sell floor reads only the reported fee.
 contract MockMidnightController is IMidnightController, ReentrancyGuard {
 
-    struct MakeConfig {
-        uint256 maxOfferSize;
-        uint64  maturity;
-        address loanToken;
-    }
-
     struct MarketConfig {
         uint16  maxBuyTick;
         uint16  minSellTick;
@@ -38,6 +32,9 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
         uint16  maxSellYield;
         uint16  maxContinuousFee;
         uint128 maxLossFactor;
+        uint128 maxMakeOfferSize;
+        uint64  maturity;
+        address loanToken;
     }
 
     bytes32 public constant LIMIT_MIDNIGHT_BUY           = keccak256("LIMIT_MIDNIGHT_BUY");
@@ -51,7 +48,6 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
     MockRateLimits public immutable rateLimits;
 
     mapping(bytes32 => MarketConfig) internal _marketConfigs;
-    mapping(bytes32 => MakeConfig)   internal _makeConfigs;
 
     constructor(address proxy_, address midnight_, MockRateLimits rateLimits_) {
         proxy      = proxy_;
@@ -63,8 +59,12 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
         _marketConfigs[marketId] = config;
     }
 
-    function setMakeConfig(bytes32 marketId, MakeConfig memory config) external {
-        _makeConfigs[marketId] = config;
+    function disableMake(bytes32 marketId) external {
+        _marketConfigs[marketId].maxMakeOfferSize = 0;
+    }
+
+    function getMarketConfig(bytes32 marketId) external view returns (MarketConfig memory) {
+        return _marketConfigs[marketId];
     }
 
     function midnight_fundFill(
@@ -77,28 +77,29 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
         external
         nonReentrant
     {
-        MakeConfig memory makeConfig = _makeConfigs[marketId];
+        MarketConfig memory config = _marketConfigs[marketId];
 
-        require(makeConfig.maxOfferSize != 0,      "MockMidnightController/make-not-enabled");
+        require(config.maxMakeOfferSize != 0,      "MockMidnightController/make-not-enabled");
         require(assets != 0,                       "MockMidnightController/zero-assets");
         require(units  != 0,                       "MockMidnightController/zero-units");
-        require(assets <= makeConfig.maxOfferSize, "MockMidnightController/offer-size-too-large");
+        require(assets <= config.maxMakeOfferSize, "MockMidnightController/offer-size-too-large");
 
         if (buy) {
+            uint256 continuousFee = IMidnightLike(midnight).continuousFee(marketId);
+
             require(
-                IMidnightLike(midnight).continuousFee(marketId)
-                    <= continuousFeeCeiling(marketId),
+                continuousFee <= continuousFeeCeiling(marketId),
                 "MockMidnightController/continuous-fee-too-high"
             );
             require(
-                assets * MidnightPricing.WAD <= units * maxFillPrice(marketId),
+                assets * MidnightPricing.WAD <= units * _maxFillPrice(marketId, continuousFee),
                 "MockMidnightController/fill-price-too-high"
             );
 
             rateLimits.decrease(getStrategyBuyRateLimitKey(msg.sender, marketId), assets);
             rateLimits.decrease(getBuyRateLimitKey(marketId),                     assets);
 
-            IERC20(makeConfig.loanToken).transferFrom(proxy, msg.sender, assets);
+            IERC20(config.loanToken).transferFrom(proxy, msg.sender, assets);
         } else {
             uint256 floor = minSellFillPrice(marketId, units, pendingFee);
 
@@ -122,18 +123,8 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
         return MidnightPricing.continuousFeePerSecond(_marketConfigs[marketId].maxContinuousFee);
     }
 
-    function maxFillPrice(bytes32 marketId) public view returns (uint256 bound) {
-        MarketConfig memory config = _marketConfigs[marketId];
-
-        bound = MidnightPricing.tickToPrice(config.maxBuyTick);
-
-        uint256 yieldBound = MidnightPricing.maxBuyPrice(
-            config.minBuyYield,
-            _timeToMaturity(marketId),
-            continuousFeeCeiling(marketId)
-        );
-
-        if (yieldBound < bound) bound = yieldBound;
+    function maxFillPrice(bytes32 marketId) public view returns (uint256) {
+        return _maxFillPrice(marketId, IMidnightLike(midnight).continuousFee(marketId));
     }
 
     function minSellFillPrice(bytes32 marketId, uint256 units, uint256 pendingFee)
@@ -178,9 +169,11 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
     function midnight_isCallbackAllowed(bytes32 marketId, address callback, bool buy)
         external view returns (bool)
     {
-        if (callback == address(0))                    return false;
-        if (_makeConfigs[marketId].maxOfferSize == 0) return false;
-        if (buy && _marketConfigs[marketId].maxBuyTick == 0) return false;
+        MarketConfig storage config = _marketConfigs[marketId];
+
+        if (callback == address(0))        return false;
+        if (config.maxMakeOfferSize == 0)  return false;
+        if (buy && config.maxBuyTick == 0) return false;
 
         bytes32 strategyKey = buy
             ? getStrategyBuyRateLimitKey(callback, marketId)
@@ -192,8 +185,26 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
             && rateLimits.getRateLimitData(marketKey).maxAmount   != 0;
     }
 
+    function _maxFillPrice(bytes32 marketId, uint256 continuousFee)
+        internal
+        view
+        returns (uint256 bound)
+    {
+        MarketConfig memory config = _marketConfigs[marketId];
+
+        bound = MidnightPricing.tickToPrice(config.maxBuyTick);
+
+        uint256 yieldBound = MidnightPricing.maxBuyPrice(
+            config.minBuyYield,
+            _timeToMaturity(marketId),
+            continuousFee
+        );
+
+        if (yieldBound < bound) bound = yieldBound;
+    }
+
     function _timeToMaturity(bytes32 marketId) internal view returns (uint256) {
-        uint64 maturity = _makeConfigs[marketId].maturity;
+        uint64 maturity = _marketConfigs[marketId].maturity;
 
         return maturity > block.timestamp ? maturity - block.timestamp : 0;
     }

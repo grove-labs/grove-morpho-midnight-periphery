@@ -297,7 +297,7 @@ must name the same `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` and `MIDNIGHT_CONTROLL
 The scripts only deploy. Everything else comes in the spell, configured as each host's doc
 describes: ALM `MIDNIGHT.md` ("Admin configuration" and "Rate-limit model") and diamond-pau
 `docs/MIDNIGHT_INTEGRATION.md` ("Configuration (before first trade)" and "Enabling maker mode on a
-market"). The order is: the market config and market keys, the make config (`maxOfferSize`), the
+market"). The order is: the market config (with `maxMakeOfferSize`) and market keys, the
 strategy keys, the ratifier's `FREEZER_ROLE` and `MANAGER_ROLE` grants, on
 diamond-pau the `MIDNIGHT_FREEZER_ROLE` grant in `AccessControls` (role id
 `0x734f97facdc17c5a0364162ede289ef3fc7501314999442287d4c3f97235a585`, not the ALM's

@@ -37,13 +37,15 @@ abstract contract ControllerIntegrationBase is Test {
         uint256         units
     );
 
+    event MidnightMakeDisabled(bytes32 indexed marketId);
+
     uint256 internal constant WAD = 1e18;
 
     uint256 internal constant LLTV               = 0.77e18;
     uint256 internal constant LIQUIDATION_CURSOR = 0.3e18;
 
-    // Prices: TICK_98 ~0.98, BUY_TICK ~0.990 (just under the minimum-yield ceiling),
-    // TICK_99 ~0.994. All are multiples of the default tick spacing.
+    // Prices: TICK_98 ~0.98, BUY_TICK ~0.990 (below both buy bounds at any live fee up to the
+    // configured ceiling), TICK_99 ~0.994. All are multiples of the default tick spacing.
     uint16 internal constant TICK_98  = 4152;
     uint16 internal constant BUY_TICK = 4292;
     uint16 internal constant TICK_99  = 4384;
@@ -132,7 +134,6 @@ abstract contract ControllerIntegrationBase is Test {
         ratifier.grantRole(freezerRole, freezer);
 
         _setMarketConfig(TICK_99, TICK_98, MAX_CONTINUOUS_FEE_CBPS);
-        _setMakeConfig(LIMIT);
         _authorizeRatifier(address(ratifier), true);
 
         _setRateLimit(_buyKey(),    LIMIT);
@@ -168,17 +169,19 @@ abstract contract ControllerIntegrationBase is Test {
     function _deployController()
         internal virtual returns (address controller_, address proxy_, address rateLimits_);
 
-    function _setMarketConfigFor(
+    function _setMarketConfigAs(
+        address       caller,
         Market memory market,
         uint16        maxBuyTick,
         uint16        minSellTick,
-        uint16        maxContinuousFee
+        uint16        maxContinuousFee,
+        uint256       maxMakeOfferSize
     ) internal virtual;
 
-    function _setMakeConfigFor(Market memory market, uint256 maxOfferSize) internal virtual;
+    function _disableMakeAs(address caller, bytes32 marketId) internal virtual;
 
     // The host's controller freezer, not the admin.
-    function _disableMake() internal virtual;
+    function _makeFreezer() internal view virtual returns (address);
 
     function _authorizeRatifier(address ratifier_, bool authorized) internal virtual;
 
@@ -213,14 +216,34 @@ abstract contract ControllerIntegrationBase is Test {
     /*** Helpers                                                                                ***/
     /**********************************************************************************************/
 
+    function _setMarketConfigFor(
+        Market memory market,
+        uint16        maxBuyTick,
+        uint16        minSellTick,
+        uint16        maxContinuousFee,
+        uint256       maxMakeOfferSize
+    )
+        internal
+    {
+        _setMarketConfigAs(
+            admin, market, maxBuyTick, minSellTick, maxContinuousFee, maxMakeOfferSize
+        );
+    }
+
     function _setMarketConfig(uint16 maxBuyTick, uint16 minSellTick, uint16 maxContinuousFee)
         internal
     {
-        _setMarketConfigFor(_market(), maxBuyTick, minSellTick, maxContinuousFee);
+        _setMarketConfigFor(_market(), maxBuyTick, minSellTick, maxContinuousFee, LIMIT);
     }
 
-    function _setMakeConfig(uint256 maxOfferSize) internal {
-        _setMakeConfigFor(_market(), maxOfferSize);
+    function _setMaxMakeOfferSize(uint256 maxMakeOfferSize) internal {
+        _setMarketConfigFor(
+            _market(), TICK_99, TICK_98, MAX_CONTINUOUS_FEE_CBPS, maxMakeOfferSize
+        );
+    }
+
+    function _disableMake() internal {
+        _disableMakeAs(_makeFreezer(), _marketId());
     }
 
     function _buyKey() internal view returns (bytes32) {
@@ -386,8 +409,7 @@ abstract contract ControllerIntegrationBase is Test {
     function _onboardMarketB() internal {
         IMidnightStructs(midnight).touchMarket(_marketB());
 
-        _setMarketConfigFor(_marketB(), TICK_99, TICK_98, MAX_CONTINUOUS_FEE_CBPS);
-        _setMakeConfigFor(_marketB(), LIMIT);
+        _setMarketConfigFor(_marketB(), TICK_99, TICK_98, MAX_CONTINUOUS_FEE_CBPS, LIMIT);
 
         _setRateLimit(_buyKeyFor(_marketBId()),  LIMIT);
         _setRateLimit(_sellKeyFor(_marketBId()), LIMIT);

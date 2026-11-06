@@ -19,8 +19,6 @@ import { MidnightLib } from "lib/grove-alm-controller/src/libraries/MidnightLib.
 
 import { Market, Offer } from "../../../src/interfaces/MidnightTypes.sol";
 
-import { MidnightMath } from "../../../src/libraries/MidnightMath.sol";
-
 import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
 
 import { ControllerCallbackScenarios } from "./ControllerCallbackScenarios.sol";
@@ -49,16 +47,17 @@ interface IAlmForeignController is IAccessControlLike {
     function RELAYER() external view returns (bytes32);
 
     function setMidnightMarketConfig(
-        bytes32 marketId,
-        uint16  maxBuyTick,
-        uint16  minSellTick,
-        uint16  minBuyYield,
-        uint16  maxSellYield,
-        uint16  maxContinuousFee,
-        uint128 maxLossFactor
+        Market memory market,
+        uint16        maxBuyTick,
+        uint16        minSellTick,
+        uint16        minBuyYield,
+        uint16        maxSellYield,
+        uint16        maxContinuousFee,
+        uint128       maxLossFactor,
+        uint256       maxMakeOfferSize
     ) external;
 
-    function setMidnightMakeConfig(bytes32 marketId, uint256 maxOfferSize) external;
+    function disableMidnightMake(bytes32 marketId) external;
 
     function setMidnightRatifierAuthorization(address ratifier, bool authorized) external;
 
@@ -130,34 +129,36 @@ abstract contract AlmForeignControllerHost is ControllerIntegrationBase {
         return IAlmForeignController(controller);
     }
 
-    function _setMarketConfigFor(
+    function _setMarketConfigAs(
+        address       caller,
         Market memory market,
         uint16        maxBuyTick,
         uint16        minSellTick,
-        uint16        maxContinuousFee
+        uint16        maxContinuousFee,
+        uint256       maxMakeOfferSize
     )
         internal override
     {
-        vm.prank(admin);
+        vm.prank(caller);
         _fc().setMidnightMarketConfig(
-            MidnightMath.toId(market),
+            market,
             maxBuyTick,
             minSellTick,
             MIN_BUY_YIELD,
             MAX_SELL_YIELD,
             maxContinuousFee,
-            0
+            0,
+            maxMakeOfferSize
         );
     }
 
-    function _setMakeConfigFor(Market memory market, uint256 maxOfferSize) internal override {
-        vm.prank(admin);
-        _fc().setMidnightMakeConfig(MidnightMath.toId(market), maxOfferSize);
+    function _disableMakeAs(address caller, bytes32 marketId) internal override {
+        vm.prank(caller);
+        _fc().disableMidnightMake(marketId);
     }
 
-    function _disableMake() internal override {
-        vm.prank(controllerFreezer);
-        _fc().setMidnightMakeConfig(_marketId(), 0);
+    function _makeFreezer() internal view override returns (address) {
+        return controllerFreezer;
     }
 
     function _authorizeRatifier(address ratifier_, bool authorized) internal override {

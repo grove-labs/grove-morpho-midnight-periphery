@@ -26,8 +26,6 @@ import { IRateLimits }     from "diamond-pau/interfaces/IRateLimits.sol";
 
 import { Market, Offer } from "../../../src/interfaces/MidnightTypes.sol";
 
-import { MidnightMath } from "../../../src/libraries/MidnightMath.sol";
-
 import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
 
 import { ControllerCallbackScenarios } from "./ControllerCallbackScenarios.sol";
@@ -40,16 +38,17 @@ import { ControllerSafetyScenarios } from "./ControllerSafetyScenarios.sol";
 interface IDiamondMidnight {
 
     function midnight_setMarketConfig(
-        bytes32 marketId,
-        uint16  maxBuyTick,
-        uint16  minSellTick,
-        uint16  minBuyYield,
-        uint16  maxSellYield,
-        uint16  maxContinuousFee,
-        uint128 maxLossFactor
+        Market memory market,
+        uint16        maxBuyTick,
+        uint16        minSellTick,
+        uint16        minBuyYield,
+        uint16        maxSellYield,
+        uint16        maxContinuousFee,
+        uint128       maxLossFactor,
+        uint256       maxMakeOfferSize
     ) external;
 
-    function midnight_setMakeConfig(Market memory market, uint256 maxOfferSize) external;
+    function midnight_disableMake(bytes32 marketId) external;
 
     function midnight_setRatifierAuthorization(address ratifier, bool authorized) external;
 
@@ -140,34 +139,36 @@ abstract contract DiamondPauMidnightFacetHost is ControllerIntegrationBase {
         return IDiamondMidnight(controller);
     }
 
-    function _setMarketConfigFor(
+    function _setMarketConfigAs(
+        address       caller,
         Market memory market,
         uint16        maxBuyTick,
         uint16        minSellTick,
-        uint16        maxContinuousFee
+        uint16        maxContinuousFee,
+        uint256       maxMakeOfferSize
     )
         internal override
     {
-        vm.prank(admin);
+        vm.prank(caller);
         _diamond().midnight_setMarketConfig(
-            MidnightMath.toId(market),
+            market,
             maxBuyTick,
             minSellTick,
             MIN_BUY_YIELD,
             MAX_SELL_YIELD,
             maxContinuousFee,
-            0
+            0,
+            maxMakeOfferSize
         );
     }
 
-    function _setMakeConfigFor(Market memory market, uint256 maxOfferSize) internal override {
-        vm.prank(admin);
-        _diamond().midnight_setMakeConfig(market, maxOfferSize);
+    function _disableMakeAs(address caller, bytes32 marketId) internal override {
+        vm.prank(caller);
+        _diamond().midnight_disableMake(marketId);
     }
 
-    function _disableMake() internal override {
-        vm.prank(midnightFreezer);
-        _diamond().midnight_setMakeConfig(_market(), 0);
+    function _makeFreezer() internal view override returns (address) {
+        return midnightFreezer;
     }
 
     function _authorizeRatifier(address ratifier_, bool authorized) internal override {
@@ -286,12 +287,14 @@ contract DiamondPauMidnightFacetIntegrationTest is
         );
 
         vm.expectRevert(notAdmin);
-        vm.prank(midnightFreezer);
-        _diamond().midnight_setMakeConfig(_market(), 1);
+        _setMarketConfigAs(
+            midnightFreezer, _market(), TICK_99, TICK_98, MAX_CONTINUOUS_FEE_CBPS, 1
+        );
 
         vm.expectRevert(notAdmin);
-        vm.prank(midnightFreezer);
-        _diamond().midnight_setMakeConfig(_market(), LIMIT);
+        _setMarketConfigAs(
+            midnightFreezer, _market(), TICK_99, TICK_98, MAX_CONTINUOUS_FEE_CBPS, LIMIT
+        );
 
         assertFalse(IDiamondMidnightController(controller).midnight_isCallbackAllowed(
             _marketId(), address(strategy), true
@@ -300,7 +303,7 @@ contract DiamondPauMidnightFacetIntegrationTest is
             _marketId(), address(strategy), false
         ));
 
-        _setMakeConfig(LIMIT);
+        _setMaxMakeOfferSize(LIMIT);
 
         _buyIn(FILL_UNITS);
 

@@ -90,6 +90,67 @@ abstract contract ControllerSafetyScenarios is ControllerIntegrationBase {
         );
     }
 
+    function test_disableMake_freezerCannotCallTheSetter() external {
+        bytes memory notAdmin = abi.encodeWithSelector(
+            IAccessControl.AccessControlUnauthorizedAccount.selector, _makeFreezer(), bytes32(0)
+        );
+
+        vm.expectRevert(notAdmin);
+        _setMarketConfigAs(
+            _makeFreezer(), _market(), TICK_99, TICK_98, MAX_CONTINUOUS_FEE_CBPS, 0
+        );
+
+        vm.expectRevert(notAdmin);
+        _setMarketConfigAs(
+            _makeFreezer(), _market(), TICK_99, TICK_98, MAX_CONTINUOUS_FEE_CBPS, LIMIT
+        );
+
+        _buyIn(FILL_UNITS);
+
+        _disableMake();
+
+        vm.expectRevert(notAdmin);
+        _setMarketConfigAs(
+            _makeFreezer(), _market(), TICK_99, TICK_98, MAX_CONTINUOUS_FEE_CBPS, LIMIT
+        );
+
+        assertFalse(IMidnightController(controller).midnight_isCallbackAllowed(
+            _marketId(), address(strategy), true
+        ));
+    }
+
+    function test_disableMake_isIdempotent() external {
+        vm.expectEmit(controller);
+        emit MidnightMakeDisabled(_marketId());
+        _disableMake();
+
+        vm.expectEmit(controller);
+        emit MidnightMakeDisabled(_marketId());
+        _disableMake();
+
+        _expectRatifierRevert(
+            _buyOffer(BUY_TICK), borrower, MidnightRatifier.CallbackNotAllowed.selector
+        );
+
+        _setMaxMakeOfferSize(LIMIT);
+
+        _buyIn(FILL_UNITS);
+
+        assertEq(_credit(proxy), FILL_UNITS);
+    }
+
+    function test_disableMake_unconfiguredMarket() external {
+        bytes32 marketId = keccak256("unconfigured-market");
+
+        vm.expectEmit(controller);
+        emit MidnightMakeDisabled(marketId);
+        _disableMakeAs(_makeFreezer(), marketId);
+
+        _buyIn(FILL_UNITS);
+
+        assertEq(_credit(proxy), FILL_UNITS);
+    }
+
     /**********************************************************************************************/
     /*** Offer shape                                                                            ***/
     /**********************************************************************************************/
@@ -123,7 +184,7 @@ abstract contract ControllerSafetyScenarios is ControllerIntegrationBase {
     function test_offer_aboveMaxOfferSize() external {
         _buyIn(FILL_UNITS);
 
-        _setMakeConfig(FILL_UNITS / 2);
+        _setMaxMakeOfferSize(FILL_UNITS / 2);
 
         _expectTakeRevert(_buyOffer(BUY_TICK), FILL_UNITS, borrower, _err("offer-size-too-large"));
         _expectTakeRevert(_sellOffer(TICK_99), FILL_UNITS, lender,   _err("offer-size-too-large"));

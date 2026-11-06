@@ -312,6 +312,48 @@ abstract contract ControllerMakerScenarios is ControllerIntegrationBase {
         );
     }
 
+    function test_makerBuy_yieldBoundUsesTheLiveFee() external {
+        uint256 ceilingFee = MidnightPricing.continuousFeePerSecond(MAX_CONTINUOUS_FEE_CBPS);
+        uint256 liveFee    = MidnightPricing.continuousFeePerSecond(MAX_CONTINUOUS_FEE_CBPS / 2);
+
+        IMidnight(midnight).setMarketContinuousFee(_marketId(), liveFee);
+
+        uint256 timeToMaturity = marketMaturity - block.timestamp;
+
+        uint256 ceilingBound = MidnightPricing.maxBuyPrice(MIN_BUY_YIELD, timeToMaturity, ceilingFee);
+        uint256 liveBound    = MidnightPricing.maxBuyPrice(MIN_BUY_YIELD, timeToMaturity, liveFee);
+
+        assertLt(liveBound, MidnightPricing.tickToPrice(TICK_99));
+
+        uint256 tick = BUY_TICK;
+
+        while (MidnightPricing.tickToPrice(tick) <= ceilingBound) tick += TICK_SPACING;
+
+        assertGt(MidnightPricing.tickToPrice(tick), ceilingBound);
+        assertLe(MidnightPricing.tickToPrice(tick), liveBound);
+
+        _take(_buyOffer(tick), FILL_UNITS, borrower);
+
+        assertEq(_credit(proxy), FILL_UNITS);
+
+        uint256 assetsAtBound = FILL_UNITS * liveBound / WAD;
+
+        vm.prank(address(strategy));
+        IMidnightController(controller).midnight_fundFill(
+            _marketId(), true, assetsAtBound, FILL_UNITS, 0
+        );
+
+        vm.expectRevert(_err("fill-price-too-high"));
+        vm.prank(address(strategy));
+        IMidnightController(controller).midnight_fundFill(
+            _marketId(), true, assetsAtBound + 1, FILL_UNITS, 0
+        );
+
+        IMidnight(midnight).setMarketContinuousFee(_marketId(), ceilingFee);
+
+        _expectTakeRevert(_buyOffer(tick), FILL_UNITS, borrower, _err("fill-price-too-high"));
+    }
+
     function test_makerSell_priceBelowControllerFloor() external {
         _buyIn(FILL_UNITS);
 

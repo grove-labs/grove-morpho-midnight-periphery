@@ -30,8 +30,9 @@ contract MidnightMakerIntegrationTestBase is Test {
     uint256 internal constant LLTV               = 0.77e18;
     uint256 internal constant LIQUIDATION_CURSOR = 0.3e18;
 
-    // Prices: LOW_TICK ~0.94, TICK_98 ~0.98, BUY_TICK ~0.990 (just under the minimum-yield
-    // ceiling), TICK_99 ~0.994. All are multiples of the default tick spacing.
+    // Prices: LOW_TICK ~0.94, TICK_98 ~0.98, BUY_TICK ~0.990 (below both buy bounds at any live
+    // fee up to the configured ceiling), TICK_99 ~0.994. All are multiples of the default tick
+    // spacing.
     uint16 internal constant LOW_TICK = 3920;
     uint16 internal constant TICK_98  = 4152;
     uint16 internal constant BUY_TICK = 4292;
@@ -108,14 +109,6 @@ contract MidnightMakerIntegrationTestBase is Test {
 
         _setMarketConfig(TICK_99, TICK_98, MAX_CONTINUOUS_FEE_CBPS);
 
-        controller.setMakeConfig(
-            _marketId(),
-            MockMidnightController.MakeConfig({
-                maxOfferSize : LIMIT,
-                maturity     : uint64(marketMaturity),
-                loanToken    : address(loanToken)
-            })
-        );
         rateLimits.setRateLimitData(_strategyBuyKey(),  LIMIT);
         rateLimits.setRateLimitData(_strategySellKey(), LIMIT);
         rateLimits.setRateLimitData(_buyKey(),          LIMIT);
@@ -202,7 +195,10 @@ contract MidnightMakerIntegrationTestBase is Test {
                 minBuyYield      : MIN_BUY_YIELD,
                 maxSellYield     : MAX_SELL_YIELD,
                 maxContinuousFee : maxContinuousFee,
-                maxLossFactor    : 0
+                maxLossFactor    : 0,
+                maxMakeOfferSize : uint128(LIMIT),
+                maturity         : uint64(marketMaturity),
+                loanToken        : address(loanToken)
             })
         );
     }
@@ -398,6 +394,50 @@ contract MidnightMakerBuyIntegrationTests is MidnightMakerIntegrationTestBase {
             FILL_UNITS,
             borrower,
             bytes("MockMidnightController/continuous-fee-too-high")
+        );
+    }
+
+    function test_makerBuy_yieldBoundUsesTheLiveFee() external {
+        uint256 ceilingFee = MidnightPricing.continuousFeePerSecond(MAX_CONTINUOUS_FEE_CBPS);
+        uint256 liveFee    = MidnightPricing.continuousFeePerSecond(MAX_CONTINUOUS_FEE_CBPS / 2);
+
+        IMidnight(midnight).setMarketContinuousFee(_marketId(), liveFee);
+
+        uint256 ceilingBound =
+            MidnightPricing.maxBuyPrice(MIN_BUY_YIELD, _timeToMaturity(), ceilingFee);
+        uint256 liveBound =
+            MidnightPricing.maxBuyPrice(MIN_BUY_YIELD, _timeToMaturity(), liveFee);
+
+        assertLt(liveBound, MidnightPricing.tickToPrice(TICK_99));
+        assertEq(controller.maxFillPrice(_marketId()), liveBound);
+
+        uint256 tick = BUY_TICK;
+
+        while (MidnightPricing.tickToPrice(tick) <= ceilingBound) tick += 4;
+
+        assertGt(MidnightPricing.tickToPrice(tick), ceilingBound);
+        assertLe(MidnightPricing.tickToPrice(tick), liveBound);
+
+        _take(_buyOffer(tick), FILL_UNITS, borrower);
+
+        assertEq(_credit(proxy), FILL_UNITS);
+
+        uint256 assetsAtBound = FILL_UNITS * liveBound / WAD;
+
+        vm.prank(address(strategy));
+        controller.midnight_fundFill(_marketId(), true, assetsAtBound, FILL_UNITS, 0);
+
+        vm.prank(address(strategy));
+        vm.expectRevert("MockMidnightController/fill-price-too-high");
+        controller.midnight_fundFill(_marketId(), true, assetsAtBound + 1, FILL_UNITS, 0);
+
+        IMidnight(midnight).setMarketContinuousFee(_marketId(), ceilingFee);
+
+        _expectTakeRevert(
+            _buyOffer(tick),
+            FILL_UNITS,
+            borrower,
+            bytes("MockMidnightController/fill-price-too-high")
         );
     }
 
@@ -884,6 +924,52 @@ contract MidnightMakerCircuitBreakerIntegrationTests is MidnightMakerIntegration
         _take(offers[2], FILL_UNITS, borrower);
 
         assertEq(IMidnight(midnight).consumed(proxy, BUY_GROUP), 5 * FILL_UNITS);
+    }
+
+    function test_disableMake_stopsMakerBuysAndSells() external {
+        _buyIn(FILL_UNITS);
+
+        controller.disableMake(_marketId());
+
+        _expectTakeRevert(
+            _buyOffer(BUY_TICK),
+            FILL_UNITS,
+            borrower,
+            abi.encodeWithSelector(MidnightRatifier.CallbackNotAllowed.selector)
+        );
+        _expectTakeRevert(
+            _sellOffer(TICK_99),
+            FILL_UNITS,
+            lender,
+            abi.encodeWithSelector(MidnightRatifier.CallbackNotAllowed.selector)
+        );
+
+        vm.prank(address(strategy));
+        vm.expectRevert("MockMidnightController/make-not-enabled");
+        controller.midnight_fundFill(_marketId(), true, 1, 1, 0);
+
+        _setMarketConfig(TICK_99, TICK_98, MAX_CONTINUOUS_FEE_CBPS);
+
+        _take(_buyOffer(BUY_TICK), FILL_UNITS, borrower);
+
+        assertEq(_credit(proxy), 2 * FILL_UNITS);
+    }
+
+    function test_disableMake_zeroesOnlyMaxMakeOfferSizeAndIsIdempotent() external {
+        MockMidnightController.MarketConfig memory before = controller.getMarketConfig(_marketId());
+
+        assertEq(before.maxMakeOfferSize, LIMIT);
+
+        controller.disableMake(_marketId());
+        controller.disableMake(_marketId());
+
+        MockMidnightController.MarketConfig memory config = controller.getMarketConfig(_marketId());
+
+        assertEq(config.maxMakeOfferSize, 0);
+
+        config.maxMakeOfferSize = before.maxMakeOfferSize;
+
+        assertEq(abi.encode(config), abi.encode(before));
     }
 
     function test_freeze_stopsMakerSells() external {

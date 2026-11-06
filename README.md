@@ -97,7 +97,7 @@ strategy can redeploy them in the same callback.
 
 The role is the whole operator surface, not just the sequence the strategy runs: the strategy can
 spend every rate limit the role can, and only revoking the role ends that. Per fill, the outflow is
-at most the lowest of `maxOfferSize`, the strategy key and the market key for the direction; a
+at most the lowest of `maxMakeOfferSize`, the strategy key and the market key for the direction; a
 venue key binds only the amount the sequence sources through that venue.
 
 **Phase 3 design considerations.** These describe risks, not restrictions; which strategies phase
@@ -121,10 +121,11 @@ keyed strategy can still call it with no fill behind it: a fabricated buy can dr
 lower of the strategy buy key and the market buy key, and a fabricated sell only spends the sell
 budgets. If both buy keys are unlimited, which the guideline above rules out for the market key, a
 fabricated buy is bounded only by the proxy's loan-token balance. Neither a ratifier freeze nor a
-group cancel stops this. Zeroing a strategy's keys stops that strategy; zeroing `maxOfferSize` (by
-the FC `FREEZER` or admin on ALM, by the `MIDNIGHT_FREEZER_ROLE` holder or admin on diamond-pau)
-stops every strategy on that market, fabricated `fundFill` calls included, because it is
-`fundFill`'s first check.
+group cancel stops this. Zeroing a strategy's keys stops that strategy; zeroing `maxMakeOfferSize`
+(by the FC `FREEZER` with `disableMidnightMake` or the admin with `setMidnightMarketConfig` on ALM,
+by the `MIDNIGHT_FREEZER_ROLE` holder with `midnight_disableMake` or the admin with
+`midnight_setMarketConfig` on diamond-pau) stops every strategy on that market, fabricated
+`fundFill` calls included, because it is `fundFill`'s first check.
 
 ## Circuit breakers
 
@@ -147,10 +148,10 @@ of that token to the proxy.
 **Ratifier freeze.** The ratifier's `freeze()`, held by its `FREEZER_ROLE`, is the maker kill
 switch: it stops new ratified maker fills in both directions, and only the ratifier admin can
 `unfreeze()`.
-The ratifier freeze stops resting offers in every group, because Midnight calls `isRatified` on every fill; zeroing `maxOfferSize` stops one market; the rate limits and `maxOfferSize` stay the hard caps.
+The ratifier freeze stops resting offers in every group, because Midnight calls `isRatified` on every fill; zeroing `maxMakeOfferSize` stops one market; the rate limits and `maxMakeOfferSize` stay the hard caps.
 Each host, on each chain, has its own ratifier deployment bound to one proxy and one
 controller, and a freeze stops only that ratifier. It does not stop a keyed strategy calling
-`fundFill` directly. Zeroing that strategy's keys stops it; zeroing `maxOfferSize` also stops
+`fundFill` directly. Zeroing that strategy's keys stops it; zeroing `maxMakeOfferSize` also stops
 fabricated `fundFill` calls.
 
 ### One ratifier per proxy
@@ -174,41 +175,41 @@ authorized, so a breach of this rule cannot leave one live.
 
 1. Freeze every ratifier the affected proxy has authorized; under the rule above that is one.
 2. Then the host step:
-   - **ALM:** the FC `FREEZER` zeroes `maxOfferSize` on each affected market, cancels the
+   - **ALM:** the FC `FREEZER` calls `disableMidnightMake` on each affected market, cancels the
      groups the quoter uses, and calls `removeRelayer` for operator-role strategies. ALM has
      no proxy freeze, and removing relayers does not stop maker fills, because pass-through
      strategies hold no role.
-     Revoking the controller's `CONTROLLER` role on the ALMProxy also blocks `cancelMidnightOfferGroup`, for the FC `FREEZER` too, so zeroing `maxOfferSize` is the lever that still works then.
+     Revoking the controller's `CONTROLLER` role on the ALMProxy also blocks `cancelMidnightOfferGroup`, for the FC `FREEZER` too, so `disableMidnightMake` is the lever that still works then.
      A compromised quoter can sign offers in groups nobody has seen, so cancelling the groups the quoter uses does not retire them; the ratifier freezer calls `removeQuoter` on that key before any `unfreeze()`.
-   - **diamond-pau:** the `MIDNIGHT_FREEZER_ROLE` holder zeroes `maxOfferSize` on each affected
-     market or the admin deauthorizes the ratifier, and the `MIDNIGHT_FREEZER_ROLE` holder or an
+   - **diamond-pau:** the `MIDNIGHT_FREEZER_ROLE` holder calls `midnight_disableMake` on each
+     affected market or the admin deauthorizes the ratifier, and the `MIDNIGHT_FREEZER_ROLE` holder or an
      allocator cancels the groups the quoter uses, all before any proxy freeze. The proxy is the
      standard `ALMProxy` (`PAU_PROXY`), on which `PAU_CONTROLLER` holds `CONTROLLER`; a proxy
      freeze is the proxy admin revoking that role, a governance action. It stops maker buys but
      not maker sells, which move no proxy funds, and it blocks `midnight_cancelOfferGroup` and
      `midnight_setRatifierAuthorization`, which reach Midnight through the proxy.
-     `midnight_setMakeConfig(market, 0)` makes no proxy call, so the `MIDNIGHT_FREEZER_ROLE` holder can still zero `maxOfferSize` after a proxy freeze, which then stops maker sells.
+     `midnight_disableMake(marketId)` makes no proxy call, so the `MIDNIGHT_FREEZER_ROLE` holder can still disable making after a proxy freeze, which then stops maker sells.
      A compromised quoter can sign offers in groups nobody has seen, so cancelling the groups the quoter uses does not retire them; the ratifier freezer calls `removeQuoter` on that key before any `unfreeze()`.
 3. Governance zeroes the strategy keys and revokes any operator role a strategy holds.
 
 ### Strategy compromised
 
 A ratifier freeze does not stop a compromised strategy: it can call `midnight_fundFill` directly,
-with no fill behind it, until its keys or the market's `maxOfferSize` are zero.
-Strategy keys are hashes in `RateLimits` and cannot be listed on-chain, so keep each strategy's keyed markets on record off-chain; if the list is uncertain, zero every market whose latest `MidnightMakeConfigSet` has a non-zero `maxOfferSize`.
+with no fill behind it, until its keys or the market's `maxMakeOfferSize` are zero.
+Strategy keys are hashes in `RateLimits` and cannot be listed on-chain, so keep each strategy's keyed markets on record off-chain; if the list is uncertain, disable every market whose latest `MidnightMarketConfigSet` has a non-zero `maxMakeOfferSize` and no later `MidnightMakeDisabled`.
 Every lever is visible in the mempool, and a compromised strategy can draw the remaining buy budget in front of it, so send the freezer's and governance's transactions through a private relay.
 
 - **ALM:**
-  1. The FC `FREEZER` zeroes `maxOfferSize` on every market the strategy is keyed for, one call
-     per market. That stops fabricated `fundFill` calls on those markets, for every strategy.
-     Each call needs the full `marketId`.
+  1. The FC `FREEZER` calls `disableMidnightMake` on every market the strategy is keyed for, one
+     call per market. That stops fabricated `fundFill` calls on those markets, for every strategy.
+     Each call needs only the `marketId`.
   2. Governance zeroes the strategy's keys.
   3. For an operator-role strategy, the FC `FREEZER` calls `removeRelayer` on it.
 - **diamond-pau:**
-  1. The `MIDNIGHT_FREEZER_ROLE` holder zeroes `maxOfferSize` on every market the strategy is
-     keyed for, one call per market. That stops fabricated `midnight_fundFill` calls on those
+  1. The `MIDNIGHT_FREEZER_ROLE` holder calls `midnight_disableMake` on every market the strategy
+     is keyed for, one call per market. That stops fabricated `midnight_fundFill` calls on those
      markets, for every strategy.
-     Each call needs the full `Market` struct, which Midnight's `toMarket(marketId)` returns.
+     Each call needs only the `marketId`.
   2. Governance zeroes the strategy's keys.
   3. For an operator-role strategy, the `ALLOCATOR_ROLE` admin revokes the role in
      `AccessControls`, which ends the strategy's operator surface but not its
@@ -216,12 +217,8 @@ Every lever is visible in the mempool, and a compromised strategy can draw the r
 
 Both controllers give the Midnight freezer the same two levers:
 
-- **ALM:** The Midnight freezer (`FREEZER`) can disable making on a market by setting `maxOfferSize` to zero, which stops every strategy on that market, fabricated `fundFill` calls included; only the admin can set it back to a non-zero value. The Midnight freezer (`FREEZER`) can also cancel an offer group, which retires the group permanently.
-- **diamond-pau:** The Midnight freezer (`MIDNIGHT_FREEZER_ROLE` in `AccessControls`) can disable making on a market by setting `maxOfferSize` to zero, which stops every strategy on that market, fabricated `fundFill` calls included; only the admin can set it back to a non-zero value. The Midnight freezer (`MIDNIGHT_FREEZER_ROLE` in `AccessControls`) can also cancel an offer group, which retires the group permanently.
-
-On both hosts, zeroing `maxOfferSize` still reads the market from Midnight (`toMarket`). That is accepted: the
-Midnight singleton is immutable and market records are permanent, so the read cannot start
-failing.
+- **ALM:** The Midnight freezer (`FREEZER`) can disable making on a market with `disableMidnightMake(marketId)`, which sets `maxMakeOfferSize` to zero and changes nothing else; it reads nothing from Midnight and stops every strategy on that market, fabricated `fundFill` calls included. Only the admin can enable making again, through the market config setter. The Midnight freezer (`FREEZER`) can also cancel an offer group, which retires the group permanently.
+- **diamond-pau:** The Midnight freezer (`MIDNIGHT_FREEZER_ROLE` in `AccessControls`) can disable making on a market with `disableMake(marketId)`, which sets `maxMakeOfferSize` to zero and changes nothing else; it reads nothing from Midnight and stops every strategy on that market, fabricated `fundFill` calls included. Only the admin can enable making again, through the market config setter. The Midnight freezer (`MIDNIGHT_FREEZER_ROLE` in `AccessControls`) can also cancel an offer group, which retires the group permanently.
 
 Offer groups are tracked by Midnight per maker, not per market. Cancelling a group cancels it on
 every market whose offers use it.

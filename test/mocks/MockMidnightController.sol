@@ -21,7 +21,7 @@ interface IMidnightLike {
 
 }
 
-// Models the controller's fundFill gates and its per-(market, strategy, direction) keys; the proxy
+// Models the controller's fundFill gates except the loss factor, and its per-(market, strategy, direction) keys; the proxy
 // must approve this contract for the loan token. The sell floor reads only the reported fee.
 contract MockMidnightController is IMidnightController, ReentrancyGuard {
 

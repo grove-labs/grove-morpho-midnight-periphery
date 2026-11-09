@@ -186,7 +186,7 @@ authorized, so a breach of this rule cannot leave one live.
      groups the quoter uses, and calls `removeRelayer` for operator-role strategies. ALM has
      no proxy freeze, and removing relayers does not stop maker fills, because pass-through
      strategies hold no role.
-     Revoking the controller's `CONTROLLER` role on the ALMProxy also blocks `cancelMidnightOfferGroup`, for the FC `FREEZER` too, so `disableMidnightMake` is the lever that still works then.
+     Revoking the controller's `CONTROLLER` role on the ALMProxy also blocks `cancelMidnightOfferGroup`, for the FC `FREEZER` too, so `disableMidnightMake` is the Midnight lever that still works then.
      A compromised quoter can sign offers in groups nobody has seen, so cancelling the groups the quoter uses does not retire them; the ratifier freezer calls `removeQuoter` on that key before any `unfreeze()`.
    - **diamond-pau:** the `MIDNIGHT_FREEZER_ROLE` holder calls `midnight_disableMake` on each
      affected market or the admin deauthorizes the ratifier, and the `MIDNIGHT_FREEZER_ROLE` holder or an
@@ -198,6 +198,8 @@ authorized, so a breach of this rule cannot leave one live.
      `midnight_disableMake(marketId)` makes no proxy call, so the `MIDNIGHT_FREEZER_ROLE` holder can still disable making after a proxy freeze, which then stops maker sells.
      A compromised quoter can sign offers in groups nobody has seen, so cancelling the groups the quoter uses does not retire them; the ratifier freezer calls `removeQuoter` on that key before any `unfreeze()`.
 3. Governance zeroes the strategy keys and revokes any operator role a strategy holds.
+4. After an incident, check pending spells that set this market's config; if one executes, call the
+   lever again.
 
 ### Strategy compromised
 
@@ -221,6 +223,9 @@ Every lever is visible in the mempool, and a compromised strategy can draw the r
   3. For an operator-role strategy, the `ALLOCATOR_ROLE` admin revokes the role in
      `AccessControls`, which ends the strategy's operator surface but not its
      `midnight_fundFill` calls, since those carry no role gate.
+
+After an incident, check pending spells that set this market's config; if one executes, call the
+lever again.
 
 Both controllers give the Midnight freezer the same two levers:
 

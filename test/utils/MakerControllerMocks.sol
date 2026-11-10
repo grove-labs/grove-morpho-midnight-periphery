@@ -17,6 +17,10 @@ import {
 
 abstract contract MakerControllerMocks is Test {
 
+    function _mockControllerMidnight(address controller, bytes4 midnightGetter, address midnight) internal {
+        vm.mockCall(controller, abi.encodeWithSelector(midnightGetter), abi.encode(midnight));
+    }
+
     function _mockMakerController(address controller, bytes4 midnightGetter, address midnight) internal {
         vm.mockCall(controller, abi.encodeWithSelector(midnightGetter), abi.encode(midnight));
         vm.mockCall(
@@ -38,6 +42,16 @@ abstract contract MakerControllerMocks is Test {
 
     function _mockControllerProxy(address controller, address proxy) internal {
         vm.mockCall(controller, abi.encodeWithSelector(IControllerProxyLike.proxy.selector), abi.encode(proxy));
+    }
+
+    function _mockBaseControllerMidnight(address midnight) internal {
+        _mockControllerMidnight(Base.ALM_CONTROLLER, IForeignControllerLike.midnight.selector, midnight);
+    }
+
+    function _mockMainnetControllerMidnight(address midnight) internal {
+        _mockControllerMidnight(
+            Ethereum.PAU_CONTROLLER, IPauMidnightControllerLike.midnight_midnight.selector, midnight
+        );
     }
 
     function _mockBaseMakerController() internal {

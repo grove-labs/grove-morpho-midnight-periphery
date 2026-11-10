@@ -100,6 +100,7 @@ contract DeployMidnightRatifierBaseScriptTest is DeployMidnightRatifierScriptTes
         DeployMidnightRatifierBase deployScript = new DeployMidnightRatifierBase();
 
         vm.clearMockedCalls();
+        _mockBaseControllerMidnight(makeAddr("wrongMidnight"));
 
         vm.expectRevert("MidnightPeripheryDeploy/controller-midnight");
         deployScript.deploy(QUOTER, MAX_OFFER_WINDOW);
@@ -178,6 +179,7 @@ contract DeployMidnightRatifierMainnetScriptTest is DeployMidnightRatifierScript
         DeployMidnightRatifierMainnet deployScript = new DeployMidnightRatifierMainnet();
 
         vm.clearMockedCalls();
+        _mockMainnetControllerMidnight(makeAddr("wrongMidnight"));
 
         vm.expectRevert("MidnightPeripheryDeploy/controller-midnight");
         deployScript.deploy(QUOTER, MAX_OFFER_WINDOW);

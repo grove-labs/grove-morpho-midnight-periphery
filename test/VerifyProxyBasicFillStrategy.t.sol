@@ -5,7 +5,11 @@ import { Base }     from "grove-address-registry/Base.sol";
 import { Ethereum } from "grove-address-registry/Ethereum.sol";
 
 import { ProxyBasicFillStrategy }  from "../src/strategies/ProxyBasicFillStrategy.sol";
-import { MidnightPeripheryDeploy } from "../deploy/MidnightPeripheryDeploy.sol";
+import {
+    IForeignControllerLike,
+    IPauMidnightControllerLike,
+    MidnightPeripheryDeploy
+} from "../deploy/MidnightPeripheryDeploy.sol";
 
 import {
     VerifyProxyBasicFillStrategyBase,
@@ -21,6 +25,8 @@ abstract contract VerifyProxyBasicFillStrategyScriptTestBase is MakerControllerM
     address midnight;
     address proxy;
     address controller;
+
+    bytes4 controllerMidnightGetter;
 
     function _deployStrategy(address midnight_, address proxy_, address controller_)
         internal
@@ -74,6 +80,7 @@ abstract contract VerifyProxyBasicFillStrategyScriptTestBase is MakerControllerM
     function _test_revertsOnLiveController() internal {
         ProxyBasicFillStrategy strategy = _deployStrategy();
         vm.clearMockedCalls();
+        _mockControllerMidnight(controller, controllerMidnightGetter, makeAddr("wrongMidnight"));
         _expectRevert(strategy, "verify/controller-midnight");
     }
 
@@ -95,6 +102,8 @@ contract VerifyProxyBasicFillStrategyBaseScriptTest is VerifyProxyBasicFillStrat
         midnight   = MidnightPeripheryDeploy.BASE_MIDNIGHT;
         proxy      = Base.ALM_PROXY;
         controller = Base.ALM_CONTROLLER;
+
+        controllerMidnightGetter = IForeignControllerLike.midnight.selector;
 
         verifyScript = new VerifyProxyBasicFillStrategyBase();
 
@@ -145,6 +154,8 @@ contract VerifyProxyBasicFillStrategyMainnetScriptTest is VerifyProxyBasicFillSt
         midnight   = MidnightPeripheryDeploy.MAINNET_MIDNIGHT;
         proxy      = Ethereum.PAU_PROXY;
         controller = Ethereum.PAU_CONTROLLER;
+
+        controllerMidnightGetter = IPauMidnightControllerLike.midnight_midnight.selector;
 
         verifyScript = new VerifyProxyBasicFillStrategyMainnet();
 

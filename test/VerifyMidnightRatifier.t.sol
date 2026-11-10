@@ -5,7 +5,11 @@ import { Base }     from "grove-address-registry/Base.sol";
 import { Ethereum } from "grove-address-registry/Ethereum.sol";
 
 import { MidnightRatifier }        from "../src/ratifiers/MidnightRatifier.sol";
-import { MidnightPeripheryDeploy } from "../deploy/MidnightPeripheryDeploy.sol";
+import {
+    IForeignControllerLike,
+    IPauMidnightControllerLike,
+    MidnightPeripheryDeploy
+} from "../deploy/MidnightPeripheryDeploy.sol";
 
 import {
     VerifyMidnightRatifierBase,
@@ -26,6 +30,8 @@ abstract contract VerifyMidnightRatifierScriptTestBase is MakerControllerMocks {
     address midnight;
     address proxy;
     address controller;
+
+    bytes4 controllerMidnightGetter;
 
     function _deployRatifier(
         address midnight_,
@@ -162,6 +168,7 @@ abstract contract VerifyMidnightRatifierScriptTestBase is MakerControllerMocks {
     function _test_revertsOnLiveController() internal {
         MidnightRatifier ratifier = _deployRatifier();
         vm.clearMockedCalls();
+        _mockControllerMidnight(controller, controllerMidnightGetter, makeAddr("wrongMidnight"));
         _expectRevert(ratifier, "verify/controller-midnight");
     }
 
@@ -184,6 +191,8 @@ contract VerifyMidnightRatifierBaseScriptTest is VerifyMidnightRatifierScriptTes
         midnight   = MidnightPeripheryDeploy.BASE_MIDNIGHT;
         proxy      = Base.ALM_PROXY;
         controller = Base.ALM_CONTROLLER;
+
+        controllerMidnightGetter = IForeignControllerLike.midnight.selector;
 
         verifyScript = new VerifyMidnightRatifierBase();
 
@@ -246,6 +255,8 @@ contract VerifyMidnightRatifierMainnetScriptTest is VerifyMidnightRatifierScript
         midnight   = MidnightPeripheryDeploy.MAINNET_MIDNIGHT;
         proxy      = Ethereum.PAU_PROXY;
         controller = Ethereum.PAU_CONTROLLER;
+
+        controllerMidnightGetter = IPauMidnightControllerLike.midnight_midnight.selector;
 
         verifyScript = new VerifyMidnightRatifierMainnet();
 

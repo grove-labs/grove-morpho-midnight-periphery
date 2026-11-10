@@ -66,6 +66,7 @@ contract DeployProxyBasicFillStrategyBaseScriptTest is DeployProxyBasicFillStrat
         DeployProxyBasicFillStrategyBase deployScript = new DeployProxyBasicFillStrategyBase();
 
         vm.clearMockedCalls();
+        _mockBaseControllerMidnight(makeAddr("wrongMidnight"));
 
         vm.expectRevert("MidnightPeripheryDeploy/controller-midnight");
         deployScript.run();
@@ -127,6 +128,7 @@ contract DeployProxyBasicFillStrategyMainnetScriptTest is DeployProxyBasicFillSt
         DeployProxyBasicFillStrategyMainnet deployScript = new DeployProxyBasicFillStrategyMainnet();
 
         vm.clearMockedCalls();
+        _mockMainnetControllerMidnight(makeAddr("wrongMidnight"));
 
         vm.expectRevert("MidnightPeripheryDeploy/controller-midnight");
         deployScript.run();

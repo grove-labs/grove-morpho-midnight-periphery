@@ -92,9 +92,15 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
                 continuousFee <= continuousFeeCeiling(marketId),
                 "MockMidnightController/continuous-fee-too-high"
             );
+            ( uint256 tickBound, uint256 yieldBound ) = _buyBounds(marketId, continuousFee);
+
             require(
-                assets * MidnightPricing.WAD <= units * _maxFillPrice(marketId, continuousFee),
+                assets * MidnightPricing.WAD <= units * tickBound,
                 "MockMidnightController/fill-price-too-high"
+            );
+            require(
+                assets * MidnightPricing.WAD <= units * yieldBound,
+                "MockMidnightController/fill-yield-too-low"
             );
 
             rateLimits.decrease(getStrategyBuyRateLimitKey(msg.sender, marketId), assets);
@@ -102,11 +108,15 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
 
             IERC20(config.loanToken).transferFrom(proxy, msg.sender, assets);
         } else {
-            uint256 floor = minSellFillPrice(marketId, units, pendingFee);
+            ( uint256 tickBound, uint256 yieldBound ) = _sellBounds(marketId, units, pendingFee);
 
             require(
-                assets * MidnightPricing.WAD >= units * floor,
-                "MockMidnightController/sell-price-too-low"
+                assets * MidnightPricing.WAD >= units * tickBound,
+                "MockMidnightController/fill-price-too-low"
+            );
+            require(
+                assets * MidnightPricing.WAD >= units * yieldBound,
+                "MockMidnightController/fill-yield-too-high"
             );
 
             // Midnight settles positions before the callback, so this sees debt the fill created.
@@ -125,26 +135,20 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
     }
 
     function maxFillPrice(bytes32 marketId) public view returns (uint256) {
-        return _maxFillPrice(marketId, IMidnightLike(midnight).continuousFee(marketId));
+        ( uint256 tickBound, uint256 yieldBound ) =
+            _buyBounds(marketId, IMidnightLike(midnight).continuousFee(marketId));
+
+        return yieldBound < tickBound ? yieldBound : tickBound;
     }
 
     function minSellFillPrice(bytes32 marketId, uint256 units, uint256 pendingFee)
         public
         view
-        returns (uint256 bound)
+        returns (uint256)
     {
-        MarketConfig memory config = _marketConfigs[marketId];
+        ( uint256 tickBound, uint256 yieldBound ) = _sellBounds(marketId, units, pendingFee);
 
-        bound = MidnightPricing.tickToPrice(config.minSellTick);
-
-        uint256 yieldBound = MidnightPricing.minSellPrice(
-            config.maxSellYield,
-            _timeToMaturity(marketId),
-            units,
-            pendingFee
-        );
-
-        if (yieldBound > bound) bound = yieldBound;
+        return yieldBound > tickBound ? yieldBound : tickBound;
     }
 
     function getBuyRateLimitKey(bytes32 marketId) public pure returns (bytes32) {
@@ -186,22 +190,37 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
             && rateLimits.getRateLimitData(marketKey).maxAmount   != 0;
     }
 
-    function _maxFillPrice(bytes32 marketId, uint256 continuousFee)
+    function _buyBounds(bytes32 marketId, uint256 continuousFee)
         internal
         view
-        returns (uint256 bound)
+        returns (uint256 tickBound, uint256 yieldBound)
     {
         MarketConfig memory config = _marketConfigs[marketId];
 
-        bound = MidnightPricing.tickToPrice(config.maxBuyTick);
+        tickBound = MidnightPricing.tickToPrice(config.maxBuyTick);
 
-        uint256 yieldBound = MidnightPricing.maxBuyPrice(
+        yieldBound = MidnightPricing.maxBuyPrice(
             config.minBuyYield,
             _timeToMaturity(marketId),
             continuousFee
         );
+    }
 
-        if (yieldBound < bound) bound = yieldBound;
+    function _sellBounds(bytes32 marketId, uint256 units, uint256 pendingFee)
+        internal
+        view
+        returns (uint256 tickBound, uint256 yieldBound)
+    {
+        MarketConfig memory config = _marketConfigs[marketId];
+
+        tickBound = MidnightPricing.tickToPrice(config.minSellTick);
+
+        yieldBound = MidnightPricing.minSellPrice(
+            config.maxSellYield,
+            _timeToMaturity(marketId),
+            units,
+            pendingFee
+        );
     }
 
     function _timeToMaturity(bytes32 marketId) internal view returns (uint256) {

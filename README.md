@@ -66,7 +66,7 @@ A full exit has no carried fee to read, so the controllers price it at the zero-
 not at par. A near-full exit whose carried fee rounds to zero gets the same floor, because
 Midnight rounds the fee a fill sheds up. Both only tighten the floor, but a quoter that prices
 such an exit at the fee-adjusted floor will see the taker's fill revert with
-`fill-price-too-low`.
+`fill-yield-too-high`.
 
 ## Strategy conformance rules
 

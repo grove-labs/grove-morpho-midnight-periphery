@@ -578,7 +578,7 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
         uint256 assets = _honestSellAssets(FILL_UNITS, 0);
 
         vm.prank(address(midnight));
-        vm.expectRevert("MockMidnightController/sell-price-too-low");
+        vm.expectRevert("MockMidnightController/fill-price-too-low");
         strategy.onSell(
             _marketId(), _market(), assets - 1, FILL_UNITS, 0, proxy, proxy, new bytes(0)
         );
@@ -605,7 +605,7 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
         assertLt(assets, _honestSellAssets(FILL_UNITS, 0));
 
         vm.prank(address(midnight));
-        vm.expectRevert("MockMidnightController/sell-price-too-low");
+        vm.expectRevert("MockMidnightController/fill-yield-too-high");
         strategy.onSell(
             _marketId(), _market(), assets, FILL_UNITS, 0, proxy, proxy, new bytes(0)
         );
@@ -782,6 +782,13 @@ contract ProxyBasicFillStrategyFuzzTests is ProxyBasicFillStrategyTestBase {
     function testFuzz_onBuy_aboveCeiling(uint256 units, uint256 excess) external {
         units = bound(units, 1e6, MAX_OFFER_SIZE / 2);
 
+        assertLt(
+            MidnightPricing.tickToPrice(TICK_99),
+            MidnightPricing.maxBuyPrice(
+                MIN_BUY_YIELD, marketMaturity - block.timestamp, midnight.continuousFee(_marketId())
+            )
+        );
+
         uint256 assets = _honestAssets(units) + bound(excess, 1, units);
 
         vm.prank(address(midnight));
@@ -839,7 +846,7 @@ contract ProxyBasicFillStrategyFuzzTests is ProxyBasicFillStrategyTestBase {
         uint256 assets = honest - bound(shortfall, 1, honest - 1);
 
         vm.prank(address(midnight));
-        vm.expectRevert("MockMidnightController/sell-price-too-low");
+        vm.expectRevert("MockMidnightController/fill-price-too-low");
         strategy.onSell(
             _marketId(), _market(), assets, units, pendingFee, proxy, proxy, new bytes(0)
         );

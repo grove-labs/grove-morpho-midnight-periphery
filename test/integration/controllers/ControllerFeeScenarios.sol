@@ -78,7 +78,7 @@ abstract contract ControllerFeeScenarios is ControllerIntegrationBase {
             _sellAt(lowestTick - TICK_SPACING, callback),
             units,
             lender,
-            _err("fill-price-too-low")
+            _err("fill-yield-too-high")
         );
 
         _take(_sellAt(lowestTick, callback), units, lender);
@@ -174,7 +174,7 @@ abstract contract ControllerFeeScenarios is ControllerIntegrationBase {
         assertGt(silentTick, honestTick);
 
         _expectTakeRevert(
-            _sellAt(honestTick, address(silent)), FILL_UNITS, lender, _err("fill-price-too-low")
+            _sellAt(honestTick, address(silent)), FILL_UNITS, lender, _err("fill-yield-too-high")
         );
 
         _assertSellClearsFrom(silentTick, FILL_UNITS, address(silent));
@@ -224,7 +224,7 @@ abstract contract ControllerFeeScenarios is ControllerIntegrationBase {
 
         NestedSellTaker taker = _nestedTaker();
 
-        vm.expectRevert(_err("fill-price-too-low"));
+        vm.expectRevert(_err("fill-yield-too-high"));
         this.attackExternal(taker, derivedTick);
 
         _attack(taker, floorTick);

@@ -343,7 +343,7 @@ abstract contract ControllerMakerScenarios is ControllerIntegrationBase {
             _marketId(), true, assetsAtBound, FILL_UNITS, 0
         );
 
-        vm.expectRevert(_err("fill-price-too-high"));
+        vm.expectRevert(_err("fill-yield-too-low"));
         vm.prank(address(strategy));
         IMidnightController(controller).midnight_fundFill(
             _marketId(), true, assetsAtBound + 1, FILL_UNITS, 0
@@ -351,7 +351,7 @@ abstract contract ControllerMakerScenarios is ControllerIntegrationBase {
 
         IMidnight(midnight).setMarketContinuousFee(_marketId(), ceilingFee);
 
-        _expectTakeRevert(_buyOffer(tick), FILL_UNITS, borrower, _err("fill-price-too-high"));
+        _expectTakeRevert(_buyOffer(tick), FILL_UNITS, borrower, _err("fill-yield-too-low"));
     }
 
     function test_makerSell_priceBelowControllerFloor() external {

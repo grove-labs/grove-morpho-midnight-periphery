@@ -1,6 +1,6 @@
 {
   "lib/diamond-pau": {
-    "rev": "23dddee14e8c268d46a55dae197bf86b81c6fdd2"
+    "rev": "0b052a557ba35c0fee67476f39a8fdeb3ed9da41"
   },
   "lib/forge-std": {
     "rev": "bf909b22fa55e244796dfa920c9639fdffa1c545"
@@ -9,7 +9,7 @@
     "rev": "622981e83411fa675672073476cbf45d6777c2b5"
   },
   "lib/grove-alm-controller": {
-    "rev": "33fd71f8a61e5d565162103a646cda10c718e763"
+    "rev": "b916bea071b949cf9d3282bdda5aff9666824af1"
   },
   "lib/midnight": {
     "rev": "70607569ac348e9880b512ffd3b574be55405932"

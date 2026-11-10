@@ -428,7 +428,7 @@ contract MidnightMakerBuyIntegrationTests is MidnightMakerIntegrationTestBase {
         controller.midnight_fundFill(_marketId(), true, assetsAtBound, FILL_UNITS, 0);
 
         vm.prank(address(strategy));
-        vm.expectRevert("MockMidnightController/fill-price-too-high");
+        vm.expectRevert("MockMidnightController/fill-yield-too-low");
         controller.midnight_fundFill(_marketId(), true, assetsAtBound + 1, FILL_UNITS, 0);
 
         IMidnight(midnight).setMarketContinuousFee(_marketId(), ceilingFee);
@@ -437,7 +437,7 @@ contract MidnightMakerBuyIntegrationTests is MidnightMakerIntegrationTestBase {
             _buyOffer(tick),
             FILL_UNITS,
             borrower,
-            bytes("MockMidnightController/fill-price-too-high")
+            bytes("MockMidnightController/fill-yield-too-low")
         );
     }
 
@@ -571,7 +571,7 @@ contract MidnightMakerSellIntegrationTests is MidnightMakerIntegrationTestBase {
             _sellOffer(LOW_TICK),
             FILL_UNITS,
             lender,
-            bytes("MockMidnightController/sell-price-too-low")
+            bytes("MockMidnightController/fill-price-too-low")
         );
     }
 

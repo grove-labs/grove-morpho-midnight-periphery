@@ -27,6 +27,8 @@ abstract contract VerifyMidnightRatifierScriptBase is Script {
         address quoter,
         uint256 maxOfferWindow
     ) internal view {
+        require(ratifier_.code.length > 0, "verify/ratifier-no-code");
+
         MidnightRatifier ratifier = MidnightRatifier(ratifier_);
 
         require(ratifier.midnight()       == midnight,       "verify/ratifier-midnight");

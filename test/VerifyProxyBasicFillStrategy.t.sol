@@ -219,6 +219,10 @@ contract VerifyProxyBasicFillStrategyCustomScriptTest is VerifyProxyBasicFillStr
     function test_verifyCustom_revertsOnControllerMismatch() public { _test_revertsOnControllerMismatch(); }
     function test_verifyCustom_revertsOnBytecodeMismatch()   public { _test_revertsOnBytecodeMismatch(); }
 
+    function test_verifyCustom_revertsOnStrategyWithoutCode() public {
+        _expectRevert(ProxyBasicFillStrategy(makeAddr("noCode")), "verify/strategy-no-code");
+    }
+
     function _verify(ProxyBasicFillStrategy strategy) internal view override {
         verifyScript.verify(address(strategy), midnight, proxy, controller);
     }

@@ -7,6 +7,8 @@ library OpcodeScan {
     function count(address target) internal view returns (uint256[256] memory counts) {
         bytes memory code = target.code;
 
+        require(code.length >= 2, "OpcodeScan/bad-metadata");
+
         uint256 metadata =
             (uint256(uint8(code[code.length - 2])) << 8) | uint8(code[code.length - 1]);
 

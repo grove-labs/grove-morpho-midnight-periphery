@@ -349,6 +349,10 @@ contract VerifyMidnightRatifierCustomScriptTest is VerifyMidnightRatifierScriptT
         _expectRevert(ratifier, "verify/quoter-admin-role");
     }
 
+    function test_verifyCustom_revertsOnRatifierWithoutCode() public {
+        _expectRevert(MidnightRatifier(makeAddr("noCode")), "verify/ratifier-no-code");
+    }
+
     function _verify(MidnightRatifier ratifier, address deployer) internal view override {
         verifyScript.verify(
             address(ratifier),

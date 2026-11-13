@@ -22,6 +22,8 @@ abstract contract VerifyProxyBasicFillStrategyScriptBase is Script {
         address proxy,
         address controller
     ) internal view {
+        require(strategy_.code.length > 0, "verify/strategy-no-code");
+
         ProxyBasicFillStrategy strategy = ProxyBasicFillStrategy(strategy_);
 
         require(strategy.midnight()   == midnight,   "verify/strategy-midnight");

@@ -86,7 +86,6 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
     {
         require(buyer == proxy, BuyerNotProxy());
 
-        // A dust buy rounds to zero assets but still calls back; reverting would fail the taker.
         if (buyerAssets == 0) return CALLBACK_SUCCESS;
 
         IMidnightController(controller).midnight_fundFill({
@@ -120,7 +119,6 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
         require(seller   == proxy, SellerNotProxy());
         require(receiver == proxy, ReceiverNotProxy());
 
-        // A zero-unit take still calls back; reverting would fail the taker.
         if (units == 0) return CALLBACK_SUCCESS;
 
         IMidnightController(controller).midnight_fundFill({

@@ -239,7 +239,6 @@ contract MidnightRatifier is AccessControl {
         ( address signer, ECDSA.RecoverError recoverError, ) =
             ECDSA.tryRecover(offerDigest, ratifierData);
 
-        // A failed recovery yields the zero address, which must not pass if it is ever a quoter.
         require(
             recoverError == ECDSA.RecoverError.NoError && hasRole(QUOTER_ROLE, signer),
             InvalidSignature()
@@ -251,13 +250,11 @@ contract MidnightRatifier is AccessControl {
         require(offer.ratifier        == address(this), NotOurRatifier());
         require(offer.market.midnight == midnight,      InvalidMidnight());
 
-        // Midnight requires the unused receiver to be zero.
         require(
             offer.receiverIfMakerIsSeller == (offer.buy ? address(0) : proxy),
             InvalidReceiver()
         );
 
-        // A maker sell must never open debt; a reduce-only buy could never fill a debt-free proxy.
         require(offer.reduceOnly == !offer.buy, InvalidReduceOnly());
     }
 
@@ -271,7 +268,6 @@ contract MidnightRatifier is AccessControl {
     }
 
     function _requireCallback(bytes32 marketId, address callback, bool buy) internal view {
-        // Midnight skips a zero callback, so its fills would never reach fundFill or its meters.
         require(callback != address(0), NoCallback());
 
         require(

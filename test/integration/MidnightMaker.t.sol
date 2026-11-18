@@ -362,13 +362,19 @@ contract MidnightMakerBuyIntegrationTests is MidnightMakerIntegrationTestBase {
         );
     }
 
-    function test_makerBuy_zeroUnitsMovesNothing() external {
-        _take(_buyOffer(BUY_TICK), 0, borrower);
+    function test_makerBuy_dustFillReverts() external {
+        _expectTakeRevert(
+            _buyOffer(BUY_TICK), 1, borrower, bytes("MockMidnightController/zero-assets")
+        );
 
-        assertEq(_limit(_buyKey()),  LIMIT);
-        assertEq(_credit(proxy),     0);
+        assertEq(_limit(_buyKey()), LIMIT);
+        assertEq(_credit(proxy),    0);
+    }
 
-        _assertStrategyEmpty();
+    function test_makerBuy_zeroUnitTakeReverts() external {
+        _expectTakeRevert(
+            _buyOffer(BUY_TICK), 0, borrower, bytes("MockMidnightController/zero-assets")
+        );
     }
 
     function test_makerBuy_priceAboveControllerCeiling() external {
@@ -467,7 +473,7 @@ contract MidnightMakerBuyIntegrationTests is MidnightMakerIntegrationTestBase {
     }
 
     function testFuzz_makerBuy(uint256 units, uint256 tickStep) external {
-        units = bound(units, 1, OFFER_UNITS);
+        units = bound(units, 2, OFFER_UNITS);
 
         uint256 tick = bound(tickStep, LOW_TICK / 4, BUY_TICK / 4) * 4;
 
@@ -642,14 +648,14 @@ contract MidnightMakerSellIntegrationTests is MidnightMakerIntegrationTestBase {
         assertEq(_debt(proxy), 0);
     }
 
-    function test_makerSell_zeroUnitsMovesNothing() external {
+    function test_makerSell_zeroUnitTakeReverts() external {
         uint256 sellBefore = _limit(_sellKey());
-        uint256 buyBefore  = _limit(_buyKey());
 
-        _take(_sellOffer(TICK_99), 0, lender);
+        _expectTakeRevert(
+            _sellOffer(TICK_99), 0, lender, bytes("MockMidnightController/zero-assets")
+        );
 
         assertEq(_limit(_sellKey()), sellBefore);
-        assertEq(_limit(_buyKey()),  buyBefore);
         assertEq(_credit(proxy),     HOLDING);
     }
 

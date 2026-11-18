@@ -44,10 +44,8 @@ are then bounded only by that balance.
 
 Midnight places no lower bound on `units`, so any offer can be taken for zero units and the
 callback still fires, and a small enough buy rounds `buyerAssets` down to zero. The strategy
-returns success without calling `fundFill` when `buyerAssets == 0` on a buy, or when `units == 0`
-on a sell or a zero-unit take. Nothing is metered and nothing moves. A zero-asset buy gives the
-proxy free dust credit. This is a conformance rule: `fundFill` refuses both cases, so a strategy
-that called it would fail an unrelated taker's transaction.
+reports these fills like any other, and `midnight_fundFill` refuses zero assets and zero units, so
+the dust take reverts and nothing is metered or moved.
 
 A sell whose assets round to zero (`units > 0`, `sellerAssets == 0`) reverts by design; strategies
 do not short-circuit it. Midnight has already taken the proxy's units when `onSell` runs, so a
@@ -58,7 +56,7 @@ dust taker. The strategy reports the fill, and `midnight_fundFill` reverts with
 A group cancel sets the group's consumed amount to the `uint128` maximum. Afterwards a take of an
 offer whose `maxUnits` (or `maxAssets`, when set) is below that maximum reverts in Midnight with
 `ConsumedUnits()` (or `ConsumedAssets()`) before any callback, even at zero units. An offer capped
-at the maximum still reaches its callback at zero units, which is a dust no-op.
+at the maximum still reaches its callback at zero units, and `midnight_fundFill` reverts there.
 
 ### Exits near the end of a position
 
@@ -77,9 +75,8 @@ strategy must:
 - check that the buyer, seller and receiver are the proxy;
 - call `midnight_fundFill` once per callback, with the callback's direction and exactly Midnight's
   `assets`, `units` and pending fee value;
-- return success without calling `midnight_fundFill` on a dust callback (see above);
-- let a sell whose assets round to zero reach `midnight_fundFill` and revert, never short-circuit
-  it (see above);
+- let dust callbacks and sells whose assets round to zero reach `midnight_fundFill` and revert,
+  never short-circuit them (see above);
 - leave no allowance behind, and no balance in the strategy itself;
 - never take amounts, venues or slippage from callback data.
 

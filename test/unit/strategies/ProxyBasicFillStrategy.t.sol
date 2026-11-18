@@ -392,19 +392,22 @@ contract ProxyBasicFillStrategyFundingTests is ProxyBasicFillStrategyTestBase {
         assertEq(_allowance(),                0);
     }
 
-    function test_onBuy_zeroAssetsSkipsFunding() external {
+    function test_onBuy_zeroAssetsReachController() external {
         vm.expectCall(
             address(controller),
-            abi.encodeWithSelector(IMidnightController.midnight_fundFill.selector),
-            0
+            abi.encodeCall(
+                IMidnightController.midnight_fundFill,
+                (_marketId(), true, 0, FILL_UNITS, 0)
+            )
         );
 
-        assertEq(_onBuy(0, 0),          strategy.CALLBACK_SUCCESS());
-        assertEq(_onBuy(0, FILL_UNITS), strategy.CALLBACK_SUCCESS());
+        vm.prank(address(midnight));
+        vm.expectRevert("MockMidnightController/zero-assets");
+        strategy.onBuy(_marketId(), _market(), 0, FILL_UNITS, 0, proxy, new bytes(0));
 
-        assertEq(_balance(proxy),             MAX_OFFER_SIZE);
-        assertEq(_balance(address(strategy)), 0);
-        assertEq(_allowance(),                0);
+        vm.prank(address(midnight));
+        vm.expectRevert("MockMidnightController/zero-assets");
+        strategy.onBuy(_marketId(), _market(), 0, 0, 0, proxy, new bytes(0));
     }
 
     function test_onBuy_zeroAssetsStillChecksCaller() external {
@@ -541,16 +544,19 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
         assertEq(_balance(address(strategy)), 0);
     }
 
-    function test_onSell_zeroUnitsSkipsController() external {
+    function test_onSell_zeroUnitsReachController() external {
         vm.expectCall(
             address(controller),
-            abi.encodeWithSelector(IMidnightController.midnight_fundFill.selector),
-            0
+            abi.encodeCall(IMidnightController.midnight_fundFill, (_marketId(), false, 0, 0, 0))
         );
 
-        assertEq(_onSell(0, 0, 0), strategy.CALLBACK_SUCCESS());
+        vm.prank(address(midnight));
+        vm.expectRevert("MockMidnightController/zero-assets");
+        strategy.onSell(_marketId(), _market(), 0, 0, 0, proxy, proxy, new bytes(0));
 
-        assertEq(rateLimits.getCurrentRateLimit(_sellKey()), MAX_OFFER_SIZE);
+        vm.prank(address(midnight));
+        vm.expectRevert("MockMidnightController/zero-units");
+        strategy.onSell(_marketId(), _market(), 1, 0, 0, proxy, proxy, new bytes(0));
     }
 
     function test_onSell_unitsForZeroAssetsReachController() external {

@@ -293,6 +293,15 @@ contract AlmForeignControllerIntegrationTest is
         return ForeignController.depositERC4626.selector;
     }
 
+    function test_sel_strategyAllowlistMatchesTheHost() external view {
+        assertEq(ForeignController.setStrategy.selector, bytes4(keccak256("setStrategy(address,bool)")));
+        assertEq(ForeignController.disableStrategy.selector, bytes4(keccak256("disableStrategy(address)")));
+        assertEq(
+            ForeignController(address(0)).isStrategyEnabled.selector, bytes4(keccak256("isStrategyEnabled(address)"))
+        );
+        assertEq(ForeignController.MidnightStrategySet.selector, keccak256("MidnightStrategySet(address,bool)"));
+    }
+
     /**********************************************************************************************/
     /*** ALM kill switches                                                                      ***/
     /**********************************************************************************************/

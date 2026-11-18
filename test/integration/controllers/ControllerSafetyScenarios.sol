@@ -340,4 +340,45 @@ abstract contract ControllerSafetyScenarios is ControllerIntegrationBase {
         rogue.fund(_marketId(), 1, 2);
     }
 
+    function test_trust_disabledStrategyCanNeitherFundNorBeRatified() external {
+        _buyIn(FILL_UNITS);
+
+        assertTrue(_isStrategyEnabled(address(strategy)));
+
+        vm.expectEmit(controller);
+        emit MidnightStrategySet(address(strategy), false);
+        _disableStrategy(address(strategy));
+
+        assertFalse(_isStrategyEnabled(address(strategy)));
+
+        assertFalse(IMidnightController(controller).midnight_isCallbackAllowed(_marketId(), address(strategy), true));
+        assertFalse(IMidnightController(controller).midnight_isCallbackAllowed(_marketId(), address(strategy), false));
+
+        uint256 proxyBefore = loanToken.balanceOf(proxy);
+        uint256 strategyBuy = _limit(_strategyBuyKey(address(strategy)));
+        uint256 strategySell = _limit(_strategySellKey(address(strategy)));
+        uint256 buy = _limit(_buyKey());
+        uint256 sell = _limit(_sellKey());
+
+        vm.expectRevert(_strategyNotEnabledErr());
+        vm.prank(address(strategy));
+        IMidnightController(controller).midnight_fundFill(_marketId(), true, 1, 2, 0);
+
+        vm.expectRevert(_strategyNotEnabledErr());
+        vm.prank(address(strategy));
+        IMidnightController(controller).midnight_fundFill(_marketId(), false, 1, 2, 0);
+
+        _expectRatifierRevert(_buyOffer(BUY_TICK), borrower, MidnightRatifier.CallbackNotAllowed.selector);
+        _expectRatifierRevert(_sellOffer(TICK_99), lender, MidnightRatifier.CallbackNotAllowed.selector);
+
+        assertEq(loanToken.balanceOf(proxy), proxyBefore);
+        assertEq(_credit(proxy), FILL_UNITS);
+        assertEq(_limit(_strategyBuyKey(address(strategy))), strategyBuy);
+        assertEq(_limit(_strategySellKey(address(strategy))), strategySell);
+        assertEq(_limit(_buyKey()), buy);
+        assertEq(_limit(_sellKey()), sell);
+
+        _assertStrategyEmpty();
+    }
+
 }

@@ -299,6 +299,21 @@ contract DiamondPauMidnightFacetIntegrationTest is
         return IERC4626Controller.erc4626_deposit.selector;
     }
 
+    function test_sel_strategyAllowlistMatchesTheHost() external pure {
+        assertEq(
+            IDiamondMidnightController.midnight_setStrategy.selector,
+            bytes4(keccak256("midnight_setStrategy(address,bool)"))
+        );
+        assertEq(
+            IDiamondMidnightController.midnight_disableStrategy.selector,
+            bytes4(keccak256("midnight_disableStrategy(address)"))
+        );
+        assertEq(
+            IDiamondMidnightController.midnight_isStrategyEnabled.selector,
+            bytes4(keccak256("midnight_isStrategyEnabled(address)"))
+        );
+    }
+
     /**********************************************************************************************/
     /*** Diamond Midnight freezer                                                               ***/
     /**********************************************************************************************/

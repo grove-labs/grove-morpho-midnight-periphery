@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 pragma solidity ^0.8.34;
 
-import { CALLBACK_SUCCESS, Market, Offer } from "../../src/interfaces/MidnightTypes.sol";
+import { CALLBACK_SUCCESS, Market, Offer } from "../../src/midnight/MidnightTypes.sol";
 
 import { IMidnightStructs } from "../utils/IMidnightStructs.sol";
 

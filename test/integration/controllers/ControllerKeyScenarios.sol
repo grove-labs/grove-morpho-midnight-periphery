@@ -3,7 +3,7 @@ pragma solidity ^0.8.34;
 
 import { IMidnightController } from "../../../src/interfaces/IMidnightController.sol";
 
-import { Offer } from "../../../src/interfaces/MidnightTypes.sol";
+import { Offer } from "../../../src/midnight/MidnightTypes.sol";
 
 import { MidnightRatifier }       from "../../../src/ratifiers/MidnightRatifier.sol";
 import { ProxyBasicFillStrategy } from "../../../src/strategies/ProxyBasicFillStrategy.sol";

@@ -24,7 +24,7 @@ import { IALMProxy }       from "diamond-pau/interfaces/IALMProxy.sol";
 import { IController }     from "diamond-pau/interfaces/IController.sol";
 import { IRateLimits }     from "diamond-pau/interfaces/IRateLimits.sol";
 
-import { Market, Offer } from "../../../src/interfaces/MidnightTypes.sol";
+import { Market, Offer } from "../../../src/midnight/MidnightTypes.sol";
 
 import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
 

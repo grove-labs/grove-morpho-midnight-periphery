@@ -3,7 +3,7 @@ pragma solidity ^0.8.34;
 
 import { IMidnightController } from "../../src/interfaces/IMidnightController.sol";
 
-import { CALLBACK_SUCCESS, Market } from "../../src/interfaces/MidnightTypes.sol";
+import { CALLBACK_SUCCESS, Market } from "../../src/midnight/MidnightTypes.sol";
 
 // A sell strategy that misreports Midnight's pending fee decrease by a fixed ratio.
 contract FeeScalingSellStrategy {

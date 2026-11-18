@@ -6,9 +6,9 @@ import { Test } from "../../../lib/forge-std/src/Test.sol";
 import { IMidnight } from "../../../lib/midnight/src/interfaces/IMidnight.sol";
 import { Oracle }    from "../../../lib/midnight/test/helpers/Oracle.sol";
 
-import { CollateralParams, Market, Offer } from "../../../src/interfaces/MidnightTypes.sol";
+import { CollateralParams, Market, Offer } from "../../../src/midnight/MidnightTypes.sol";
 
-import { MidnightMath } from "../../../src/libraries/MidnightMath.sol";
+import { MidnightIdLib } from "../../../src/midnight/MidnightIdLib.sol";
 
 import { MidnightRatifier }       from "../../../src/ratifiers/MidnightRatifier.sol";
 import { ProxyBasicFillStrategy } from "../../../src/strategies/ProxyBasicFillStrategy.sol";
@@ -289,7 +289,7 @@ abstract contract ControllerIntegrationBase is Test {
     }
 
     function _marketBId() internal view returns (bytes32) {
-        return MidnightMath.toId(_marketB());
+        return MidnightIdLib.toId(_marketB());
     }
 
     function _marketAt(uint256 maturity) internal view returns (Market memory market) {
@@ -315,7 +315,7 @@ abstract contract ControllerIntegrationBase is Test {
     }
 
     function _marketId() internal view returns (bytes32) {
-        return MidnightMath.toId(_market());
+        return MidnightIdLib.toId(_market());
     }
 
     function _buyOffer(uint256 tick) internal view returns (Offer memory) {

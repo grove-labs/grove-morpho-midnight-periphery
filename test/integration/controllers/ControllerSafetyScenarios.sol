@@ -9,7 +9,7 @@ import { IMidnight } from "../../../lib/midnight/src/interfaces/IMidnight.sol";
 
 import { IMidnightController } from "../../../src/interfaces/IMidnightController.sol";
 
-import { Offer } from "../../../src/interfaces/MidnightTypes.sol";
+import { Offer } from "../../../src/midnight/MidnightTypes.sol";
 
 import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
 
@@ -193,23 +193,22 @@ abstract contract ControllerSafetyScenarios is ControllerIntegrationBase {
         _take(_sellOffer(TICK_99), FILL_UNITS / 2, lender);
     }
 
-    function test_offer_dustBuyShortCircuitsBeforeTheController() external {
+    function test_offer_dustBuyRevertsInTheHost() external {
         Offer memory offer = _buyOffer(BUY_TICK);
 
         vm.expectCall(
             controller,
-            abi.encodeWithSelector(IMidnightController.midnight_fundFill.selector),
-            0
+            abi.encodeWithSelector(
+                IMidnightController.midnight_fundFill.selector, _marketId(), true, 0, 1
+            ),
+            1
         );
 
-        ( uint256 buyerAssets, ) = _take(offer, 1, borrower);
+        _expectTakeRevert(offer, 1, borrower, _err("zero-assets"));
 
-        assertEq(buyerAssets,                    0);
-        assertEq(_credit(proxy),                 1);
-        assertEq(_limit(_buyKey()),              LIMIT);
+        assertEq(_credit(proxy),                             0);
+        assertEq(_limit(_buyKey()),                          LIMIT);
         assertEq(_limit(_strategyBuyKey(address(strategy))), LIMIT);
-
-        _assertStrategyEmpty();
     }
 
     function test_offer_dustSellRevertsInTheHost() external {

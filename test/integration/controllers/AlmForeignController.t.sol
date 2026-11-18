@@ -17,7 +17,7 @@ import { RateLimits }        from "lib/grove-alm-controller/src/RateLimits.sol";
 import { ERC4626Lib }  from "lib/grove-alm-controller/src/libraries/ERC4626Lib.sol";
 import { MidnightLib } from "lib/grove-alm-controller/src/libraries/MidnightLib.sol";
 
-import { Market, Offer } from "../../../src/interfaces/MidnightTypes.sol";
+import { Market, Offer } from "../../../src/midnight/MidnightTypes.sol";
 
 import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
 

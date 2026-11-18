@@ -5,7 +5,7 @@ import { IMidnight } from "../../../lib/midnight/src/interfaces/IMidnight.sol";
 
 import { IMidnightController } from "../../../src/interfaces/IMidnightController.sol";
 
-import { Offer } from "../../../src/interfaces/MidnightTypes.sol";
+import { Offer } from "../../../src/midnight/MidnightTypes.sol";
 
 import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
 

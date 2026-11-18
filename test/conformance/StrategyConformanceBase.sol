@@ -7,9 +7,9 @@ import { IERC20 } from "../../lib/openzeppelin-contracts/contracts/token/ERC20/I
 
 import { IMidnightController } from "../../src/interfaces/IMidnightController.sol";
 
-import { CALLBACK_SUCCESS, CollateralParams, Market } from "../../src/interfaces/MidnightTypes.sol";
+import { CALLBACK_SUCCESS, CollateralParams, Market } from "../../src/midnight/MidnightTypes.sol";
 
-import { MidnightMath } from "../../src/libraries/MidnightMath.sol";
+import { MidnightIdLib } from "../../src/midnight/MidnightIdLib.sol";
 
 import { ReentrantToken } from "../mocks/ReentrantToken.sol";
 
@@ -44,7 +44,7 @@ interface IStrategyCallbacks {
 ///         The stand-in controller and the proxy are separate addresses, and buys are funded from
 ///         the proxy. Each strategy names the exact errors its guards revert with, and lists any
 ///         extra tokens and spenders it touches so the residual checks cover them. The caller
-///         and party guards must also hold on dust callbacks, so they precede the dust exit.
+///         and party guards must also hold on dust callbacks.
 /// @dev    Covers pass-through strategies. Strategies holding an operator role source liquidity
 ///         through host venues this stand-in does not implement; a variant backed by the real
 ///         hosts is future work, and until then such strategies also need host fork tests.
@@ -109,7 +109,7 @@ abstract contract StrategyConformanceBase is Test {
     }
 
     function _marketId() internal view returns (bytes32) {
-        return MidnightMath.toId(_market());
+        return MidnightIdLib.toId(_market());
     }
 
     function _onBuy(uint256 assets, uint256 units, uint256 fee, address buyer, bytes memory data)
@@ -180,7 +180,6 @@ abstract contract StrategyConformanceBase is Test {
     /*** Caller and parties                                                                     ***/
     /**********************************************************************************************/
 
-    // The guards hold on dust callbacks too, so they must run before the dust exit.
     function _buyAssets(bool dust) internal pure returns (uint256) {
         return dust ? 0 : 1;
     }
@@ -373,7 +372,7 @@ abstract contract StrategyConformanceBase is Test {
     /**********************************************************************************************/
 
     // A buy that rounds to zero assets, including a zero-unit take, still calls back.
-    function testFuzz_conf_dustBuySucceedsWithoutFunding(
+    function testFuzz_conf_dustBuyRevertsInTheHost(
         uint256        units,
         uint256        fee,
         bytes   memory data
@@ -382,27 +381,21 @@ abstract contract StrategyConformanceBase is Test {
     {
         units = bound(units, 0, type(uint128).max);
 
-        _expectFundFills(0);
+        _expectExactlyOneFundFill(true, 0, units, fee);
 
+        vm.expectRevert(bytes("ConformanceController/zero-assets"));
         vm.prank(midnight);
-        assertEq(_onBuy(0, units, fee, proxy, data), CALLBACK_SUCCESS);
-
-        assertEq(loanToken.balanceOf(proxy), MAX_ASSETS);
-
-        _assertNothingLeft();
+        _onBuy(0, units, fee, proxy, data);
     }
 
-    function testFuzz_conf_zeroUnitSellSucceedsWithoutFunding(uint256 fee, bytes memory data)
+    function testFuzz_conf_zeroUnitSellRevertsInTheHost(uint256 fee, bytes memory data)
         external
     {
-        _expectFundFills(0);
+        _expectExactlyOneFundFill(false, 0, 0, fee);
 
+        vm.expectRevert(bytes("ConformanceController/zero-assets"));
         vm.prank(midnight);
-        assertEq(_onSell(0, 0, fee, proxy, proxy, data), CALLBACK_SUCCESS);
-
-        assertEq(loanToken.balanceOf(proxy), MAX_ASSETS);
-
-        _assertNothingLeft();
+        _onSell(0, 0, fee, proxy, proxy, data);
     }
 
 }

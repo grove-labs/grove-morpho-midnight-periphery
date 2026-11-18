@@ -2,9 +2,9 @@
 // Copyright (c) 2026 Morpho Association
 pragma solidity ^0.8.34;
 
-import { Market } from "../interfaces/MidnightTypes.sol";
+import { Market } from "./MidnightTypes.sol";
 
-library MidnightMath {
+library MidnightIdLib {
 
     bytes internal constant SSTORE2_PREFIX = hex"600b380380600b5f395ff3";
 

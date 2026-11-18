@@ -7,7 +7,7 @@ import {
 
 import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
 
-import { Offer } from "../../../src/interfaces/MidnightTypes.sol";
+import { Offer } from "../../../src/midnight/MidnightTypes.sol";
 
 import { MidnightRatifierTestBase } from "./MidnightRatifier.t.sol";
 

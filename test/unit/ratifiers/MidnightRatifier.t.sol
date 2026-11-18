@@ -9,9 +9,9 @@ import {
 
 import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
 
-import { CollateralParams, Market, Offer } from "../../../src/interfaces/MidnightTypes.sol";
+import { CollateralParams, Market, Offer } from "../../../src/midnight/MidnightTypes.sol";
 
-import { MidnightMath } from "../../../src/libraries/MidnightMath.sol";
+import { MidnightIdLib } from "../../../src/midnight/MidnightIdLib.sol";
 
 import { MockMidnightController } from "../../mocks/MockMidnightController.sol";
 import { MockRateLimits }   from "../../mocks/MockRateLimits.sol";
@@ -126,7 +126,7 @@ contract MidnightRatifierTestBase is Test {
     }
 
     function _marketId() internal view returns (bytes32) {
-        return MidnightMath.toId(_market());
+        return MidnightIdLib.toId(_market());
     }
 
     function _buyOffer() internal view returns (Offer memory) {

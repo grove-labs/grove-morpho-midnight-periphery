@@ -11,9 +11,9 @@ import {
 
 import { IMidnightController } from "../../../src/interfaces/IMidnightController.sol";
 
-import { CollateralParams, Market } from "../../../src/interfaces/MidnightTypes.sol";
+import { CollateralParams, Market } from "../../../src/midnight/MidnightTypes.sol";
 
-import { MidnightMath } from "../../../src/libraries/MidnightMath.sol";
+import { MidnightIdLib } from "../../../src/midnight/MidnightIdLib.sol";
 
 import { MidnightPricing } from "../../utils/MidnightPricing.sol";
 
@@ -90,7 +90,7 @@ contract ProxyBasicFillStrategyTestBase is Test {
     }
 
     function _marketId() internal view returns (bytes32) {
-        return MidnightMath.toId(_market());
+        return MidnightIdLib.toId(_market());
     }
 
     function _buyKey() internal view returns (bytes32) {

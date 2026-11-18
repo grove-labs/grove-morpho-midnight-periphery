@@ -6,10 +6,10 @@ import { ECDSA } from "../../lib/openzeppelin-contracts/contracts/utils/cryptogr
 
 import { IMidnightController } from "../interfaces/IMidnightController.sol";
 
-import { CALLBACK_SUCCESS as CALLBACK_SUCCESS_, Offer } from "../interfaces/MidnightTypes.sol";
+import { CALLBACK_SUCCESS as CALLBACK_SUCCESS_, Offer } from "../midnight/MidnightTypes.sol";
 
-import { MidnightHashLib } from "../libraries/MidnightHashLib.sol";
-import { MidnightMath }    from "../libraries/MidnightMath.sol";
+import { MidnightHashLib } from "../midnight/MidnightHashLib.sol";
+import { MidnightIdLib }   from "../midnight/MidnightIdLib.sol";
 
 contract MidnightRatifier is AccessControl {
 
@@ -208,7 +208,7 @@ contract MidnightRatifier is AccessControl {
         _requireParties(offer);
         _requireLifetime(offer);
 
-        bytes32 marketId = MidnightMath.toId(offer.market);
+        bytes32 marketId = MidnightIdLib.toId(offer.market);
 
         _requireCallback(marketId, offer.callback, offer.buy);
 

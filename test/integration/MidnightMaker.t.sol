@@ -8,9 +8,9 @@ import { Oracle }    from "../../lib/midnight/test/helpers/Oracle.sol";
 
 import { IMidnightController } from "../../src/interfaces/IMidnightController.sol";
 
-import { CollateralParams, Market, Offer } from "../../src/interfaces/MidnightTypes.sol";
+import { CollateralParams, Market, Offer } from "../../src/midnight/MidnightTypes.sol";
 
-import { MidnightMath } from "../../src/libraries/MidnightMath.sol";
+import { MidnightIdLib } from "../../src/midnight/MidnightIdLib.sol";
 
 import { MidnightRatifier }       from "../../src/ratifiers/MidnightRatifier.sol";
 import { ProxyBasicFillStrategy } from "../../src/strategies/ProxyBasicFillStrategy.sol";
@@ -161,7 +161,7 @@ contract MidnightMakerIntegrationTestBase is Test {
     }
 
     function _marketId() internal view returns (bytes32) {
-        return MidnightMath.toId(_market());
+        return MidnightIdLib.toId(_market());
     }
 
     function _buyKey() internal view returns (bytes32) {

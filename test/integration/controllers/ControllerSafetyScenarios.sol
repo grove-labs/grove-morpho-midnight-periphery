@@ -322,7 +322,7 @@ abstract contract ControllerSafetyScenarios is ControllerIntegrationBase {
 
         uint256 assets = FILL_UNITS / 2;
 
-        vm.expectRevert(bytes("RateLimits/zero-maxAmount"));
+        vm.expectRevert(_strategyNotEnabledErr());
         rogue.fund(_marketId(), assets, FILL_UNITS);
 
         _onboard(address(rogue), assets);

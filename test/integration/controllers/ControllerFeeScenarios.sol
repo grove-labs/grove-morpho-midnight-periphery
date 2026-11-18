@@ -150,6 +150,8 @@ abstract contract ControllerFeeScenarios is ControllerIntegrationBase {
         FeeScalingSellStrategy inflating =
             new FeeScalingSellStrategy(midnight, proxy, controller, 10, 1);
 
+        _setStrategy(address(inflating), true);
+
         _setRateLimit(_strategySellKey(address(inflating)), LIMIT);
 
         SellFill memory fill = _sellFill(FILL_UNITS);
@@ -163,6 +165,8 @@ abstract contract ControllerFeeScenarios is ControllerIntegrationBase {
         _enterWithFee(MAX_CONTINUOUS_FEE_CBPS);
 
         FeeScalingSellStrategy silent = new FeeScalingSellStrategy(midnight, proxy, controller, 0, 1);
+
+        _setStrategy(address(silent), true);
 
         _setRateLimit(_strategySellKey(address(silent)), LIMIT);
 

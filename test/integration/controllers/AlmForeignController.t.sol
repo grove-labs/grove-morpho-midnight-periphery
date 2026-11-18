@@ -59,6 +59,12 @@ interface IAlmForeignController is IAccessControlLike {
 
     function disableMidnightMake(bytes32 marketId) external;
 
+    function setStrategy(address strategy, bool enabled) external;
+
+    function disableStrategy(address strategy) external;
+
+    function isStrategyEnabled(address strategy) external view returns (bool);
+
     function setMidnightRatifierAuthorization(address ratifier, bool authorized) external;
 
     function cancelMidnightOfferGroup(bytes32 group) external;
@@ -161,6 +167,20 @@ abstract contract AlmForeignControllerHost is ControllerIntegrationBase {
         return controllerFreezer;
     }
 
+    function _setStrategy(address strategy_, bool enabled) internal override {
+        vm.prank(admin);
+        _fc().setStrategy(strategy_, enabled);
+    }
+
+    function _disableStrategy(address strategy_) internal override {
+        vm.prank(controllerFreezer);
+        _fc().disableStrategy(strategy_);
+    }
+
+    function _isStrategyEnabled(address strategy_) internal view override returns (bool) {
+        return _fc().isStrategyEnabled(strategy_);
+    }
+
     function _authorizeRatifier(address ratifier_, bool authorized) internal override {
         vm.prank(admin);
         _fc().setMidnightRatifierAuthorization(ratifier_, authorized);
@@ -225,6 +245,10 @@ abstract contract AlmForeignControllerHost is ControllerIntegrationBase {
 
     function _err(string memory reason) internal pure override returns (bytes memory) {
         return bytes(string.concat("MidnightLib/", reason));
+    }
+
+    function _strategyNotEnabledErr() internal pure override returns (bytes memory) {
+        return bytes("FC/strategy-not-enabled");
     }
 
 }

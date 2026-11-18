@@ -34,6 +34,7 @@ abstract contract ControllerMakerScenarios is ControllerIntegrationBase {
             )
         );
         assertTrue(IMidnight(midnight).isAuthorized(proxy, address(ratifier)));
+        assertTrue(_isStrategyEnabled(address(strategy)));
     }
 
     /**********************************************************************************************/
@@ -363,7 +364,7 @@ abstract contract ControllerMakerScenarios is ControllerIntegrationBase {
     }
 
     function test_strangerCannotFundAFill() external {
-        vm.expectRevert(bytes("RateLimits/zero-maxAmount"));
+        vm.expectRevert(_strategyNotEnabledErr());
         vm.prank(attacker);
         IMidnightController(controller).midnight_fundFill(_marketId(), true, 1, 2, 0);
     }

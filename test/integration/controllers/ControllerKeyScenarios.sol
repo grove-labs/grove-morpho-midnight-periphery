@@ -62,7 +62,7 @@ abstract contract ControllerKeyScenarios is ControllerIntegrationBase {
         assertTrue(ok);
         assertTrue(abi.decode(data, (bool)));
 
-        vm.expectRevert(ZERO_MAX_AMOUNT);
+        vm.expectRevert(_strategyNotEnabledErr());
         vm.prank(attacker);
         ( ok, ) = controller.call(
             abi.encodeWithSelector(bytes4(0xfb9e2099), _marketId(), true, 1, 2, 0)
@@ -282,6 +282,8 @@ abstract contract ControllerKeyScenarios is ControllerIntegrationBase {
 
     function test_keys_twoStrategiesOnOneMarketAreMeteredIndependently() external {
         ProxyBasicFillStrategy second = new ProxyBasicFillStrategy(midnight, proxy, controller);
+
+        _setStrategy(address(second), true);
 
         _setRateLimit(_strategyBuyKey(address(strategy)), FILL_UNITS);
         _setRateLimit(_strategyBuyKey(address(second)),   LIMIT);

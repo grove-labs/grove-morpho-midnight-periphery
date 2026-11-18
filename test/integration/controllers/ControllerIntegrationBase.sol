@@ -39,6 +39,8 @@ abstract contract ControllerIntegrationBase is Test {
 
     event MidnightMakeDisabled(bytes32 indexed marketId);
 
+    event MidnightStrategySet(address indexed strategy, bool enabled);
+
     uint256 internal constant WAD = 1e18;
 
     uint256 internal constant LLTV               = 0.77e18;
@@ -183,6 +185,13 @@ abstract contract ControllerIntegrationBase is Test {
     // The host's controller freezer, not the admin.
     function _makeFreezer() internal view virtual returns (address);
 
+    function _setStrategy(address strategy_, bool enabled) internal virtual;
+
+    // As the host's controller freezer.
+    function _disableStrategy(address strategy_) internal virtual;
+
+    function _isStrategyEnabled(address strategy_) internal view virtual returns (bool);
+
     function _authorizeRatifier(address ratifier_, bool authorized) internal virtual;
 
     function _cancelGroup(bytes32 group) internal virtual;
@@ -211,6 +220,8 @@ abstract contract ControllerIntegrationBase is Test {
         internal view virtual returns (bytes32);
 
     function _err(string memory reason) internal pure virtual returns (bytes memory);
+
+    function _strategyNotEnabledErr() internal pure virtual returns (bytes memory);
 
     /**********************************************************************************************/
     /*** Helpers                                                                                ***/
@@ -267,6 +278,8 @@ abstract contract ControllerIntegrationBase is Test {
     }
 
     function _onboard(address strategy_, uint256 amount) internal {
+        _setStrategy(strategy_, true);
+
         _setRateLimit(_strategyBuyKey(strategy_),  amount);
         _setRateLimit(_strategySellKey(strategy_), amount);
     }

@@ -50,6 +50,12 @@ interface IDiamondMidnight {
 
     function midnight_disableMake(bytes32 marketId) external;
 
+    function midnight_setStrategy(address strategy, bool enabled) external;
+
+    function midnight_disableStrategy(address strategy) external;
+
+    function midnight_isStrategyEnabled(address strategy) external view returns (bool);
+
     function midnight_setRatifierAuthorization(address ratifier, bool authorized) external;
 
     function midnight_cancelOfferGroup(bytes32 group) external;
@@ -171,6 +177,20 @@ abstract contract DiamondPauMidnightFacetHost is ControllerIntegrationBase {
         return midnightFreezer;
     }
 
+    function _setStrategy(address strategy_, bool enabled) internal override {
+        vm.prank(admin);
+        _diamond().midnight_setStrategy(strategy_, enabled);
+    }
+
+    function _disableStrategy(address strategy_) internal override {
+        vm.prank(midnightFreezer);
+        _diamond().midnight_disableStrategy(strategy_);
+    }
+
+    function _isStrategyEnabled(address strategy_) internal view override returns (bool) {
+        return _diamond().midnight_isStrategyEnabled(strategy_);
+    }
+
     function _authorizeRatifier(address ratifier_, bool authorized) internal override {
         vm.prank(admin);
         _diamond().midnight_setRatifierAuthorization(ratifier_, authorized);
@@ -233,6 +253,10 @@ abstract contract DiamondPauMidnightFacetHost is ControllerIntegrationBase {
 
     function _err(string memory reason) internal pure override returns (bytes memory) {
         return bytes(string.concat("MidnightFacet/", reason));
+    }
+
+    function _strategyNotEnabledErr() internal pure override returns (bytes memory) {
+        return bytes("MidnightFacet/strategy-not-enabled");
     }
 
 }

@@ -143,6 +143,8 @@ abstract contract ControllerCallbackScenarios is ControllerIntegrationBase {
             midnight, proxy, controller, address(vault), _vaultDepositSelector()
         );
 
+        _setStrategy(address(redeployer), true);
+
         _setRateLimit(_strategySellKey(address(redeployer)), LIMIT);
         _setRateLimit(_vaultDepositKey(address(vault)),      LIMIT);
         _setVaultMaxExchangeRate(address(vault));

@@ -7,7 +7,7 @@ import {
 
 import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
 
-import { Offer } from "../../../src/interfaces/MidnightTypes.sol";
+import { Offer } from "../../../src/midnight/MidnightTypes.sol";
 
 import { MidnightRatifierTestBase } from "./MidnightRatifier.t.sol";
 
@@ -196,11 +196,12 @@ contract MidnightRatifierRemoveQuoterTests is MidnightRatifierCircuitBreakerTest
         vm.expectEmit(address(ratifier));
         emit IAccessControl.RoleRevoked(QUOTER_ROLE, quoter, freezer);
 
-        vm.expectEmit(address(ratifier));
-        emit MidnightRatifier.QuoterRemoved(quoter);
+        vm.recordLogs();
 
         vm.prank(freezer);
         ratifier.removeQuoter(quoter);
+
+        assertEq(vm.getRecordedLogs().length, 1);
 
         assertFalse(ratifier.hasRole(QUOTER_ROLE, quoter));
 
@@ -230,11 +231,12 @@ contract MidnightRatifierRemoveManagerTests is MidnightRatifierCircuitBreakerTes
         vm.expectEmit(address(ratifier));
         emit IAccessControl.RoleRevoked(MANAGER_ROLE, manager, freezer);
 
-        vm.expectEmit(address(ratifier));
-        emit MidnightRatifier.ManagerRemoved(manager);
+        vm.recordLogs();
 
         vm.prank(freezer);
         ratifier.removeManager(manager);
+
+        assertEq(vm.getRecordedLogs().length, 1);
 
         assertFalse(ratifier.hasRole(MANAGER_ROLE, manager));
 

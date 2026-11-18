@@ -292,8 +292,9 @@ the verify with `verify/controller-midnight`, `verify/controller-maker-mode` or
 singleton; each verify proves only that its contract matches the same environment. The strategy
 accepts callbacks from whatever `MIDNIGHT_SINGLETON` names, and a buy callback has the host move
 loan token from the proxy to the strategy, which then approves that address. A wrong singleton can
-therefore drain the proxy once the spell sets the strategy's keys. The Custom ratifier and strategy
-must name the same `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` and `MIDNIGHT_CONTROLLER`.
+therefore drain the proxy once the spell enables the strategy and sets its keys. The Custom
+ratifier and strategy must name the same `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` and
+`MIDNIGHT_CONTROLLER`.
 
 1. For the ratifier, set `MIDNIGHT_QUOTER` (granted `QUOTER_ROLE`) and `MIDNIGHT_MAX_OFFER_WINDOW`
    (in seconds); its deploy scripts refuse zero for either. The strategy needs neither. The Custom
@@ -327,6 +328,7 @@ The scripts only deploy. Everything else comes in the spell, configured as each 
 describes: ALM `MIDNIGHT.md` ("Admin configuration" and "Rate-limit model") and diamond-pau
 `docs/MIDNIGHT_INTEGRATION.md` ("Configuration (before first trade)" and "Enabling maker mode on a
 market"). The order is: the market config (with `maxMakeOfferSize`) and market keys, the
+strategy enable (`setStrategy` on ALM, `midnight_setStrategy` on diamond-pau), the
 strategy keys, the ratifier's `FREEZER_ROLE` and `MANAGER_ROLE` grants, on
 diamond-pau the `MIDNIGHT_FREEZER_ROLE` grant in `AccessControls` (role id
 `0x734f97facdc17c5a0364162ede289ef3fc7501314999442287d4c3f97235a585`, not the ALM's

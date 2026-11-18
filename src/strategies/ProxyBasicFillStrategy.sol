@@ -1,22 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 pragma solidity ^0.8.34;
 
-import { IERC20 } from "../../lib/openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
-
-import {
-    SafeERC20
-} from "../../lib/openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
-
-import {
-    ReentrancyGuard
-} from "../../lib/openzeppelin-contracts/contracts/utils/ReentrancyGuard.sol";
+import { IERC20 }          from "../../lib/openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
+import { SafeERC20 }       from "../../lib/openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
+import { ReentrancyGuard } from "../../lib/openzeppelin-contracts/contracts/utils/ReentrancyGuard.sol";
 
 import { IMidnightController } from "../interfaces/IMidnightController.sol";
 
-import { CALLBACK_SUCCESS as CALLBACK_SUCCESS_, Market } from "../interfaces/MidnightTypes.sol";
+import { CALLBACK_SUCCESS as CALLBACK_SUCCESS_, Market } from "../midnight/MidnightTypes.sol";
 
-/// @notice Pass-through maker callback: reports each fill of the proxy's offers to the controller,
-///         which funds buys from the proxy. Holds no role.
 contract ProxyBasicFillStrategy is ReentrancyGuard {
 
     using SafeERC20 for IERC20;
@@ -86,8 +78,6 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
     {
         require(buyer == proxy, BuyerNotProxy());
 
-        if (buyerAssets == 0) return CALLBACK_SUCCESS;
-
         IMidnightController(controller).midnight_fundFill({
             marketId   : marketId,
             buy        : true,
@@ -118,8 +108,6 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
     {
         require(seller   == proxy, SellerNotProxy());
         require(receiver == proxy, ReceiverNotProxy());
-
-        if (units == 0) return CALLBACK_SUCCESS;
 
         IMidnightController(controller).midnight_fundFill({
             marketId   : marketId,

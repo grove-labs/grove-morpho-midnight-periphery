@@ -5,16 +5,16 @@ import { Test } from "../../lib/forge-std/src/Test.sol";
 
 import { MidnightRatifier } from "../../src/ratifiers/MidnightRatifier.sol";
 
-import { CollateralParams, Market, Offer } from "../../src/interfaces/MidnightTypes.sol";
+import { CollateralParams, Market, Offer } from "../../src/midnight/MidnightTypes.sol";
 
-import { MidnightMath } from "../../src/libraries/MidnightMath.sol";
+import { MidnightIdLib } from "../../src/midnight/MidnightIdLib.sol";
 
 import {
     COLLATERAL_PARAMS_TYPEHASH,
     MARKET_TYPEHASH,
     OFFER_TYPEHASH,
     MidnightHashLib
-} from "../../src/libraries/MidnightHashLib.sol";
+} from "../../src/midnight/MidnightHashLib.sol";
 
 // Foundry cheatcodes that forge-std 1.9.6 does not declare yet.
 interface IEip712Cheats {
@@ -252,7 +252,7 @@ contract MidnightHashLibTests is MidnightHashLibTestBase {
     function testFuzz_toId_matchesUpstream(uint8 collateralCount, uint256 seed) external {
         Market memory market = _offer(uint8(bound(collateralCount, 0, 5)), "", seed).market;
 
-        assertEq(MidnightMath.toId(market), upstream.toId(market));
+        assertEq(MidnightIdLib.toId(market), upstream.toId(market));
     }
 
 }

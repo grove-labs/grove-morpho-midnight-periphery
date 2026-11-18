@@ -3,7 +3,7 @@ pragma solidity ^0.8.34;
 
 import { IERC20 } from "../../lib/openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
 
-import { Market } from "../../src/interfaces/MidnightTypes.sol";
+import { Market } from "../../src/midnight/MidnightTypes.sol";
 
 interface IBuyCallbackLike {
 

@@ -7,11 +7,15 @@ import {
     IAccessControl
 } from "../../../lib/openzeppelin-contracts/contracts/access/IAccessControl.sol";
 
+import {
+    IAccessControlEnumerable
+} from "../../../lib/openzeppelin-contracts/contracts/access/extensions/IAccessControlEnumerable.sol";
+
 import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
 
-import { CollateralParams, Market, Offer } from "../../../src/interfaces/MidnightTypes.sol";
+import { CollateralParams, Market, Offer } from "../../../src/midnight/MidnightTypes.sol";
 
-import { MidnightMath } from "../../../src/libraries/MidnightMath.sol";
+import { MidnightIdLib } from "../../../src/midnight/MidnightIdLib.sol";
 
 import { MockMidnightController } from "../../mocks/MockMidnightController.sol";
 import { MockRateLimits }   from "../../mocks/MockRateLimits.sol";
@@ -126,7 +130,7 @@ contract MidnightRatifierTestBase is Test {
     }
 
     function _marketId() internal view returns (bytes32) {
-        return MidnightMath.toId(_market());
+        return MidnightIdLib.toId(_market());
     }
 
     function _buyOffer() internal view returns (Offer memory) {
@@ -213,6 +217,15 @@ contract MidnightRatifierConstructorTests is MidnightRatifierTestBase {
 
         assertFalse(ratifier.frozen());
         assertFalse(ratifier.hasRole(ratifier.FREEZER_ROLE(), admin));
+
+        assertEq(ratifier.getRoleMemberCount(bytes32(0)),   1);
+        assertEq(ratifier.getRoleMemberCount(QUOTER_ROLE),  1);
+        assertEq(ratifier.getRoleMemberCount(MANAGER_ROLE), 0);
+
+        assertEq(ratifier.getRoleMember(bytes32(0),  0), admin);
+        assertEq(ratifier.getRoleMember(QUOTER_ROLE, 0), quoter);
+
+        assertTrue(ratifier.supportsInterface(type(IAccessControlEnumerable).interfaceId));
 
         assertEq(
             ratifier.CALLBACK_SUCCESS(),
@@ -600,6 +613,17 @@ contract MidnightRatifierSignatureTests is MidnightRatifierTestBase {
         bytes memory signature = _signWith(offer, 0xBAD);
 
         vm.expectRevert(MidnightRatifier.InvalidSignature.selector);
+        ratifier.isRatified(offer, signature, taker);
+    }
+
+    function test_isRatified_noCallbackCheckedBeforeSignature() external {
+        Offer memory offer = _buyOffer();
+
+        offer.callback = address(0);
+
+        bytes memory signature = _signWith(offer, 0xBAD);
+
+        vm.expectRevert(MidnightRatifier.NoCallback.selector);
         ratifier.isRatified(offer, signature, taker);
     }
 

@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 pragma solidity ^0.8.34;
 
-import { AccessControl } from "../../lib/openzeppelin-contracts/contracts/access/AccessControl.sol";
+import { AccessControl }  from "../../lib/openzeppelin-contracts/contracts/access/AccessControl.sol";
+import { IAccessControl } from "../../lib/openzeppelin-contracts/contracts/access/IAccessControl.sol";
+
+import {
+    AccessControlEnumerable
+} from "../../lib/openzeppelin-contracts/contracts/access/extensions/AccessControlEnumerable.sol";
+
 import { ECDSA } from "../../lib/openzeppelin-contracts/contracts/utils/cryptography/ECDSA.sol";
 
 import { IMidnightController } from "../interfaces/IMidnightController.sol";
@@ -11,7 +17,7 @@ import { CALLBACK_SUCCESS as CALLBACK_SUCCESS_, Offer } from "../midnight/Midnig
 import { MidnightHashLib } from "../midnight/MidnightHashLib.sol";
 import { MidnightIdLib }   from "../midnight/MidnightIdLib.sol";
 
-contract MidnightRatifier is AccessControl {
+contract MidnightRatifier is AccessControlEnumerable {
 
     /**********************************************************************************************/
     /*** Events                                                                                 ***/
@@ -19,9 +25,6 @@ contract MidnightRatifier is AccessControl {
 
     event Frozen();
     event Unfrozen();
-
-    event ManagerRemoved(address indexed manager);
-    event QuoterRemoved(address indexed quoter);
 
     event OfferBlocked(bytes32 indexed offerDigest);
     event OfferUnblocked(bytes32 indexed offerDigest);
@@ -120,12 +123,18 @@ contract MidnightRatifier is AccessControl {
     /*** Role Management                                                                        ***/
     /**********************************************************************************************/
 
-    function grantRole(bytes32 role, address account) public override {
+    function grantRole(bytes32 role, address account)
+        public
+        override(AccessControl, IAccessControl)
+    {
         _checkRoleChange(role);
         _grantRole(role, account);
     }
 
-    function revokeRole(bytes32 role, address account) public override {
+    function revokeRole(bytes32 role, address account)
+        public
+        override(AccessControl, IAccessControl)
+    {
         _checkRoleChange(role);
         _revokeRole(role, account);
     }
@@ -134,8 +143,6 @@ contract MidnightRatifier is AccessControl {
     /*** Freezer Functions                                                                      ***/
     /**********************************************************************************************/
 
-    /// @notice The maker kill switch: refuses every offer until the admin unfreezes. It stops only
-    ///         this ratifier, and not a keyed strategy calling `midnight_fundFill` directly.
     function freeze() external onlyRole(FREEZER_ROLE) {
         require(!frozen, AlreadyFrozen());
 
@@ -146,14 +153,10 @@ contract MidnightRatifier is AccessControl {
 
     function removeQuoter(address quoter) external onlyRole(FREEZER_ROLE) {
         require(_revokeRole(QUOTER_ROLE, quoter), NotLiveQuoter());
-
-        emit QuoterRemoved(quoter);
     }
 
     function removeManager(address manager) external onlyRole(FREEZER_ROLE) {
         require(_revokeRole(MANAGER_ROLE, manager), NotLiveManager());
-
-        emit ManagerRemoved(manager);
     }
 
     function blockOffer(bytes32 offerDigest) external onlyRole(FREEZER_ROLE) {
@@ -197,7 +200,8 @@ contract MidnightRatifier is AccessControl {
         view
         returns (bytes32)
     {
-        require(!frozen, RatifierFrozen());
+        require(!frozen,                      RatifierFrozen());
+        require(offer.callback != address(0), NoCallback());
 
         bytes32 offerDigest = digest(offer);
 
@@ -205,8 +209,7 @@ contract MidnightRatifier is AccessControl {
 
         require(!isOfferBlocked[offerDigest], OfferIsBlocked());
 
-        _requireParties(offer);
-        _requireLifetime(offer);
+        _requireValidOffer(offer);
 
         bytes32 marketId = MidnightIdLib.toId(offer.market);
 
@@ -245,7 +248,7 @@ contract MidnightRatifier is AccessControl {
         );
     }
 
-    function _requireParties(Offer memory offer) internal view {
+    function _requireValidOffer(Offer memory offer) internal view {
         require(offer.maker           == proxy,         MakerNotProxy());
         require(offer.ratifier        == address(this), NotOurRatifier());
         require(offer.market.midnight == midnight,      InvalidMidnight());
@@ -256,9 +259,7 @@ contract MidnightRatifier is AccessControl {
         );
 
         require(offer.reduceOnly == !offer.buy, InvalidReduceOnly());
-    }
 
-    function _requireLifetime(Offer memory offer) internal view {
         require(offer.expiry >= block.timestamp, OfferExpired());
         require(offer.expiry >= offer.start,     OfferWindowInverted());
         require(
@@ -268,8 +269,6 @@ contract MidnightRatifier is AccessControl {
     }
 
     function _requireCallback(bytes32 marketId, address callback, bool buy) internal view {
-        require(callback != address(0), NoCallback());
-
         require(
             IMidnightController(controller).midnight_isCallbackAllowed(marketId, callback, buy),
             CallbackNotAllowed()

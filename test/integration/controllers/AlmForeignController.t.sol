@@ -59,11 +59,11 @@ interface IAlmForeignController is IAccessControlLike {
 
     function disableMidnightMake(bytes32 marketId) external;
 
-    function setStrategy(address strategy, bool enabled) external;
+    function setMidnightStrategy(address strategy, bool enabled) external;
 
-    function disableStrategy(address strategy) external;
+    function disableMidnightStrategy(address strategy) external;
 
-    function isStrategyEnabled(address strategy) external view returns (bool);
+    function isMidnightStrategyEnabled(address strategy) external view returns (bool);
 
     function setMidnightRatifierAuthorization(address ratifier, bool authorized) external;
 
@@ -169,16 +169,16 @@ abstract contract AlmForeignControllerHost is ControllerIntegrationBase {
 
     function _setStrategy(address strategy_, bool enabled) internal override {
         vm.prank(admin);
-        _fc().setStrategy(strategy_, enabled);
+        _fc().setMidnightStrategy(strategy_, enabled);
     }
 
     function _disableStrategy(address strategy_) internal override {
         vm.prank(controllerFreezer);
-        _fc().disableStrategy(strategy_);
+        _fc().disableMidnightStrategy(strategy_);
     }
 
     function _isStrategyEnabled(address strategy_) internal view override returns (bool) {
-        return _fc().isStrategyEnabled(strategy_);
+        return _fc().isMidnightStrategyEnabled(strategy_);
     }
 
     function _authorizeRatifier(address ratifier_, bool authorized) internal override {
@@ -294,10 +294,17 @@ contract AlmForeignControllerIntegrationTest is
     }
 
     function test_sel_strategyAllowlistMatchesTheHost() external view {
-        assertEq(ForeignController.setStrategy.selector, bytes4(keccak256("setStrategy(address,bool)")));
-        assertEq(ForeignController.disableStrategy.selector, bytes4(keccak256("disableStrategy(address)")));
         assertEq(
-            ForeignController(address(0)).isStrategyEnabled.selector, bytes4(keccak256("isStrategyEnabled(address)"))
+            ForeignController(address(0)).setMidnightStrategy.selector,
+            bytes4(keccak256("setMidnightStrategy(address,bool)"))
+        );
+        assertEq(
+            ForeignController(address(0)).disableMidnightStrategy.selector,
+            bytes4(keccak256("disableMidnightStrategy(address)"))
+        );
+        assertEq(
+            ForeignController(address(0)).isMidnightStrategyEnabled.selector,
+            bytes4(keccak256("isMidnightStrategyEnabled(address)"))
         );
         assertEq(ForeignController.MidnightStrategySet.selector, keccak256("MidnightStrategySet(address,bool)"));
     }

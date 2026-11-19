@@ -321,7 +321,7 @@ The scripts only deploy. Everything else comes in the spell, configured as each 
 describes: ALM `MIDNIGHT.md` ("Admin configuration" and "Rate-limit model") and diamond-pau
 `docs/MIDNIGHT_INTEGRATION.md` ("Configuration (before first trade)" and "Enabling maker mode on a
 market"). The order is: the market config (with `maxMakeOfferSize`) and market keys, the
-strategy enable (`setStrategy` on ALM, `midnight_setStrategy` on diamond-pau), the
+strategy enable (`setMidnightStrategy` on ALM, `midnight_setStrategy` on diamond-pau), the
 strategy keys, the ratifier's `FREEZER_ROLE` and `MANAGER_ROLE` grants, on
 diamond-pau the `MIDNIGHT_FREEZER_ROLE` grant in `AccessControls` (role id
 `0x734f97facdc17c5a0364162ede289ef3fc7501314999442287d4c3f97235a585`, not the ALM's

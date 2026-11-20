@@ -163,13 +163,20 @@ contract ProxyBasicFillStrategyTestBase is Test {
         return (units * floor + MidnightPricing.WAD - 1) / MidnightPricing.WAD;
     }
 
+    function _pay(uint256 assets) internal {
+        loanToken.mint(address(strategy), assets);
+    }
+
     function _onSell(uint256 assets, uint256 units, uint256 pendingFee)
         internal
         returns (bytes32)
     {
+        _pay(assets);
+
         vm.prank(address(midnight));
         return strategy.onSell(
-            _marketId(), _market(), assets, units, pendingFee, proxy, proxy, new bytes(0)
+            _marketId(), _market(), assets, units, pendingFee,
+            proxy, address(strategy), new bytes(0)
         );
     }
 
@@ -179,6 +186,10 @@ contract ProxyBasicFillStrategyTestBase is Test {
 
     function _allowance() internal view returns (uint256) {
         return loanToken.allowance(address(strategy), address(midnight));
+    }
+
+    function _proxyAllowance() internal view returns (uint256) {
+        return loanToken.allowance(address(strategy), proxy);
     }
 
 }
@@ -299,7 +310,7 @@ contract ProxyBasicFillStrategyGuardTests is ProxyBasicFillStrategyTestBase {
 
         vm.expectRevert(ProxyBasicFillStrategy.NotMidnight.selector);
         strategy.onSell(
-            _marketId(), _market(), assets, FILL_UNITS, 0, proxy, proxy, new bytes(0)
+            _marketId(), _market(), assets, FILL_UNITS, 0, proxy, address(strategy), new bytes(0)
         );
     }
 
@@ -309,15 +320,21 @@ contract ProxyBasicFillStrategyGuardTests is ProxyBasicFillStrategyTestBase {
         vm.prank(address(midnight));
         vm.expectRevert(ProxyBasicFillStrategy.SellerNotProxy.selector);
         strategy.onSell(
-            _marketId(), _market(), assets, FILL_UNITS, 0, attacker, proxy, new bytes(0)
+            _marketId(), _market(), assets, FILL_UNITS, 0, attacker, address(strategy), new bytes(0)
         );
     }
 
-    function test_onSell_receiverNotProxy() external {
+    function test_onSell_receiverNotStrategy() external {
         uint256 assets = _honestSellAssets(FILL_UNITS, 0);
 
         vm.prank(address(midnight));
-        vm.expectRevert(ProxyBasicFillStrategy.ReceiverNotProxy.selector);
+        vm.expectRevert(ProxyBasicFillStrategy.ReceiverNotStrategy.selector);
+        strategy.onSell(
+            _marketId(), _market(), assets, FILL_UNITS, 0, proxy, proxy, new bytes(0)
+        );
+
+        vm.prank(address(midnight));
+        vm.expectRevert(ProxyBasicFillStrategy.ReceiverNotStrategy.selector);
         strategy.onSell(
             _marketId(), _market(), assets, FILL_UNITS, 0, proxy, attacker, new bytes(0)
         );
@@ -329,7 +346,7 @@ contract ProxyBasicFillStrategyGuardTests is ProxyBasicFillStrategyTestBase {
         vm.prank(attacker);
         vm.expectRevert(ProxyBasicFillStrategy.NotMidnight.selector);
         strategy.onSell(
-            _marketId(), _market(), assets, FILL_UNITS, 0, proxy, proxy, new bytes(0)
+            _marketId(), _market(), assets, FILL_UNITS, 0, proxy, address(strategy), new bytes(0)
         );
 
         assertEq(rateLimits.getCurrentRateLimit(_sellKey()), MAX_OFFER_SIZE);
@@ -451,6 +468,24 @@ contract ProxyBasicFillStrategyFundingTests is ProxyBasicFillStrategyTestBase {
         assertEq(_onSell(assets, FILL_UNITS, 0), strategy.CALLBACK_SUCCESS());
     }
 
+    function test_settleMakerBuy_leftoverDoesNotBrickBuys() external {
+        uint256 assets = _honestAssets(FILL_UNITS);
+
+        _pay(1);
+
+        midnight.settleMakerBuy(
+            address(strategy), _marketId(), _market(), assets, FILL_UNITS, proxy
+        );
+        midnight.settleMakerBuy(
+            address(strategy), _marketId(), _market(), assets, FILL_UNITS, proxy
+        );
+
+        assertEq(_balance(proxy),             MAX_OFFER_SIZE - 2 * assets);
+        assertEq(_balance(address(midnight)), 2 * assets);
+        assertEq(_balance(address(strategy)), 1);
+        assertEq(_allowance(),                0);
+    }
+
     function test_onBuy_allowanceIsSetNotAccumulated() external {
         uint256 assets = _honestAssets(FILL_UNITS);
 
@@ -485,16 +520,75 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
         assertEq(rateLimits.getCurrentRateLimit(_strategyBuyKey()),  MAX_OFFER_SIZE);
         assertEq(rateLimits.getCurrentRateLimit(_buyKey()),          MAX_OFFER_SIZE);
 
-        assertEq(_balance(proxy),             MAX_OFFER_SIZE);
+        assertEq(_balance(proxy),             MAX_OFFER_SIZE + assets);
         assertEq(_balance(address(strategy)), 0);
         assertEq(_allowance(),                0);
+        assertEq(_proxyAllowance(),           0);
+    }
+
+    function test_onSell_approvesProxyForTheWholeBalance() external {
+        uint256 assets   = _honestSellAssets(FILL_UNITS, 0);
+        uint256 donation = 123e6;
+
+        _pay(donation);
+
+        vm.expectCall(
+            address(loanToken), abi.encodeCall(IERC20.approve, (proxy, assets + donation))
+        );
+        vm.expectCall(
+            address(controller),
+            abi.encodeCall(
+                IMidnightController.midnight_fundFill,
+                (_marketId(), false, assets, FILL_UNITS, 0)
+            )
+        );
+
+        assertEq(_onSell(assets, FILL_UNITS, 0), strategy.CALLBACK_SUCCESS());
+
+        assertEq(_balance(proxy),             MAX_OFFER_SIZE + assets + donation);
+        assertEq(_balance(address(strategy)), 0);
+        assertEq(_proxyAllowance(),           0);
+
+        assertEq(rateLimits.getCurrentRateLimit(_sellKey()), MAX_OFFER_SIZE - assets - donation);
+    }
+
+    function test_onSell_approvalStandsWhenFundFillIsCalled() external {
+        uint256 assets   = _honestSellAssets(FILL_UNITS, 0);
+        uint256 donation = 123e6;
+
+        _pay(donation);
+
+        vm.mockCall(
+            address(controller),
+            abi.encodeWithSelector(IMidnightController.midnight_fundFill.selector),
+            ""
+        );
+
+        assertEq(_onSell(assets, FILL_UNITS, 0), strategy.CALLBACK_SUCCESS());
+
+        assertEq(_proxyAllowance(),           assets + donation);
+        assertEq(_balance(address(strategy)), assets + donation);
+    }
+
+    function test_onSell_reportedAboveProceeds() external {
+        uint256 assets = _honestSellAssets(FILL_UNITS, 0);
+
+        _pay(assets - 1);
+
+        vm.prank(address(midnight));
+        vm.expectRevert("MockMidnightController/proceeds-below-reported");
+        strategy.onSell(
+            _marketId(), _market(), assets, FILL_UNITS, 0, proxy, address(strategy), new bytes(0)
+        );
     }
 
     function test_onSell_doesNotRestoreBuyCapacity() external {
         uint256 buyAssets  = _honestAssets(FILL_UNITS);
         uint256 sellAssets = _honestSellAssets(FILL_UNITS / 2, 0);
 
-        _onBuy(buyAssets, FILL_UNITS);
+        midnight.settleMakerBuy(
+            address(strategy), _marketId(), _market(), buyAssets, FILL_UNITS, proxy
+        );
         _onSell(sellAssets, FILL_UNITS / 2, 0);
 
         assertEq(rateLimits.getCurrentRateLimit(_buyKey()),  MAX_OFFER_SIZE - buyAssets);
@@ -517,15 +611,22 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
 
         midnight.setDebt(_marketId(), proxy, 1);
 
+        _pay(assets);
+
         vm.prank(address(midnight));
         vm.expectRevert("MockMidnightController/debt-not-zero");
         strategy.onSell(
-            _marketId(), _market(), assets, FILL_UNITS, 0, proxy, proxy, new bytes(0)
+            _marketId(), _market(), assets, FILL_UNITS, 0, proxy, address(strategy), new bytes(0)
         );
 
         midnight.setDebt(_marketId(), proxy, 0);
 
-        assertEq(_onSell(assets, FILL_UNITS, 0), strategy.CALLBACK_SUCCESS());
+        vm.prank(address(midnight));
+        bytes32 result = strategy.onSell(
+            _marketId(), _market(), assets, FILL_UNITS, 0, proxy, address(strategy), new bytes(0)
+        );
+
+        assertEq(result, strategy.CALLBACK_SUCCESS());
     }
 
     function test_settleMakerSell() external {
@@ -534,7 +635,8 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
         loanToken.mint(address(midnight), assets);
 
         bytes32 result = midnight.settleMakerSell(
-            address(strategy), _marketId(), _market(), assets, FILL_UNITS, 0, proxy, proxy
+            address(strategy), _marketId(), _market(), assets, FILL_UNITS, 0,
+            proxy, address(strategy)
         );
 
         assertEq(result, strategy.CALLBACK_SUCCESS());
@@ -542,6 +644,7 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
         assertEq(_balance(proxy),             MAX_OFFER_SIZE + assets);
         assertEq(_balance(address(midnight)), 0);
         assertEq(_balance(address(strategy)), 0);
+        assertEq(_proxyAllowance(),           0);
     }
 
     function test_onSell_zeroUnitsReachController() external {
@@ -552,41 +655,44 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
 
         vm.prank(address(midnight));
         vm.expectRevert("MockMidnightController/zero-assets");
-        strategy.onSell(_marketId(), _market(), 0, 0, 0, proxy, proxy, new bytes(0));
+        strategy.onSell(_marketId(), _market(), 0, 0, 0, proxy, address(strategy), new bytes(0));
 
         vm.prank(address(midnight));
         vm.expectRevert("MockMidnightController/zero-units");
-        strategy.onSell(_marketId(), _market(), 1, 0, 0, proxy, proxy, new bytes(0));
+        strategy.onSell(_marketId(), _market(), 1, 0, 0, proxy, address(strategy), new bytes(0));
     }
 
     function test_onSell_unitsForZeroAssetsReachController() external {
         vm.prank(address(midnight));
         vm.expectRevert("MockMidnightController/zero-assets");
         strategy.onSell(
-            _marketId(), _market(), 0, FILL_UNITS, 0, proxy, proxy, new bytes(0)
+            _marketId(), _market(), 0, FILL_UNITS, 0, proxy, address(strategy), new bytes(0)
         );
     }
 
     function test_onSell_zeroUnitsStillChecksCaller() external {
         vm.expectRevert(ProxyBasicFillStrategy.NotMidnight.selector);
-        strategy.onSell(_marketId(), _market(), 0, 0, 0, proxy, proxy, new bytes(0));
+        strategy.onSell(_marketId(), _market(), 0, 0, 0, proxy, address(strategy), new bytes(0));
 
         vm.prank(address(midnight));
         vm.expectRevert(ProxyBasicFillStrategy.SellerNotProxy.selector);
-        strategy.onSell(_marketId(), _market(), 0, 0, 0, attacker, proxy, new bytes(0));
+        strategy.onSell(_marketId(), _market(), 0, 0, 0, attacker, address(strategy), new bytes(0));
 
         vm.prank(address(midnight));
-        vm.expectRevert(ProxyBasicFillStrategy.ReceiverNotProxy.selector);
+        vm.expectRevert(ProxyBasicFillStrategy.ReceiverNotStrategy.selector);
         strategy.onSell(_marketId(), _market(), 0, 0, 0, proxy, attacker, new bytes(0));
     }
 
     function test_onSell_controllerRevertBubbles() external {
         uint256 assets = _honestSellAssets(FILL_UNITS, 0);
 
+        _pay(assets - 1);
+
         vm.prank(address(midnight));
         vm.expectRevert("MockMidnightController/fill-price-too-low");
         strategy.onSell(
-            _marketId(), _market(), assets - 1, FILL_UNITS, 0, proxy, proxy, new bytes(0)
+            _marketId(), _market(), assets - 1, FILL_UNITS, 0,
+            proxy, address(strategy), new bytes(0)
         );
     }
 
@@ -595,10 +701,12 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
 
         uint256 assets = _honestSellAssets(FILL_UNITS, 0);
 
+        _pay(assets);
+
         vm.prank(address(midnight));
         vm.expectRevert("RateLimits/zero-maxAmount");
         strategy.onSell(
-            _marketId(), _market(), assets, FILL_UNITS, 0, proxy, proxy, new bytes(0)
+            _marketId(), _market(), assets, FILL_UNITS, 0, proxy, address(strategy), new bytes(0)
         );
     }
 
@@ -610,10 +718,12 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
 
         assertLt(assets, _honestSellAssets(FILL_UNITS, 0));
 
+        _pay(assets);
+
         vm.prank(address(midnight));
         vm.expectRevert("MockMidnightController/fill-yield-too-high");
         strategy.onSell(
-            _marketId(), _market(), assets, FILL_UNITS, 0, proxy, proxy, new bytes(0)
+            _marketId(), _market(), assets, FILL_UNITS, 0, proxy, address(strategy), new bytes(0)
         );
 
         vm.expectCall(
@@ -624,7 +734,13 @@ contract ProxyBasicFillStrategySellTests is ProxyBasicFillStrategyTestBase {
             )
         );
 
-        assertEq(_onSell(assets, FILL_UNITS, pendingFee), strategy.CALLBACK_SUCCESS());
+        vm.prank(address(midnight));
+        bytes32 result = strategy.onSell(
+            _marketId(), _market(), assets, FILL_UNITS, pendingFee,
+            proxy, address(strategy), new bytes(0)
+        );
+
+        assertEq(result, strategy.CALLBACK_SUCCESS());
     }
 
 }
@@ -637,7 +753,10 @@ contract ProxyBasicFillStrategyReentrancyTests is ProxyBasicFillStrategyTestBase
 
         bytes memory onSellCallData = abi.encodeCall(
             ProxyBasicFillStrategy.onSell,
-            (_marketId(), _market(), sellAssets, FILL_UNITS, 0, proxy, proxy, new bytes(0))
+            (
+                _marketId(), _market(), sellAssets, FILL_UNITS, 0,
+                proxy, address(strategy), new bytes(0)
+            )
         );
 
         loanToken.armApprove(
@@ -834,9 +953,10 @@ contract ProxyBasicFillStrategyFuzzTests is ProxyBasicFillStrategyTestBase {
 
         assertEq(_onSell(assets, units, pendingFee), strategy.CALLBACK_SUCCESS());
 
-        assertEq(_balance(proxy),             MAX_OFFER_SIZE);
+        assertEq(_balance(proxy),             MAX_OFFER_SIZE + assets);
         assertEq(_balance(address(strategy)), 0);
         assertEq(_allowance(),                0);
+        assertEq(_proxyAllowance(),           0);
 
         assertEq(rateLimits.getCurrentRateLimit(_sellKey()), MAX_OFFER_SIZE - assets);
         assertEq(rateLimits.getCurrentRateLimit(_buyKey()),  MAX_OFFER_SIZE);
@@ -851,10 +971,13 @@ contract ProxyBasicFillStrategyFuzzTests is ProxyBasicFillStrategyTestBase {
         uint256 honest = _honestSellAssets(units, pendingFee);
         uint256 assets = honest - bound(shortfall, 1, honest - 1);
 
+        _pay(assets);
+
         vm.prank(address(midnight));
         vm.expectRevert("MockMidnightController/fill-price-too-low");
         strategy.onSell(
-            _marketId(), _market(), assets, units, pendingFee, proxy, proxy, new bytes(0)
+            _marketId(), _market(), assets, units, pendingFee,
+            proxy, address(strategy), new bytes(0)
         );
     }
 
@@ -863,17 +986,17 @@ contract ProxyBasicFillStrategyFuzzTests is ProxyBasicFillStrategyTestBase {
 
         vm.prank(caller);
         vm.expectRevert(ProxyBasicFillStrategy.NotMidnight.selector);
-        strategy.onSell(_marketId(), _market(), 1, 1, 0, proxy, proxy, new bytes(0));
+        strategy.onSell(_marketId(), _market(), 1, 1, 0, proxy, address(strategy), new bytes(0));
     }
 
     function testFuzz_onSell_foreignParties(address seller, address receiver) external {
-        vm.assume(seller != proxy || receiver != proxy);
+        vm.assume(seller != proxy || receiver != address(strategy));
 
         vm.prank(address(midnight));
         vm.expectRevert(
             seller != proxy
                 ? abi.encodeWithSelector(ProxyBasicFillStrategy.SellerNotProxy.selector)
-                : abi.encodeWithSelector(ProxyBasicFillStrategy.ReceiverNotProxy.selector)
+                : abi.encodeWithSelector(ProxyBasicFillStrategy.ReceiverNotStrategy.selector)
         );
         strategy.onSell(_marketId(), _market(), 1, 1, 0, seller, receiver, new bytes(0));
     }

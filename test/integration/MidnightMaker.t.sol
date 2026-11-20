@@ -228,7 +228,7 @@ contract MidnightMakerIntegrationTestBase is Test {
 
         offer.buy                     = false;
         offer.group                   = SELL_GROUP;
-        offer.receiverIfMakerIsSeller = proxy;
+        offer.receiverIfMakerIsSeller = address(strategy);
         offer.reduceOnly              = true;
     }
 
@@ -280,6 +280,7 @@ contract MidnightMakerIntegrationTestBase is Test {
     function _assertStrategyEmpty() internal view {
         assertEq(loanToken.balanceOf(address(strategy)),          0, "strategy balance");
         assertEq(loanToken.allowance(address(strategy), midnight), 0, "strategy allowance");
+        assertEq(loanToken.allowance(address(strategy), proxy),    0, "strategy proxy allowance");
     }
 
     function _buyIn(uint256 units) internal {

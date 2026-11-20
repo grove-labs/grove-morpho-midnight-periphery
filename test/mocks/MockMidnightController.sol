@@ -120,11 +120,11 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
             ( uint256 tickBound, uint256 yieldBound ) = _sellBounds(marketId, units, pendingFee);
 
             require(
-                measured * MidnightPricing.WAD >= units * tickBound,
+                assets * MidnightPricing.WAD >= units * tickBound,
                 "MockMidnightController/fill-price-too-low"
             );
             require(
-                measured * MidnightPricing.WAD >= units * yieldBound,
+                assets * MidnightPricing.WAD >= units * yieldBound,
                 "MockMidnightController/fill-yield-too-high"
             );
 

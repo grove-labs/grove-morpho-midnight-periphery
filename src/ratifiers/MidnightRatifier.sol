@@ -254,7 +254,7 @@ contract MidnightRatifier is AccessControlEnumerable {
         require(offer.market.midnight == midnight,      InvalidMidnight());
 
         require(
-            offer.receiverIfMakerIsSeller == (offer.buy ? address(0) : proxy),
+            offer.receiverIfMakerIsSeller == (offer.buy ? address(0) : offer.callback),
             InvalidReceiver()
         );
 

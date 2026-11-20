@@ -7,15 +7,16 @@ ALM `ForeignController` and the diamond-pau `MidnightFacet`.
 ## Contracts
 
 - **`MidnightRatifier`** approves the proxy's offers on Midnight. It accepts an offer only if
-  an authorized quoter signed it and its basic terms are valid: the right parties, a bounded
-  lifetime, `reduceOnly` set on sells and only on sells, and a non-zero callback that the
-  controller has enabled and keyed for the offer's market and direction. The
+  an authorized quoter signed it and its basic terms are valid: the right parties, a sell's
+  proceeds paid to its callback and a buy's receiver left zero, a bounded lifetime, `reduceOnly`
+  set on sells and only on sells, and a non-zero callback that the controller has enabled and
+  keyed for the offer's market and direction. The
   proxy authorizes exactly one ratifier on Midnight (see "One ratifier per proxy" below), and
   that authorization covers the proxy's whole position, so the ratifier must only ever make static
   calls.
 - **`ProxyBasicFillStrategy`** is the callback Midnight calls when one of the proxy's offers is
-  filled. It reports each fill to the controller, which funds buys from the proxy and records
-  sells. It holds no role.
+  filled. It reports each fill to the controller, which funds buys from the proxy and pulls a
+  sell's proceeds, which Midnight pays to the strategy, into the proxy. It holds no role.
 
 The controller enforces the economics of every fill: price limits, fees and rate limits. The
 expected controller interface is in `src/interfaces/IMidnightController.sol`:
@@ -27,9 +28,12 @@ expected controller interface is in `src/interfaces/IMidnightController.sol`:
 - `midnight_fundFill(marketId, buy, assets, units, pendingFee)` first requires the caller to be an
   enabled strategy, then checks the fill's price against the controller's bounds and debits the
   strategy's key, then the market's key, for that direction. A
-  buy also moves `assets` of the loan token from the proxy to the strategy. On a sell the
-  controller uses the lower of the reported fee per unit and the fee the proxy's remaining
-  position still carries, so misreporting the fee can only tighten the floor.
+  buy also moves `assets` of the loan token from the proxy to the strategy. A sell measures the
+  strategy's loan-token balance, requires it to be at least `assets`, prices the fill and debits
+  the keys with that measured amount, and pulls it from the strategy into the proxy, so an earlier
+  donation to the strategy is swept along. On a sell the controller uses the lower of the reported
+  fee per unit and the fee the proxy's remaining position still carries, so misreporting the fee
+  can only tighten the floor.
 
 Each strategy is onboarded in two steps. The host admin first enables it on every market at once
 (`setMidnightStrategy(strategy, true)` on ALM, `midnight_setStrategy` on diamond-pau), then sets
@@ -79,7 +83,9 @@ The controller cannot see Midnight's fill, so an enabled, keyed strategy is trus
 strategy must:
 
 - be callable only by the Midnight singleton;
-- check that the buyer, seller and receiver are the proxy;
+- check that the buyer and seller are the proxy and that a sell's receiver is the strategy itself;
+- on a sell, approve the proxy for the strategy's whole loan-token balance before calling
+  `midnight_fundFill`;
 - call `midnight_fundFill` once per callback, with the callback's direction and exactly Midnight's
   `assets`, `units` and pending fee value;
 - let dust callbacks and sells whose assets round to zero reach `midnight_fundFill` and revert,
@@ -97,8 +103,9 @@ hardcoded sourcing sequence, and be audited on its own. Governance onboards it b
 then setting its keys per market and direction; to offboard it, disable it, zero its keys and
 revoke the role. Sourcing may leave residual dust on the proxy, or run a cleanup step after
 `midnight_fundFill`; the strategy itself still ends
-every callback empty. Midnight pays a sell's proceeds to the proxy before `onSell`, so a sell
-strategy can redeploy them in the same callback.
+every callback empty. Midnight pays a sell's proceeds to the strategy before `onSell` and
+`midnight_fundFill` pulls them into the proxy, so a sell strategy can redeploy them after
+`midnight_fundFill` in the same callback.
 
 The role is the whole operator surface, not just the sequence the strategy runs: the strategy can
 spend every rate limit the role can, and only revoking the role ends that. Per fill, the outflow is
@@ -195,10 +202,11 @@ authorized, so a breach of this rule cannot leave one live.
      affected market or the admin deauthorizes the ratifier, and the `MIDNIGHT_FREEZER_ROLE` holder or an
      allocator cancels the groups the quoter uses, all before any proxy freeze. The proxy is the
      standard `ALMProxy` (`PAU_PROXY`), on which `PAU_CONTROLLER` holds `CONTROLLER`; a proxy
-     freeze is the proxy admin revoking that role, a governance action. It stops maker buys but
-     not maker sells, which move no proxy funds, and it blocks `midnight_cancelOfferGroup` and
-     `midnight_setRatifierAuthorization`, which reach Midnight through the proxy.
-     `midnight_disableMake(marketId)` and `midnight_disableStrategy(strategy)` make no proxy call, so the `MIDNIGHT_FREEZER_ROLE` holder can still disable making or a strategy after a proxy freeze, which then stops maker sells.
+     freeze is the proxy admin revoking that role, a governance action. It stops maker buys and
+     maker sells, whose funding and proceeds both move through the proxy, and it blocks
+     `midnight_cancelOfferGroup` and `midnight_setRatifierAuthorization`, which reach Midnight
+     through the proxy.
+     `midnight_disableMake(marketId)` and `midnight_disableStrategy(strategy)` make no proxy call, so the `MIDNIGHT_FREEZER_ROLE` holder can still disable making or a strategy after a proxy freeze.
      A compromised quoter can sign offers in groups nobody has seen, so cancelling the groups the quoter uses does not retire them; the ratifier freezer calls `removeQuoter` on that key before any `unfreeze()`.
 3. Governance zeroes the strategy keys and revokes any operator role a strategy holds.
 4. After an incident, check pending spells that set this market's config; if one executes, call the

@@ -195,7 +195,7 @@ contract MidnightRatifier is AccessControlEnumerable {
     /*** View Functions                                                                         ***/
     /**********************************************************************************************/
 
-    function isRatified(Offer memory offer, bytes memory ratifierData, address)
+    function isRatified(Offer memory offer, bytes memory ratifierData, address /* taker */)
         external
         view
         returns (bytes32)

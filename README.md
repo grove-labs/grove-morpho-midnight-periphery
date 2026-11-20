@@ -29,11 +29,12 @@ expected controller interface is in `src/interfaces/IMidnightController.sol`:
   enabled strategy, then checks the fill's price against the controller's bounds and debits the
   strategy's key, then the market's key, for that direction. A
   buy also moves `assets` of the loan token from the proxy to the strategy. A sell measures the
-  strategy's loan-token balance, requires it to be at least `assets`, prices the fill and debits
-  the keys with that measured amount, and pulls it from the strategy into the proxy, so an earlier
-  donation to the strategy is swept along. On a sell the controller uses the lower of the reported
-  fee per unit and the fee the proxy's remaining position still carries, so misreporting the fee
-  can only tighten the floor.
+  strategy's loan-token balance and requires it to be at least `assets`. It checks the tick and
+  yield floors on the reported `assets`, then debits the strategy's and the market's sell keys
+  with the measured balance and pulls that balance from the strategy into the proxy, so an
+  earlier donation to the strategy is swept along but never relaxes the floors. On a sell the
+  controller uses the lower of the reported fee per unit and the fee the proxy's remaining
+  position still carries, so misreporting the fee can only tighten the floor.
 
 Each strategy is onboarded in two steps. The host admin first enables it on every market at once
 (`setMidnightStrategy(strategy, true)` on ALM, `midnight_setStrategy` on diamond-pau), then sets
@@ -90,7 +91,9 @@ strategy must:
   `assets`, `units` and pending fee value;
 - let dust callbacks and sells whose assets round to zero reach `midnight_fundFill` and revert,
   never short-circuit them (see above);
-- leave no allowance behind, and no balance in the strategy itself;
+- leave no allowance behind and add no balance to the strategy itself: on a sell
+  `midnight_fundFill` pulls the strategy's whole balance, and on a buy a leftover or a donation
+  stays in the strategy until anyone calls `rescue`, which sweeps it to the proxy;
 - never take amounts, venues or slippage from callback data.
 
 **Pass-through strategies** hold no role.
@@ -102,10 +105,11 @@ revoked by the allocator role admin in `AccessControls`. Each must be immutable,
 hardcoded sourcing sequence, and be audited on its own. Governance onboards it by enabling it and
 then setting its keys per market and direction; to offboard it, disable it, zero its keys and
 revoke the role. Sourcing may leave residual dust on the proxy, or run a cleanup step after
-`midnight_fundFill`; the strategy itself still ends
-every callback empty. Midnight pays a sell's proceeds to the strategy before `onSell` and
-`midnight_fundFill` pulls them into the proxy, so a sell strategy can redeploy them after
-`midnight_fundFill` in the same callback.
+`midnight_fundFill`; the strategy itself still ends every callback holding no more than it held
+before. A sell callback ends with the strategy empty; a buy callback leaves a leftover or a
+donation in the strategy until the permissionless `rescue` sweeps it to the proxy. Midnight pays
+a sell's proceeds to the strategy before `onSell` and `midnight_fundFill` pulls them into the
+proxy, so a sell strategy can redeploy them after `midnight_fundFill` in the same callback.
 
 The role is the whole operator surface, not just the sequence the strategy runs: the strategy can
 spend every rate limit the role can, and only revoking the role ends that. Per fill, the outflow is

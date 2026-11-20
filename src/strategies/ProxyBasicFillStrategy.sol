@@ -30,7 +30,7 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
     error BuyerNotProxy();
     error NotMidnight();
     error NothingToRescue();
-    error ReceiverNotProxy();
+    error ReceiverNotStrategy();
     error SellerNotProxy();
 
     /**********************************************************************************************/
@@ -93,7 +93,7 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
 
     function onSell(
         bytes32        marketId,
-        Market  memory,
+        Market  memory market,
         uint256        sellerAssets,
         uint256        units,
         uint256        pendingFeeDecrease,
@@ -106,8 +106,12 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
         onlyMidnight
         returns (bytes32)
     {
-        require(seller   == proxy, SellerNotProxy());
-        require(receiver == proxy, ReceiverNotProxy());
+        require(seller   == proxy,         SellerNotProxy());
+        require(receiver == address(this), ReceiverNotStrategy());
+
+        IERC20(market.loanToken).forceApprove(
+            proxy, IERC20(market.loanToken).balanceOf(address(this))
+        );
 
         IMidnightController(controller).midnight_fundFill({
             marketId   : marketId,

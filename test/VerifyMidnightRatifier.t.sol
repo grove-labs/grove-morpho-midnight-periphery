@@ -4,12 +4,13 @@ pragma solidity ^0.8.34;
 import { Base }     from "grove-address-registry/Base.sol";
 import { Ethereum } from "grove-address-registry/Ethereum.sol";
 
-import { MidnightRatifier }        from "../src/ratifiers/MidnightRatifier.sol";
+import { MidnightRatifier }       from "../src/ratifiers/MidnightRatifier.sol";
+import { MidnightRatifierDeploy } from "../deploy/MidnightRatifierDeploy.sol";
 import {
     IForeignControllerLike,
     IPauMidnightControllerLike,
-    MidnightPeripheryDeploy
-} from "../deploy/MidnightPeripheryDeploy.sol";
+    MidnightControllerChecks
+} from "../deploy/MidnightControllerChecks.sol";
 
 import {
     VerifyMidnightRatifierBase,
@@ -39,7 +40,7 @@ abstract contract VerifyMidnightRatifierScriptTestBase is MakerControllerMocks {
         address controller_,
         uint256 maxOfferWindow_
     ) internal returns (MidnightRatifier) {
-        return MidnightPeripheryDeploy.deployRatifier(
+        return MidnightRatifierDeploy.deployRatifier(
             admin, midnight_, proxy_, controller_, QUOTER, maxOfferWindow_
         );
     }
@@ -188,7 +189,7 @@ contract VerifyMidnightRatifierBaseScriptTest is VerifyMidnightRatifierScriptTes
         vm.createSelectFork("base");
 
         admin      = Base.GROVE_EXECUTOR;
-        midnight   = MidnightPeripheryDeploy.BASE_MIDNIGHT;
+        midnight   = MidnightControllerChecks.BASE_MIDNIGHT;
         proxy      = Base.ALM_PROXY;
         controller = Base.ALM_CONTROLLER;
 
@@ -252,7 +253,7 @@ contract VerifyMidnightRatifierMainnetScriptTest is VerifyMidnightRatifierScript
         vm.createSelectFork("mainnet");
 
         admin      = Ethereum.GROVE_PROXY;
-        midnight   = MidnightPeripheryDeploy.MAINNET_MIDNIGHT;
+        midnight   = MidnightControllerChecks.MAINNET_MIDNIGHT;
         proxy      = Ethereum.PAU_PROXY;
         controller = Ethereum.PAU_CONTROLLER;
 
@@ -316,7 +317,7 @@ contract VerifyMidnightRatifierCustomScriptTest is VerifyMidnightRatifierScriptT
         vm.createSelectFork("mainnet");
 
         admin      = Ethereum.GROVE_PROXY;
-        midnight   = MidnightPeripheryDeploy.MAINNET_MIDNIGHT;
+        midnight   = MidnightControllerChecks.MAINNET_MIDNIGHT;
         proxy      = Ethereum.PAU_PROXY;
         controller = Ethereum.PAU_CONTROLLER;
 

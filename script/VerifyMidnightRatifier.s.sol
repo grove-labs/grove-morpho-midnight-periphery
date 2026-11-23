@@ -6,8 +6,11 @@ import { Script, console } from "forge-std/Script.sol";
 import { Base }     from "grove-address-registry/Base.sol";
 import { Ethereum } from "grove-address-registry/Ethereum.sol";
 
-import { MidnightRatifier }        from "../src/ratifiers/MidnightRatifier.sol";
-import { MidnightPeripheryDeploy } from "../deploy/MidnightPeripheryDeploy.sol";
+import { MidnightRatifier }         from "../src/ratifiers/MidnightRatifier.sol";
+import { MidnightControllerChecks } from "../deploy/MidnightControllerChecks.sol";
+import { MidnightRatifierDeploy }   from "../deploy/MidnightRatifierDeploy.sol";
+
+import { VerifyMakerControllerBase } from "./VerifyMakerController.s.sol";
 
 /// @notice Shared verification logic for MidnightRatifier deployments. Each concrete script supplies
 ///         the expected wiring and role addresses; `_verify` asserts the live ratifier matches, that
@@ -15,7 +18,7 @@ import { MidnightPeripheryDeploy } from "../deploy/MidnightPeripheryDeploy.sol";
 ///         `_verifyController` asserts the controller serves Midnight maker mode and reports the
 ///         expected proxy, and `_verifyBytecode` asserts its runtime code equals a local copy built
 ///         with the same constructor arguments, reverting on the first mismatch.
-abstract contract VerifyMidnightRatifierScriptBase is Script {
+abstract contract VerifyMidnightRatifierScriptBase is Script, VerifyMakerControllerBase {
 
     function _verify(
         address ratifier_,
@@ -51,18 +54,6 @@ abstract contract VerifyMidnightRatifierScriptBase is Script {
         require(!ratifier.hasRole(ratifier.MANAGER_ROLE(),       quoter), "verify/quoter-manager-role");
 
         console.log("MidnightRatifier verified:", ratifier_);
-    }
-
-    function _verifyController(
-        address controller,
-        address controllerMidnight,
-        address midnight,
-        address controllerProxy,
-        address proxy
-    ) internal view {
-        require(controllerMidnight == midnight,                     "verify/controller-midnight");
-        require(MidnightPeripheryDeploy.servesMakerMode(controller), "verify/controller-maker-mode");
-        require(controllerProxy == proxy,                           "verify/controller-proxy");
     }
 
     function _verifyBytecode(address ratifier_, MidnightRatifier copy) internal view {
@@ -107,7 +98,7 @@ contract VerifyMidnightRatifierBase is VerifyMidnightRatifierScriptBase {
             ratifier_      : ratifier_,
             admin          : Base.GROVE_EXECUTOR,
             deployer       : deployer,
-            midnight       : MidnightPeripheryDeploy.BASE_MIDNIGHT,
+            midnight       : MidnightControllerChecks.BASE_MIDNIGHT,
             proxy          : Base.ALM_PROXY,
             controller     : Base.ALM_CONTROLLER,
             quoter         : quoter,
@@ -116,15 +107,15 @@ contract VerifyMidnightRatifierBase is VerifyMidnightRatifierScriptBase {
 
         _verifyController({
             controller         : Base.ALM_CONTROLLER,
-            controllerMidnight : MidnightPeripheryDeploy.baseControllerMidnight(Base.ALM_CONTROLLER),
-            midnight           : MidnightPeripheryDeploy.BASE_MIDNIGHT,
-            controllerProxy    : MidnightPeripheryDeploy.controllerProxy(Base.ALM_CONTROLLER),
+            controllerMidnight : MidnightControllerChecks.baseControllerMidnight(Base.ALM_CONTROLLER),
+            midnight           : MidnightControllerChecks.BASE_MIDNIGHT,
+            controllerProxy    : MidnightControllerChecks.controllerProxy(Base.ALM_CONTROLLER),
             proxy              : Base.ALM_PROXY
         });
     }
 
     function verifyBytecode(address ratifier_, address quoter, uint256 maxOfferWindow) public {
-        _verifyBytecode(ratifier_, MidnightPeripheryDeploy.deployRatifierBase(quoter, maxOfferWindow));
+        _verifyBytecode(ratifier_, MidnightRatifierDeploy.deployRatifierBase(quoter, maxOfferWindow));
     }
 
 }
@@ -163,7 +154,7 @@ contract VerifyMidnightRatifierMainnet is VerifyMidnightRatifierScriptBase {
             ratifier_      : ratifier_,
             admin          : Ethereum.GROVE_PROXY,
             deployer       : deployer,
-            midnight       : MidnightPeripheryDeploy.MAINNET_MIDNIGHT,
+            midnight       : MidnightControllerChecks.MAINNET_MIDNIGHT,
             proxy          : Ethereum.PAU_PROXY,
             controller     : Ethereum.PAU_CONTROLLER,
             quoter         : quoter,
@@ -172,15 +163,15 @@ contract VerifyMidnightRatifierMainnet is VerifyMidnightRatifierScriptBase {
 
         _verifyController({
             controller         : Ethereum.PAU_CONTROLLER,
-            controllerMidnight : MidnightPeripheryDeploy.mainnetControllerMidnight(Ethereum.PAU_CONTROLLER),
-            midnight           : MidnightPeripheryDeploy.MAINNET_MIDNIGHT,
-            controllerProxy    : MidnightPeripheryDeploy.controllerProxy(Ethereum.PAU_CONTROLLER),
+            controllerMidnight : MidnightControllerChecks.mainnetControllerMidnight(Ethereum.PAU_CONTROLLER),
+            midnight           : MidnightControllerChecks.MAINNET_MIDNIGHT,
+            controllerProxy    : MidnightControllerChecks.controllerProxy(Ethereum.PAU_CONTROLLER),
             proxy              : Ethereum.PAU_PROXY
         });
     }
 
     function verifyBytecode(address ratifier_, address quoter, uint256 maxOfferWindow) public {
-        _verifyBytecode(ratifier_, MidnightPeripheryDeploy.deployRatifierMainnet(quoter, maxOfferWindow));
+        _verifyBytecode(ratifier_, MidnightRatifierDeploy.deployRatifierMainnet(quoter, maxOfferWindow));
     }
 
 }
@@ -247,7 +238,7 @@ contract VerifyMidnightRatifierCustom is VerifyMidnightRatifierScriptBase {
     ) public {
         _verifyBytecode(
             ratifier_,
-            MidnightPeripheryDeploy.deployRatifier({
+            MidnightRatifierDeploy.deployRatifier({
                 admin          : admin,
                 midnight       : midnight,
                 proxy          : proxy,

@@ -266,7 +266,7 @@ variants. The `...Base` variants require the Base chain id and wire the ALM prox
 `ForeignController` and, for the ratifier, the Grove executor from `grove-address-registry`. The
 `...Mainnet` variants require chain id 1 and wire `PAU_PROXY`, `PAU_CONTROLLER` and, for the
 ratifier, the Grove proxy. Both take the chain's Midnight singleton and their wiring from
-`deploy/MidnightPeripheryDeploy.sol`. The `...Custom` variants read every argument from the
+`deploy/MidnightControllerChecks.sol`. The `...Custom` variants read every argument from the
 environment.
 
 **Base precondition.** Deploy on Base only after the maker-mode `ForeignController` is live,

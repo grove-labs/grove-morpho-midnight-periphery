@@ -6,15 +6,18 @@ import { Script, console } from "forge-std/Script.sol";
 import { Base }     from "grove-address-registry/Base.sol";
 import { Ethereum } from "grove-address-registry/Ethereum.sol";
 
-import { ProxyBasicFillStrategy }  from "../src/strategies/ProxyBasicFillStrategy.sol";
-import { MidnightPeripheryDeploy } from "../deploy/MidnightPeripheryDeploy.sol";
+import { ProxyBasicFillStrategy }       from "../src/strategies/ProxyBasicFillStrategy.sol";
+import { MidnightControllerChecks }     from "../deploy/MidnightControllerChecks.sol";
+import { ProxyBasicFillStrategyDeploy } from "../deploy/ProxyBasicFillStrategyDeploy.sol";
+
+import { VerifyMakerControllerBase } from "./VerifyMakerController.s.sol";
 
 /// @notice Shared verification logic for ProxyBasicFillStrategy deployments. Each concrete script
 ///         supplies the expected wiring; `_verify` asserts the live strategy matches,
 ///         `_verifyController` asserts the controller serves Midnight maker mode and reports the
 ///         expected proxy, and `_verifyBytecode` asserts its runtime code equals a local copy built
 ///         with the same constructor arguments, reverting on the first mismatch.
-abstract contract VerifyProxyBasicFillStrategyScriptBase is Script {
+abstract contract VerifyProxyBasicFillStrategyScriptBase is Script, VerifyMakerControllerBase {
 
     function _verify(
         address strategy_,
@@ -31,18 +34,6 @@ abstract contract VerifyProxyBasicFillStrategyScriptBase is Script {
         require(strategy.controller() == controller, "verify/strategy-controller");
 
         console.log("ProxyBasicFillStrategy verified:", strategy_);
-    }
-
-    function _verifyController(
-        address controller,
-        address controllerMidnight,
-        address midnight,
-        address controllerProxy,
-        address proxy
-    ) internal view {
-        require(controllerMidnight == midnight,                     "verify/controller-midnight");
-        require(MidnightPeripheryDeploy.servesMakerMode(controller), "verify/controller-maker-mode");
-        require(controllerProxy == proxy,                           "verify/controller-proxy");
     }
 
     function _verifyBytecode(address strategy_, ProxyBasicFillStrategy copy) internal view {
@@ -76,22 +67,22 @@ contract VerifyProxyBasicFillStrategyBase is VerifyProxyBasicFillStrategyScriptB
     function verify(address strategy_) public view {
         _verify({
             strategy_  : strategy_,
-            midnight   : MidnightPeripheryDeploy.BASE_MIDNIGHT,
+            midnight   : MidnightControllerChecks.BASE_MIDNIGHT,
             proxy      : Base.ALM_PROXY,
             controller : Base.ALM_CONTROLLER
         });
 
         _verifyController({
             controller         : Base.ALM_CONTROLLER,
-            controllerMidnight : MidnightPeripheryDeploy.baseControllerMidnight(Base.ALM_CONTROLLER),
-            midnight           : MidnightPeripheryDeploy.BASE_MIDNIGHT,
-            controllerProxy    : MidnightPeripheryDeploy.controllerProxy(Base.ALM_CONTROLLER),
+            controllerMidnight : MidnightControllerChecks.baseControllerMidnight(Base.ALM_CONTROLLER),
+            midnight           : MidnightControllerChecks.BASE_MIDNIGHT,
+            controllerProxy    : MidnightControllerChecks.controllerProxy(Base.ALM_CONTROLLER),
             proxy              : Base.ALM_PROXY
         });
     }
 
     function verifyBytecode(address strategy_) public {
-        _verifyBytecode(strategy_, MidnightPeripheryDeploy.deployStrategyBase());
+        _verifyBytecode(strategy_, ProxyBasicFillStrategyDeploy.deployStrategyBase());
     }
 
 }
@@ -119,22 +110,22 @@ contract VerifyProxyBasicFillStrategyMainnet is VerifyProxyBasicFillStrategyScri
     function verify(address strategy_) public view {
         _verify({
             strategy_  : strategy_,
-            midnight   : MidnightPeripheryDeploy.MAINNET_MIDNIGHT,
+            midnight   : MidnightControllerChecks.MAINNET_MIDNIGHT,
             proxy      : Ethereum.PAU_PROXY,
             controller : Ethereum.PAU_CONTROLLER
         });
 
         _verifyController({
             controller         : Ethereum.PAU_CONTROLLER,
-            controllerMidnight : MidnightPeripheryDeploy.mainnetControllerMidnight(Ethereum.PAU_CONTROLLER),
-            midnight           : MidnightPeripheryDeploy.MAINNET_MIDNIGHT,
-            controllerProxy    : MidnightPeripheryDeploy.controllerProxy(Ethereum.PAU_CONTROLLER),
+            controllerMidnight : MidnightControllerChecks.mainnetControllerMidnight(Ethereum.PAU_CONTROLLER),
+            midnight           : MidnightControllerChecks.MAINNET_MIDNIGHT,
+            controllerProxy    : MidnightControllerChecks.controllerProxy(Ethereum.PAU_CONTROLLER),
             proxy              : Ethereum.PAU_PROXY
         });
     }
 
     function verifyBytecode(address strategy_) public {
-        _verifyBytecode(strategy_, MidnightPeripheryDeploy.deployStrategyMainnet());
+        _verifyBytecode(strategy_, ProxyBasicFillStrategyDeploy.deployStrategyMainnet());
     }
 
 }
@@ -172,7 +163,7 @@ contract VerifyProxyBasicFillStrategyCustom is VerifyProxyBasicFillStrategyScrip
     function verifyBytecode(address strategy_, address midnight, address proxy, address controller) public {
         _verifyBytecode(
             strategy_,
-            MidnightPeripheryDeploy.deployStrategy({
+            ProxyBasicFillStrategyDeploy.deployStrategy({
                 midnight   : midnight,
                 proxy      : proxy,
                 controller : controller

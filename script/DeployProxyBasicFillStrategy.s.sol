@@ -3,8 +3,8 @@ pragma solidity ^0.8.34;
 
 import { Script, console } from "forge-std/Script.sol";
 
-import { ProxyBasicFillStrategy }  from "../src/strategies/ProxyBasicFillStrategy.sol";
-import { MidnightPeripheryDeploy } from "../deploy/MidnightPeripheryDeploy.sol";
+import { ProxyBasicFillStrategy }       from "../src/strategies/ProxyBasicFillStrategy.sol";
+import { ProxyBasicFillStrategyDeploy } from "../deploy/ProxyBasicFillStrategyDeploy.sol";
 
 /// @notice Shared deployment logic for ProxyBasicFillStrategy. Each concrete script supplies the
 ///         deployment through `_deployStrategy`; `_deploy` broadcasts the deployment and logs the
@@ -39,7 +39,7 @@ contract DeployProxyBasicFillStrategyBase is DeployProxyBasicFillStrategyScriptB
     }
 
     function _deployStrategy() internal override returns (ProxyBasicFillStrategy strategy) {
-        strategy = MidnightPeripheryDeploy.deployStrategyBase();
+        strategy = ProxyBasicFillStrategyDeploy.deployStrategyBase();
     }
 
 }
@@ -58,7 +58,7 @@ contract DeployProxyBasicFillStrategyMainnet is DeployProxyBasicFillStrategyScri
     }
 
     function _deployStrategy() internal override returns (ProxyBasicFillStrategy strategy) {
-        strategy = MidnightPeripheryDeploy.deployStrategyMainnet();
+        strategy = ProxyBasicFillStrategyDeploy.deployStrategyMainnet();
     }
 
 }
@@ -86,7 +86,7 @@ contract DeployProxyBasicFillStrategyCustom is DeployProxyBasicFillStrategyScrip
     }
 
     function _deployStrategy() internal override returns (ProxyBasicFillStrategy strategy) {
-        strategy = MidnightPeripheryDeploy.deployStrategy({
+        strategy = ProxyBasicFillStrategyDeploy.deployStrategy({
             midnight   : midnight,
             proxy      : proxy,
             controller : controller

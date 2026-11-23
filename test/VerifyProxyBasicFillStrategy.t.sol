@@ -4,12 +4,13 @@ pragma solidity ^0.8.34;
 import { Base }     from "grove-address-registry/Base.sol";
 import { Ethereum } from "grove-address-registry/Ethereum.sol";
 
-import { ProxyBasicFillStrategy }  from "../src/strategies/ProxyBasicFillStrategy.sol";
+import { ProxyBasicFillStrategy }       from "../src/strategies/ProxyBasicFillStrategy.sol";
+import { ProxyBasicFillStrategyDeploy } from "../deploy/ProxyBasicFillStrategyDeploy.sol";
 import {
     IForeignControllerLike,
     IPauMidnightControllerLike,
-    MidnightPeripheryDeploy
-} from "../deploy/MidnightPeripheryDeploy.sol";
+    MidnightControllerChecks
+} from "../deploy/MidnightControllerChecks.sol";
 
 import {
     VerifyProxyBasicFillStrategyBase,
@@ -32,7 +33,7 @@ abstract contract VerifyProxyBasicFillStrategyScriptTestBase is MakerControllerM
         internal
         returns (ProxyBasicFillStrategy)
     {
-        return MidnightPeripheryDeploy.deployStrategy(midnight_, proxy_, controller_);
+        return ProxyBasicFillStrategyDeploy.deployStrategy(midnight_, proxy_, controller_);
     }
 
     function _deployStrategy() internal returns (ProxyBasicFillStrategy) {
@@ -99,7 +100,7 @@ contract VerifyProxyBasicFillStrategyBaseScriptTest is VerifyProxyBasicFillStrat
     function setUp() public {
         vm.createSelectFork("base");
 
-        midnight   = MidnightPeripheryDeploy.BASE_MIDNIGHT;
+        midnight   = MidnightControllerChecks.BASE_MIDNIGHT;
         proxy      = Base.ALM_PROXY;
         controller = Base.ALM_CONTROLLER;
 
@@ -151,7 +152,7 @@ contract VerifyProxyBasicFillStrategyMainnetScriptTest is VerifyProxyBasicFillSt
     function setUp() public {
         vm.createSelectFork("mainnet");
 
-        midnight   = MidnightPeripheryDeploy.MAINNET_MIDNIGHT;
+        midnight   = MidnightControllerChecks.MAINNET_MIDNIGHT;
         proxy      = Ethereum.PAU_PROXY;
         controller = Ethereum.PAU_CONTROLLER;
 
@@ -203,7 +204,7 @@ contract VerifyProxyBasicFillStrategyCustomScriptTest is VerifyProxyBasicFillStr
     function setUp() public {
         vm.createSelectFork("mainnet");
 
-        midnight   = MidnightPeripheryDeploy.MAINNET_MIDNIGHT;
+        midnight   = MidnightControllerChecks.MAINNET_MIDNIGHT;
         proxy      = Ethereum.PAU_PROXY;
         controller = Ethereum.PAU_CONTROLLER;
 

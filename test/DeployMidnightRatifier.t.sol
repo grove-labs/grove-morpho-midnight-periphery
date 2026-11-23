@@ -4,8 +4,8 @@ pragma solidity ^0.8.34;
 import { Base }     from "grove-address-registry/Base.sol";
 import { Ethereum } from "grove-address-registry/Ethereum.sol";
 
-import { MidnightRatifier }        from "../src/ratifiers/MidnightRatifier.sol";
-import { MidnightPeripheryDeploy } from "../deploy/MidnightPeripheryDeploy.sol";
+import { MidnightRatifier }         from "../src/ratifiers/MidnightRatifier.sol";
+import { MidnightControllerChecks } from "../deploy/MidnightControllerChecks.sol";
 
 import {
     DeployMidnightRatifierBase,
@@ -63,12 +63,12 @@ contract DeployMidnightRatifierBaseScriptTest is DeployMidnightRatifierScriptTes
         _assertWiring({
             ratifier   : ratifier,
             admin      : Base.GROVE_EXECUTOR,
-            midnight   : MidnightPeripheryDeploy.BASE_MIDNIGHT,
+            midnight   : MidnightControllerChecks.BASE_MIDNIGHT,
             proxy      : Base.ALM_PROXY,
             controller : Base.ALM_CONTROLLER
         });
 
-        assertGt(MidnightPeripheryDeploy.BASE_MIDNIGHT.code.length, 0);
+        assertGt(MidnightControllerChecks.BASE_MIDNIGHT.code.length, 0);
         assertGt(Base.ALM_PROXY.code.length,                        0);
         assertGt(Base.ALM_CONTROLLER.code.length,                   0);
     }
@@ -142,12 +142,12 @@ contract DeployMidnightRatifierMainnetScriptTest is DeployMidnightRatifierScript
         _assertWiring({
             ratifier   : ratifier,
             admin      : Ethereum.GROVE_PROXY,
-            midnight   : MidnightPeripheryDeploy.MAINNET_MIDNIGHT,
+            midnight   : MidnightControllerChecks.MAINNET_MIDNIGHT,
             proxy      : Ethereum.PAU_PROXY,
             controller : Ethereum.PAU_CONTROLLER
         });
 
-        assertGt(MidnightPeripheryDeploy.MAINNET_MIDNIGHT.code.length, 0);
+        assertGt(MidnightControllerChecks.MAINNET_MIDNIGHT.code.length, 0);
         assertGt(Ethereum.PAU_PROXY.code.length,                       0);
         assertGt(Ethereum.PAU_CONTROLLER.code.length,                  0);
     }
@@ -213,7 +213,7 @@ contract DeployMidnightRatifierCustomScriptTest is DeployMidnightRatifierScriptT
 
     function test_customScript_deploysFromEnv() public {
         address admin      = Ethereum.GROVE_PROXY;
-        address midnight   = MidnightPeripheryDeploy.MAINNET_MIDNIGHT;
+        address midnight   = MidnightControllerChecks.MAINNET_MIDNIGHT;
         address proxy      = Ethereum.PAU_PROXY;
         address controller = Ethereum.PAU_CONTROLLER;
 
@@ -240,7 +240,7 @@ contract DeployMidnightRatifierCustomScriptTest is DeployMidnightRatifierScriptT
         vm.expectRevert("DeployMidnightRatifier/zero-quoter");
         deployScript.deploy(
             Ethereum.GROVE_PROXY,
-            MidnightPeripheryDeploy.MAINNET_MIDNIGHT,
+            MidnightControllerChecks.MAINNET_MIDNIGHT,
             Ethereum.PAU_PROXY,
             Ethereum.PAU_CONTROLLER,
             address(0),
@@ -254,7 +254,7 @@ contract DeployMidnightRatifierCustomScriptTest is DeployMidnightRatifierScriptT
         vm.expectRevert("DeployMidnightRatifier/zero-max-offer-window");
         deployScript.deploy(
             Ethereum.GROVE_PROXY,
-            MidnightPeripheryDeploy.MAINNET_MIDNIGHT,
+            MidnightControllerChecks.MAINNET_MIDNIGHT,
             Ethereum.PAU_PROXY,
             Ethereum.PAU_CONTROLLER,
             QUOTER,

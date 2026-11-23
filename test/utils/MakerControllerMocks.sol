@@ -12,8 +12,8 @@ import {
     IControllerProxyLike,
     IForeignControllerLike,
     IPauMidnightControllerLike,
-    MidnightPeripheryDeploy
-} from "../../deploy/MidnightPeripheryDeploy.sol";
+    MidnightControllerChecks
+} from "../../deploy/MidnightControllerChecks.sol";
 
 abstract contract MakerControllerMocks is Test {
 
@@ -58,7 +58,7 @@ abstract contract MakerControllerMocks is Test {
         _mockMakerController(
             Base.ALM_CONTROLLER,
             IForeignControllerLike.midnight.selector,
-            MidnightPeripheryDeploy.BASE_MIDNIGHT
+            MidnightControllerChecks.BASE_MIDNIGHT
         );
     }
 
@@ -66,7 +66,7 @@ abstract contract MakerControllerMocks is Test {
         _mockMakerController(
             Ethereum.PAU_CONTROLLER,
             IPauMidnightControllerLike.midnight_midnight.selector,
-            MidnightPeripheryDeploy.MAINNET_MIDNIGHT
+            MidnightControllerChecks.MAINNET_MIDNIGHT
         );
     }
 
@@ -74,7 +74,7 @@ abstract contract MakerControllerMocks is Test {
         _mockTakerController(
             Base.ALM_CONTROLLER,
             IForeignControllerLike.midnight.selector,
-            MidnightPeripheryDeploy.BASE_MIDNIGHT
+            MidnightControllerChecks.BASE_MIDNIGHT
         );
     }
 
@@ -82,7 +82,7 @@ abstract contract MakerControllerMocks is Test {
         _mockTakerController(
             Ethereum.PAU_CONTROLLER,
             IPauMidnightControllerLike.midnight_midnight.selector,
-            MidnightPeripheryDeploy.MAINNET_MIDNIGHT
+            MidnightControllerChecks.MAINNET_MIDNIGHT
         );
     }
 

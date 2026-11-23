@@ -3,8 +3,8 @@ pragma solidity ^0.8.34;
 
 import { Script, console } from "forge-std/Script.sol";
 
-import { MidnightRatifier }        from "../src/ratifiers/MidnightRatifier.sol";
-import { MidnightPeripheryDeploy } from "../deploy/MidnightPeripheryDeploy.sol";
+import { MidnightRatifier }       from "../src/ratifiers/MidnightRatifier.sol";
+import { MidnightRatifierDeploy } from "../deploy/MidnightRatifierDeploy.sol";
 
 /// @notice Shared deployment logic for MidnightRatifier. Each concrete script supplies the
 ///         deployment through `_deployRatifier`; `_deploy` requires a quoter and a maximum offer
@@ -63,7 +63,7 @@ contract DeployMidnightRatifierBase is DeployMidnightRatifierScriptBase {
         override
         returns (MidnightRatifier ratifier)
     {
-        ratifier = MidnightPeripheryDeploy.deployRatifierBase(quoter, maxOfferWindow);
+        ratifier = MidnightRatifierDeploy.deployRatifierBase(quoter, maxOfferWindow);
     }
 
 }
@@ -97,7 +97,7 @@ contract DeployMidnightRatifierMainnet is DeployMidnightRatifierScriptBase {
         override
         returns (MidnightRatifier ratifier)
     {
-        ratifier = MidnightPeripheryDeploy.deployRatifierMainnet(quoter, maxOfferWindow);
+        ratifier = MidnightRatifierDeploy.deployRatifierMainnet(quoter, maxOfferWindow);
     }
 
 }
@@ -152,7 +152,7 @@ contract DeployMidnightRatifierCustom is DeployMidnightRatifierScriptBase {
         override
         returns (MidnightRatifier ratifier)
     {
-        ratifier = MidnightPeripheryDeploy.deployRatifier({
+        ratifier = MidnightRatifierDeploy.deployRatifier({
             admin          : admin,
             midnight       : midnight,
             proxy          : proxy,

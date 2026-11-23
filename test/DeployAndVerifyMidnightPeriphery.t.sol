@@ -3,9 +3,9 @@ pragma solidity ^0.8.34;
 
 import { Ethereum } from "grove-address-registry/Ethereum.sol";
 
-import { MidnightRatifier }        from "../src/ratifiers/MidnightRatifier.sol";
-import { ProxyBasicFillStrategy }  from "../src/strategies/ProxyBasicFillStrategy.sol";
-import { MidnightPeripheryDeploy } from "../deploy/MidnightPeripheryDeploy.sol";
+import { MidnightRatifier }         from "../src/ratifiers/MidnightRatifier.sol";
+import { ProxyBasicFillStrategy }   from "../src/strategies/ProxyBasicFillStrategy.sol";
+import { MidnightControllerChecks } from "../deploy/MidnightControllerChecks.sol";
 
 import {
     DeployMidnightRatifierBase,
@@ -44,7 +44,7 @@ abstract contract DeployAndVerifyMidnightPeripheryTestBase is MakerControllerMoc
         vm.setEnv("MIDNIGHT_QUOTER",           vm.toString(QUOTER));
         vm.setEnv("MIDNIGHT_MAX_OFFER_WINDOW", vm.toString(MAX_OFFER_WINDOW));
         vm.setEnv("MIDNIGHT_ADMIN",            vm.toString(Ethereum.GROVE_PROXY));
-        vm.setEnv("MIDNIGHT_SINGLETON",        vm.toString(MidnightPeripheryDeploy.MAINNET_MIDNIGHT));
+        vm.setEnv("MIDNIGHT_SINGLETON",        vm.toString(MidnightControllerChecks.MAINNET_MIDNIGHT));
         vm.setEnv("MIDNIGHT_PROXY",            vm.toString(Ethereum.PAU_PROXY));
         vm.setEnv("MIDNIGHT_CONTROLLER",       vm.toString(Ethereum.PAU_CONTROLLER));
 

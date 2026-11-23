@@ -4,8 +4,8 @@ pragma solidity ^0.8.34;
 import { Base }     from "grove-address-registry/Base.sol";
 import { Ethereum } from "grove-address-registry/Ethereum.sol";
 
-import { ProxyBasicFillStrategy }  from "../src/strategies/ProxyBasicFillStrategy.sol";
-import { MidnightPeripheryDeploy } from "../deploy/MidnightPeripheryDeploy.sol";
+import { ProxyBasicFillStrategy }   from "../src/strategies/ProxyBasicFillStrategy.sol";
+import { MidnightControllerChecks } from "../deploy/MidnightControllerChecks.sol";
 
 import {
     DeployProxyBasicFillStrategyBase,
@@ -43,12 +43,12 @@ contract DeployProxyBasicFillStrategyBaseScriptTest is DeployProxyBasicFillStrat
 
         _assertWiring({
             strategy   : strategy,
-            midnight   : MidnightPeripheryDeploy.BASE_MIDNIGHT,
+            midnight   : MidnightControllerChecks.BASE_MIDNIGHT,
             proxy      : Base.ALM_PROXY,
             controller : Base.ALM_CONTROLLER
         });
 
-        assertGt(MidnightPeripheryDeploy.BASE_MIDNIGHT.code.length, 0);
+        assertGt(MidnightControllerChecks.BASE_MIDNIGHT.code.length, 0);
         assertGt(Base.ALM_PROXY.code.length,                        0);
         assertGt(Base.ALM_CONTROLLER.code.length,                   0);
     }
@@ -105,12 +105,12 @@ contract DeployProxyBasicFillStrategyMainnetScriptTest is DeployProxyBasicFillSt
 
         _assertWiring({
             strategy   : strategy,
-            midnight   : MidnightPeripheryDeploy.MAINNET_MIDNIGHT,
+            midnight   : MidnightControllerChecks.MAINNET_MIDNIGHT,
             proxy      : Ethereum.PAU_PROXY,
             controller : Ethereum.PAU_CONTROLLER
         });
 
-        assertGt(MidnightPeripheryDeploy.MAINNET_MIDNIGHT.code.length, 0);
+        assertGt(MidnightControllerChecks.MAINNET_MIDNIGHT.code.length, 0);
         assertGt(Ethereum.PAU_PROXY.code.length,                       0);
         assertGt(Ethereum.PAU_CONTROLLER.code.length,                  0);
     }
@@ -161,7 +161,7 @@ contract DeployProxyBasicFillStrategyCustomScriptTest is DeployProxyBasicFillStr
     }
 
     function test_customScript_deploysFromEnv() public {
-        address midnight   = MidnightPeripheryDeploy.MAINNET_MIDNIGHT;
+        address midnight   = MidnightControllerChecks.MAINNET_MIDNIGHT;
         address proxy      = Ethereum.PAU_PROXY;
         address controller = Ethereum.PAU_CONTROLLER;
 

@@ -72,9 +72,9 @@ contract MidnightControllerChecksSelectorsTest is Test {
 
 abstract contract MidnightControllerChecksControllerTestBase is Test {
 
-    bytes internal constant MIDNIGHT_ERROR  = "MidnightPeripheryDeploy/controller-midnight";
-    bytes internal constant MAKER_ERROR     = "MidnightPeripheryDeploy/controller-maker-mode";
-    bytes internal constant PROXY_ERROR     = "MidnightPeripheryDeploy/controller-proxy";
+    bytes internal constant MIDNIGHT_ERROR  = "MidnightControllerChecks/controller-midnight";
+    bytes internal constant MAKER_ERROR     = "MidnightControllerChecks/controller-maker-mode";
+    bytes internal constant PROXY_ERROR     = "MidnightControllerChecks/controller-proxy";
 
     MidnightControllerChecksHarness internal harness;
 

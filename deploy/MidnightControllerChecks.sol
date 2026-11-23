@@ -66,12 +66,12 @@ library MidnightControllerChecks {
     function requireBaseMakerController(address controller) internal view {
         require(
             baseControllerMidnight(controller) == BASE_MIDNIGHT,
-            "MidnightPeripheryDeploy/controller-midnight"
+            "MidnightControllerChecks/controller-midnight"
         );
-        require(servesMakerMode(controller), "MidnightPeripheryDeploy/controller-maker-mode");
+        require(servesMakerMode(controller), "MidnightControllerChecks/controller-maker-mode");
         require(
             controllerProxy(controller) == Base.ALM_PROXY,
-            "MidnightPeripheryDeploy/controller-proxy"
+            "MidnightControllerChecks/controller-proxy"
         );
     }
 
@@ -80,12 +80,12 @@ library MidnightControllerChecks {
     function requireMainnetMakerController(address controller) internal view {
         require(
             mainnetControllerMidnight(controller) == MAINNET_MIDNIGHT,
-            "MidnightPeripheryDeploy/controller-midnight"
+            "MidnightControllerChecks/controller-midnight"
         );
-        require(servesMakerMode(controller), "MidnightPeripheryDeploy/controller-maker-mode");
+        require(servesMakerMode(controller), "MidnightControllerChecks/controller-maker-mode");
         require(
             controllerProxy(controller) == Ethereum.PAU_PROXY,
-            "MidnightPeripheryDeploy/controller-proxy"
+            "MidnightControllerChecks/controller-proxy"
         );
     }
 

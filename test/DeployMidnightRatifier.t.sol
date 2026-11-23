@@ -102,7 +102,7 @@ contract DeployMidnightRatifierBaseScriptTest is DeployMidnightRatifierScriptTes
         vm.clearMockedCalls();
         _mockBaseControllerMidnight(makeAddr("wrongMidnight"));
 
-        vm.expectRevert("MidnightPeripheryDeploy/controller-midnight");
+        vm.expectRevert("MidnightControllerChecks/controller-midnight");
         deployScript.deploy(QUOTER, MAX_OFFER_WINDOW);
     }
 
@@ -111,7 +111,7 @@ contract DeployMidnightRatifierBaseScriptTest is DeployMidnightRatifierScriptTes
 
         _mockBaseTakerController();
 
-        vm.expectRevert("MidnightPeripheryDeploy/controller-maker-mode");
+        vm.expectRevert("MidnightControllerChecks/controller-maker-mode");
         deployScript.deploy(QUOTER, MAX_OFFER_WINDOW);
     }
 
@@ -120,7 +120,7 @@ contract DeployMidnightRatifierBaseScriptTest is DeployMidnightRatifierScriptTes
 
         _mockControllerProxy(Base.ALM_CONTROLLER, makeAddr("otherProxy"));
 
-        vm.expectRevert("MidnightPeripheryDeploy/controller-proxy");
+        vm.expectRevert("MidnightControllerChecks/controller-proxy");
         deployScript.deploy(QUOTER, MAX_OFFER_WINDOW);
     }
 
@@ -181,7 +181,7 @@ contract DeployMidnightRatifierMainnetScriptTest is DeployMidnightRatifierScript
         vm.clearMockedCalls();
         _mockMainnetControllerMidnight(makeAddr("wrongMidnight"));
 
-        vm.expectRevert("MidnightPeripheryDeploy/controller-midnight");
+        vm.expectRevert("MidnightControllerChecks/controller-midnight");
         deployScript.deploy(QUOTER, MAX_OFFER_WINDOW);
     }
 
@@ -190,7 +190,7 @@ contract DeployMidnightRatifierMainnetScriptTest is DeployMidnightRatifierScript
 
         _mockMainnetTakerController();
 
-        vm.expectRevert("MidnightPeripheryDeploy/controller-maker-mode");
+        vm.expectRevert("MidnightControllerChecks/controller-maker-mode");
         deployScript.deploy(QUOTER, MAX_OFFER_WINDOW);
     }
 
@@ -199,7 +199,7 @@ contract DeployMidnightRatifierMainnetScriptTest is DeployMidnightRatifierScript
 
         _mockControllerProxy(Ethereum.PAU_CONTROLLER, makeAddr("otherProxy"));
 
-        vm.expectRevert("MidnightPeripheryDeploy/controller-proxy");
+        vm.expectRevert("MidnightControllerChecks/controller-proxy");
         deployScript.deploy(QUOTER, MAX_OFFER_WINDOW);
     }
 

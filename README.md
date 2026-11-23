@@ -276,8 +276,8 @@ The `...Base` and `...Mainnet` deploy and verify scripts check part of this on c
 must report the chain's Midnight singleton (`midnight()` on Base, `midnight_midnight()` on
 mainnet), answer a static call to `midnight_isCallbackAllowed`, and report through `proxy()` the
 proxy the ratifier and the strategy are built with (`Base.ALM_PROXY` on Base, `Ethereum.PAU_PROXY`
-on mainnet), or the deploy reverts with `MidnightPeripheryDeploy/controller-midnight`,
-`MidnightPeripheryDeploy/controller-maker-mode` or `MidnightPeripheryDeploy/controller-proxy` and
+on mainnet), or the deploy reverts with `MidnightControllerChecks/controller-midnight`,
+`MidnightControllerChecks/controller-maker-mode` or `MidnightControllerChecks/controller-proxy` and
 the verify with `verify/controller-midnight`, `verify/controller-maker-mode` or
 `verify/controller-proxy`. The Custom variants do not run this check.
 

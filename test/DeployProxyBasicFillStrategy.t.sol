@@ -68,7 +68,7 @@ contract DeployProxyBasicFillStrategyBaseScriptTest is DeployProxyBasicFillStrat
         vm.clearMockedCalls();
         _mockBaseControllerMidnight(makeAddr("wrongMidnight"));
 
-        vm.expectRevert("MidnightPeripheryDeploy/controller-midnight");
+        vm.expectRevert("MidnightControllerChecks/controller-midnight");
         deployScript.run();
     }
 
@@ -77,7 +77,7 @@ contract DeployProxyBasicFillStrategyBaseScriptTest is DeployProxyBasicFillStrat
 
         _mockBaseTakerController();
 
-        vm.expectRevert("MidnightPeripheryDeploy/controller-maker-mode");
+        vm.expectRevert("MidnightControllerChecks/controller-maker-mode");
         deployScript.run();
     }
 
@@ -86,7 +86,7 @@ contract DeployProxyBasicFillStrategyBaseScriptTest is DeployProxyBasicFillStrat
 
         _mockControllerProxy(Base.ALM_CONTROLLER, makeAddr("otherProxy"));
 
-        vm.expectRevert("MidnightPeripheryDeploy/controller-proxy");
+        vm.expectRevert("MidnightControllerChecks/controller-proxy");
         deployScript.run();
     }
 
@@ -130,7 +130,7 @@ contract DeployProxyBasicFillStrategyMainnetScriptTest is DeployProxyBasicFillSt
         vm.clearMockedCalls();
         _mockMainnetControllerMidnight(makeAddr("wrongMidnight"));
 
-        vm.expectRevert("MidnightPeripheryDeploy/controller-midnight");
+        vm.expectRevert("MidnightControllerChecks/controller-midnight");
         deployScript.run();
     }
 
@@ -139,7 +139,7 @@ contract DeployProxyBasicFillStrategyMainnetScriptTest is DeployProxyBasicFillSt
 
         _mockMainnetTakerController();
 
-        vm.expectRevert("MidnightPeripheryDeploy/controller-maker-mode");
+        vm.expectRevert("MidnightControllerChecks/controller-maker-mode");
         deployScript.run();
     }
 
@@ -148,7 +148,7 @@ contract DeployProxyBasicFillStrategyMainnetScriptTest is DeployProxyBasicFillSt
 
         _mockControllerProxy(Ethereum.PAU_CONTROLLER, makeAddr("otherProxy"));
 
-        vm.expectRevert("MidnightPeripheryDeploy/controller-proxy");
+        vm.expectRevert("MidnightControllerChecks/controller-proxy");
         deployScript.run();
     }
 

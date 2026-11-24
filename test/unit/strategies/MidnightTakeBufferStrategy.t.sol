@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 pragma solidity ^0.8.34;
 
-import { Test } from "../lib/forge-std/src/Test.sol";
+import { Test } from "../../../lib/forge-std/src/Test.sol";
 
-import { IERC20 }       from "../lib/openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
-import { IERC20Errors } from "../lib/openzeppelin-contracts/contracts/interfaces/draft-IERC6093.sol";
-import { ERC20 }        from "../lib/openzeppelin-contracts/contracts/token/ERC20/ERC20.sol";
-import { Address }      from "../lib/openzeppelin-contracts/contracts/utils/Address.sol";
+import { IERC20 }       from "../../../lib/openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
+import { IERC20Errors } from "../../../lib/openzeppelin-contracts/contracts/interfaces/draft-IERC6093.sol";
+import { ERC20 }        from "../../../lib/openzeppelin-contracts/contracts/token/ERC20/ERC20.sol";
+import { Address }      from "../../../lib/openzeppelin-contracts/contracts/utils/Address.sol";
 
-import { CollateralParams, Market, MidnightTakeBuffer } from "../src/MidnightTakeBuffer.sol";
+import { CollateralParams, Market } from "../../../src/midnight/MidnightTypes.sol";
+
+import { MidnightBaseStrategy }       from "../../../src/strategies/MidnightBaseStrategy.sol";
+import { MidnightTakeBufferStrategy } from "../../../src/strategies/MidnightTakeBufferStrategy.sol";
 
 interface IBuyCallback {
     function onBuy(
@@ -129,7 +132,7 @@ contract MockTakeMidnight {
 
 }
 
-contract MidnightTakeBufferTest is Test {
+contract MidnightTakeBufferStrategyTest is Test {
 
     bytes32 internal constant CALLBACK_SUCCESS = keccak256("morpho.midnight.callbackSuccess");
 
@@ -144,12 +147,12 @@ contract MidnightTakeBufferTest is Test {
 
     MockTakeMidnight   internal midnight;
     TestToken          internal token;
-    MidnightTakeBuffer internal buffer;
+    MidnightTakeBufferStrategy internal buffer;
 
     function setUp() public {
         midnight = new MockTakeMidnight();
         token    = new TestToken();
-        buffer   = new MidnightTakeBuffer(proxy, address(midnight));
+        buffer   = new MidnightTakeBufferStrategy(address(midnight), proxy);
 
         token.mint(address(buffer), AMOUNT);
     }
@@ -167,7 +170,7 @@ contract MidnightTakeBufferTest is Test {
         });
     }
 
-    function _onBuy(address buyer) internal view returns (bytes32) {
+    function _onBuy(address buyer) internal returns (bytes32) {
         return buffer.onBuy(bytes32(uint256(1)), _market(), AMOUNT, AMOUNT, 0, buyer, "");
     }
 
@@ -180,17 +183,17 @@ contract MidnightTakeBufferTest is Test {
     /**********************************************************************************************/
 
     function test_constructor_zeroProxy() public {
-        vm.expectRevert(MidnightTakeBuffer.ZeroProxy.selector);
-        new MidnightTakeBuffer(address(0), address(midnight));
+        vm.expectRevert(MidnightBaseStrategy.ZeroProxy.selector);
+        new MidnightTakeBufferStrategy(address(midnight), address(0));
     }
 
     function test_constructor_zeroMidnight() public {
-        vm.expectRevert(MidnightTakeBuffer.ZeroMidnight.selector);
-        new MidnightTakeBuffer(proxy, address(0));
+        vm.expectRevert(MidnightBaseStrategy.ZeroMidnight.selector);
+        new MidnightTakeBufferStrategy(address(0), proxy);
     }
 
     function test_constructor() public {
-        MidnightTakeBuffer buffer_ = new MidnightTakeBuffer(proxy, address(midnight));
+        MidnightTakeBufferStrategy buffer_ = new MidnightTakeBufferStrategy(address(midnight), proxy);
 
         assertEq(buffer_.proxy(),    proxy);
         assertEq(buffer_.midnight(), address(midnight));
@@ -246,14 +249,14 @@ contract MidnightTakeBufferTest is Test {
 
     function test_onBuy_selector() public pure {
         assertEq(
-            MidnightTakeBuffer.onBuy.selector, _selector("onBuy(bytes32,", ",uint256,uint256,uint256,address,bytes)")
+            MidnightBaseStrategy.onBuy.selector, _selector("onBuy(bytes32,", ",uint256,uint256,uint256,address,bytes)")
         );
-        assertEq(MidnightTakeBuffer.onBuy.selector, IBuyCallback.onBuy.selector);
+        assertEq(MidnightBaseStrategy.onBuy.selector, IBuyCallback.onBuy.selector);
     }
 
     function test_onBuy_notMidnight() public {
         vm.prank(attacker);
-        vm.expectRevert(MidnightTakeBuffer.NotMidnight.selector);
+        vm.expectRevert(MidnightBaseStrategy.AddressNotMidnight.selector);
         _onBuy(proxy);
     }
 
@@ -261,13 +264,13 @@ contract MidnightTakeBufferTest is Test {
         vm.assume(caller != address(midnight));
 
         vm.prank(caller);
-        vm.expectRevert(MidnightTakeBuffer.NotMidnight.selector);
+        vm.expectRevert(MidnightBaseStrategy.AddressNotMidnight.selector);
         _onBuy(buyer);
     }
 
     function test_onBuy_buyerNotProxy() public {
         vm.prank(address(midnight));
-        vm.expectRevert(MidnightTakeBuffer.BuyerNotProxy.selector);
+        vm.expectRevert(MidnightBaseStrategy.AddressNotProxy.selector);
         _onBuy(attacker);
     }
 
@@ -275,7 +278,7 @@ contract MidnightTakeBufferTest is Test {
         vm.assume(buyer != proxy);
 
         vm.prank(address(midnight));
-        vm.expectRevert(MidnightTakeBuffer.BuyerNotProxy.selector);
+        vm.expectRevert(MidnightBaseStrategy.AddressNotProxy.selector);
         _onBuy(buyer);
     }
 
@@ -291,6 +294,21 @@ contract MidnightTakeBufferTest is Test {
         assertEq(token.balanceOf(address(buffer)),                    AMOUNT);
         assertEq(token.allowance(address(buffer), proxy),             type(uint256).max);
         assertEq(token.allowance(address(buffer), address(midnight)), type(uint256).max);
+    }
+
+    function test_onSell_notSupported() public {
+        buffer.approve(address(token));
+
+        vm.prank(address(midnight));
+        vm.expectRevert(MidnightBaseStrategy.NotSupported.selector);
+        buffer.onSell(bytes32(uint256(1)), _market(), AMOUNT, AMOUNT, 0, proxy, address(buffer), "");
+    }
+
+    function test_rescue_notSupported() public {
+        vm.expectRevert(MidnightBaseStrategy.NotSupported.selector);
+        buffer.rescue(address(token));
+
+        assertEq(token.balanceOf(address(buffer)), AMOUNT);
     }
 
     /**********************************************************************************************/
@@ -316,7 +334,7 @@ contract MidnightTakeBufferTest is Test {
     function test_take_buyerNotProxy() public {
         buffer.approve(address(token));
 
-        vm.expectRevert(MidnightTakeBuffer.BuyerNotProxy.selector);
+        vm.expectRevert(MidnightBaseStrategy.AddressNotProxy.selector);
         midnight.take(_market(), AMOUNT, attacker, address(buffer), receiver);
     }
 

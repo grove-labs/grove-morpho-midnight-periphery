@@ -1,8 +1,9 @@
 # Grove Morpho Midnight Periphery
 
-Shared periphery contracts that let Grove's ALM proxy act as a maker on
-[Morpho Midnight](https://github.com/morpho-org/midnight). Both Grove controllers use them: the
-ALM `ForeignController` and the diamond-pau `MidnightFacet`.
+Shared periphery contracts for Grove's ALM proxy on
+[Morpho Midnight](https://github.com/morpho-org/midnight): `MidnightBaseStrategy`, the shared base
+for Midnight callbacks, and `MidnightTakeBufferStrategy`, which the proxy uses on taker trades.
+Both Grove controllers use them: the ALM `ForeignController` and the diamond-pau `MidnightFacet`.
 
 ## Contracts
 

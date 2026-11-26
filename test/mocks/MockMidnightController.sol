@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 pragma solidity ^0.8.34;
 
+import { Vm } from "../../lib/forge-std/src/Vm.sol";
+
 import { IERC20 } from "../../lib/openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
 
 import {
@@ -22,9 +24,12 @@ interface IMidnightLike {
 }
 
 // Models the controller's fundFill gates except the loss factor, and its per-(market, strategy,
-// direction) keys; the proxy must approve this contract for the loan token. The sell floor reads
-// only the reported fee.
+// direction) keys; the proxy must approve this contract for the loan token. A sell measures the
+// strategy's balance and pulls it as the proxy (a prank stands in for the proxy call). The sell
+// floor reads only the reported fee.
 contract MockMidnightController is IMidnightController, ReentrancyGuard {
+
+    Vm private constant VM = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
 
     struct MarketConfig {
         uint16  maxBuyTick;
@@ -108,6 +113,10 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
 
             IERC20(config.loanToken).transferFrom(proxy, msg.sender, assets);
         } else {
+            uint256 measured = IERC20(config.loanToken).balanceOf(msg.sender);
+
+            require(measured >= assets, "MockMidnightController/proceeds-below-reported");
+
             ( uint256 tickBound, uint256 yieldBound ) = _sellBounds(marketId, units, pendingFee);
 
             require(
@@ -125,8 +134,11 @@ contract MockMidnightController is IMidnightController, ReentrancyGuard {
                 "MockMidnightController/debt-not-zero"
             );
 
-            rateLimits.decrease(getStrategySellRateLimitKey(msg.sender, marketId), assets);
-            rateLimits.decrease(getSellRateLimitKey(marketId),                     assets);
+            rateLimits.decrease(getStrategySellRateLimitKey(msg.sender, marketId), measured);
+            rateLimits.decrease(getSellRateLimitKey(marketId),                     measured);
+
+            VM.prank(proxy);
+            IERC20(config.loanToken).transferFrom(msg.sender, proxy, measured);
         }
     }
 

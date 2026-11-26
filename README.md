@@ -293,9 +293,10 @@ The take buffer has one deploy and one verify script with no chain variants:
 **Base precondition.** This applies to the ratifier and the fill strategy, not the take buffer,
 which stores only the Midnight singleton and the proxy. Deploy them on Base only after the
 maker-mode `ForeignController` is live, `grove-address-registry` names it as `Base.ALM_CONTROLLER`,
-and this repository is repinned to that registry commit. A `ForeignController` takes the Midnight singleton only in its constructor, so
-maker mode on Base is a new controller address. The ratifier and the strategy store the controller
-as an immutable, so every later Base controller upgrade needs a new ratifier and a new strategy.
+and this repository is repinned to that registry commit. A `ForeignController` takes the Midnight
+singleton only in its constructor, so maker mode on Base is a new controller address. The ratifier
+and the strategy store the controller as an immutable, so every later Base controller upgrade needs
+a new ratifier and a new strategy.
 
 **Mainnet precondition.** Deploy on mainnet only after `PAU_CONTROLLER` serves
 `midnight_fundFill` and `midnight_isCallbackAllowed`. The strategy calls the first, and the

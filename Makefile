@@ -35,3 +35,23 @@ verify-proxy-basic-fill-strategy-mainnet:
 # Either in .env (auto-loaded by forge) or inline: `STRATEGY_ADDRESS=0x... make verify-proxy-basic-fill-strategy-base`.
 verify-proxy-basic-fill-strategy-base:
 	forge script script/VerifyProxyBasicFillStrategy.s.sol:VerifyProxyBasicFillStrategyBase --rpc-url base
+
+# Before running, set BUFFER_MIDNIGHT and BUFFER_PROXY.
+deploy-midnight-take-buffer-strategy-mainnet:
+	forge script script/DeployMidnightTakeBufferStrategy.s.sol:DeployMidnightTakeBufferStrategy --rpc-url mainnet --account GROVE_MAINNET_DEPLOYER --broadcast --verify
+
+# Before running, set BUFFER_MIDNIGHT and BUFFER_PROXY.
+deploy-midnight-take-buffer-strategy-base:
+	forge script script/DeployMidnightTakeBufferStrategy.s.sol:DeployMidnightTakeBufferStrategy --rpc-url base --account GROVE_BASE_DEPLOYER --broadcast --verify
+
+# Before running, set BUFFER_ADDRESS to the address logged by the deploy step,
+# and BUFFER_MIDNIGHT and BUFFER_PROXY to the values it was deployed with.
+# Either in .env (auto-loaded by forge) or inline: `BUFFER_ADDRESS=0x... make verify-midnight-take-buffer-strategy-mainnet`.
+verify-midnight-take-buffer-strategy-mainnet:
+	forge script script/VerifyMidnightTakeBufferStrategy.s.sol:VerifyMidnightTakeBufferStrategy --rpc-url mainnet
+
+# Before running, set BUFFER_ADDRESS to the address logged by the deploy step,
+# and BUFFER_MIDNIGHT and BUFFER_PROXY to the values it was deployed with.
+# Either in .env (auto-loaded by forge) or inline: `BUFFER_ADDRESS=0x... make verify-midnight-take-buffer-strategy-base`.
+verify-midnight-take-buffer-strategy-base:
+	forge script script/VerifyMidnightTakeBufferStrategy.s.sol:VerifyMidnightTakeBufferStrategy --rpc-url base

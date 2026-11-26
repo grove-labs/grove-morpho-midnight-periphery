@@ -318,10 +318,12 @@ ratifier and strategy must name the same `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` 
 1. For the ratifier, set `MIDNIGHT_QUOTER` (granted `QUOTER_ROLE`) and `MIDNIGHT_MAX_OFFER_WINDOW`
    (in seconds); its deploy scripts refuse zero for either. The strategy needs neither. The Custom
    ratifier also reads `MIDNIGHT_ADMIN`, and both Custom contracts read `MIDNIGHT_SINGLETON`,
-   `MIDNIGHT_PROXY` and `MIDNIGHT_CONTROLLER`.
-2. Deploy the ratifier and the strategy, in either order:
-   `make deploy-midnight-ratifier-<base|mainnet>` and
-   `make deploy-proxy-basic-fill-strategy-<base|mainnet>`. The mainnet targets broadcast from the
+   `MIDNIGHT_PROXY` and `MIDNIGHT_CONTROLLER`. For the take buffer, set `BUFFER_MIDNIGHT` and
+   `BUFFER_PROXY` to the host's Midnight singleton and proxy.
+2. Deploy the ratifier, the strategy and the take buffer, in any order:
+   `make deploy-midnight-ratifier-<base|mainnet>`,
+   `make deploy-proxy-basic-fill-strategy-<base|mainnet>` and
+   `make deploy-midnight-take-buffer-strategy-<base|mainnet>`. The mainnet targets broadcast from the
    `GROVE_MAINNET_DEPLOYER` account and the Base targets from `GROVE_BASE_DEPLOYER`. Each logs its
    contract's address and wiring.
 3. Verify each contract. For the ratifier, set `RATIFIER_ADDRESS` to its address and
@@ -338,7 +340,10 @@ ratifier and strategy must name the same `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` 
    controller serves Midnight maker mode and reports the strategy's proxy through `proxy()`
    (`...Base` and `...Mainnet` only), and the runtime code the same way. Each reverts on the
    first mismatch. A custom deployment uses `VerifyMidnightRatifierCustom` and
-   `VerifyProxyBasicFillStrategyCustom`. Before the spell authorizes the ratifier, scan its deployed
+   `VerifyProxyBasicFillStrategyCustom`. For the take buffer, set `BUFFER_ADDRESS`, keep
+   `BUFFER_MIDNIGHT` and `BUFFER_PROXY` set to the deployed values, and run
+   `make verify-midnight-take-buffer-strategy-<base|mainnet>`; it checks `midnight()`, `proxy()`
+   and the runtime code. Before the spell authorizes the ratifier, scan its deployed
    runtime for the opcodes both hosts forbid (`CALL`, `CALLCODE`, `DELEGATECALL`, `CREATE`,
    `CREATE2` and `SELFDESTRUCT`); the verify scripts do not run this scan.
 4. Run the spell.
@@ -346,7 +351,9 @@ ratifier and strategy must name the same `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` 
 The scripts only deploy. Everything else comes in the spell, configured as each host's doc
 describes: ALM `MIDNIGHT.md` ("Admin configuration" and "Rate-limit model") and diamond-pau
 `docs/MIDNIGHT_INTEGRATION.md` ("Configuration (before first trade)" and "Enabling maker mode on a
-market"). The order is: the market config (with `maxMakeOfferSize`) and market keys, the
+market"). The order is: the take buffer (`setMidnightTakeBuffer` on ALM, `midnight_setTakeBuffer` on
+diamond-pau) before any market, since `setMidnightMarketConfig` and `midnight_setMarketConfig`
+revert until it is set, then the market config (with `maxMakeOfferSize`) and market keys, the
 strategy enable (`setMidnightStrategy` on ALM, `midnight_setStrategy` on diamond-pau), the
 strategy keys, the ratifier's `FREEZER_ROLE` and `MANAGER_ROLE` grants, on
 diamond-pau the `MIDNIGHT_FREEZER_ROLE` grant in `AccessControls` (role id

@@ -283,6 +283,11 @@ ratifier, the Grove proxy. Both take the chain's Midnight singleton and their wi
 `deploy/MidnightControllerChecks.sol`. The `...Custom` variants read every argument from the
 environment.
 
+The take buffer has one deploy and one verify script with no chain variants:
+`script/DeployMidnightTakeBufferStrategy.s.sol` reads `BUFFER_MIDNIGHT` and `BUFFER_PROXY`, and
+`script/VerifyMidnightTakeBufferStrategy.s.sol` reads the same two plus `BUFFER_ADDRESS` and checks
+`midnight()`, `proxy()` and the runtime code against a local build.
+
 **Base precondition.** Deploy on Base only after the maker-mode `ForeignController` is live,
 `grove-address-registry` names it as `Base.ALM_CONTROLLER`, and this repository is repinned to that
 registry commit. A `ForeignController` takes the Midnight singleton only in its constructor, so

@@ -21,11 +21,6 @@ abstract contract DeployMidnightRatifierScriptTestBase is MakerControllerMocks {
 
     uint256 constant MAX_OFFER_WINDOW = 30 days;
 
-    function _setEnv() internal {
-        vm.setEnv("MIDNIGHT_QUOTER",           vm.toString(QUOTER));
-        vm.setEnv("MIDNIGHT_MAX_OFFER_WINDOW", vm.toString(MAX_OFFER_WINDOW));
-    }
-
     function _assertWiring(
         MidnightRatifier ratifier,
         address          admin,
@@ -56,9 +51,7 @@ contract DeployMidnightRatifierBaseScriptTest is DeployMidnightRatifierScriptTes
     }
 
     function test_baseScript_deploysWithRegistryAddresses() public {
-        _setEnv();
-
-        MidnightRatifier ratifier = new DeployMidnightRatifierBase().run();
+        MidnightRatifier ratifier = new DeployMidnightRatifierBase().deploy(QUOTER, MAX_OFFER_WINDOW);
 
         _assertWiring({
             ratifier   : ratifier,
@@ -135,9 +128,7 @@ contract DeployMidnightRatifierMainnetScriptTest is DeployMidnightRatifierScript
     }
 
     function test_mainnetScript_deploysWithRegistryAddresses() public {
-        _setEnv();
-
-        MidnightRatifier ratifier = new DeployMidnightRatifierMainnet().run();
+        MidnightRatifier ratifier = new DeployMidnightRatifierMainnet().deploy(QUOTER, MAX_OFFER_WINDOW);
 
         _assertWiring({
             ratifier   : ratifier,
@@ -211,19 +202,15 @@ contract DeployMidnightRatifierCustomScriptTest is DeployMidnightRatifierScriptT
         vm.createSelectFork("mainnet");
     }
 
-    function test_customScript_deploysFromEnv() public {
+    function test_customScript_deploysWithArguments() public {
         address admin      = Ethereum.GROVE_PROXY;
         address midnight   = MidnightControllerChecks.MAINNET_MIDNIGHT;
         address proxy      = Ethereum.PAU_PROXY;
         address controller = Ethereum.PAU_CONTROLLER;
 
-        _setEnv();
-        vm.setEnv("MIDNIGHT_ADMIN",      vm.toString(admin));
-        vm.setEnv("MIDNIGHT_SINGLETON",  vm.toString(midnight));
-        vm.setEnv("MIDNIGHT_PROXY",      vm.toString(proxy));
-        vm.setEnv("MIDNIGHT_CONTROLLER", vm.toString(controller));
-
-        MidnightRatifier ratifier = new DeployMidnightRatifierCustom().run();
+        MidnightRatifier ratifier = new DeployMidnightRatifierCustom().deploy(
+            admin, midnight, proxy, controller, QUOTER, MAX_OFFER_WINDOW
+        );
 
         _assertWiring({
             ratifier   : ratifier,

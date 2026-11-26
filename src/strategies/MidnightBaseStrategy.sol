@@ -5,7 +5,7 @@ import { IERC20 }          from "../../lib/openzeppelin-contracts/contracts/toke
 import { SafeERC20 }       from "../../lib/openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
 import { ReentrancyGuard } from "../../lib/openzeppelin-contracts/contracts/utils/ReentrancyGuard.sol";
 
-import { Market } from "../midnight/MidnightTypes.sol";
+import { CALLBACK_SUCCESS, Market } from "../midnight/MidnightTypes.sol";
 
 abstract contract MidnightBaseStrategy is ReentrancyGuard {
 
@@ -31,10 +31,8 @@ abstract contract MidnightBaseStrategy is ReentrancyGuard {
     error NotSupported();
 
     /**********************************************************************************************/
-    /*** Constants and Immutables                                                               ***/
+    /*** Immutables                                                                             ***/
     /**********************************************************************************************/
-
-    bytes32 public constant CALLBACK_SUCCESS = keccak256("morpho.midnight.callbackSuccess");
 
     address public immutable midnight;
     address public immutable proxy;

@@ -11,15 +11,15 @@ import { MidnightTakeBufferStrategy } from "../src/strategies/MidnightTakeBuffer
 ///         mismatch.
 ///
 ///         Required environment variables:
-///           BUFFER_ADDRESS     - deployed MidnightTakeBufferStrategy to verify
-///           MIDNIGHT_SINGLETON - expected Midnight singleton
-///           MIDNIGHT_PROXY     - expected host proxy
+///           BUFFER_ADDRESS  - deployed MidnightTakeBufferStrategy to verify
+///           BUFFER_MIDNIGHT - expected Midnight singleton
+///           BUFFER_PROXY    - expected host proxy
 contract VerifyMidnightTakeBufferStrategy is Script {
 
     function run() external {
         address buffer_  = vm.envAddress("BUFFER_ADDRESS");
-        address midnight = vm.envAddress("MIDNIGHT_SINGLETON");
-        address proxy    = vm.envAddress("MIDNIGHT_PROXY");
+        address midnight = vm.envAddress("BUFFER_MIDNIGHT");
+        address proxy    = vm.envAddress("BUFFER_PROXY");
 
         verify(buffer_, midnight, proxy);
         verifyBytecode(buffer_, midnight, proxy);

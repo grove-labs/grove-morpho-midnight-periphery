@@ -1,8 +1,9 @@
 # Grove Morpho Midnight Periphery
 
 Shared periphery contracts that let Grove's ALM proxy act as a maker on
-[Morpho Midnight](https://github.com/morpho-org/midnight). Both Grove controllers use them: the
-ALM `ForeignController` and the diamond-pau `MidnightFacet`.
+[Morpho Midnight](https://github.com/morpho-org/midnight), plus the take buffer it uses on taker
+trades. Both Grove controllers use them: the ALM `ForeignController` and the diamond-pau
+`MidnightFacet`.
 
 ## Contracts
 
@@ -23,9 +24,10 @@ ALM `ForeignController` and the diamond-pau `MidnightFacet`.
   whose buyer is the proxy, and `onSell` and `rescue` revert.
 
 Both strategies inherit `MidnightBaseStrategy`, which checks that a callback comes from Midnight,
-that the buyer or seller is the proxy and that a sell pays the strategy, approves the proxy for the
-strategy's loan-token balance before a sell's `_onSell`, and lets anyone `rescue` a token balance
-to the proxy.
+that the buyer or seller is the proxy and that a sell pays the strategy, and approves the proxy for
+the strategy's loan-token balance before a sell's `_onSell`. The base's `rescue`, which sends a
+token balance to the proxy, is permissionless on `ProxyBasicFillStrategy`; the take buffer
+overrides it to revert with `NotSupported`.
 
 The controller enforces the economics of every fill: price limits, fees and rate limits. The
 expected controller interface is in `src/interfaces/IMidnightController.sol`:

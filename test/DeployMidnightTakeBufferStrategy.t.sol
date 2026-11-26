@@ -14,8 +14,8 @@ contract DeployMidnightTakeBufferStrategyScriptTest is Test {
     address internal midnight = makeAddr("midnight");
 
     function test_run_deploysFromEnv() public {
-        vm.setEnv("MIDNIGHT_PROXY",     vm.toString(proxy));
-        vm.setEnv("MIDNIGHT_SINGLETON", vm.toString(midnight));
+        vm.setEnv("BUFFER_MIDNIGHT", vm.toString(midnight));
+        vm.setEnv("BUFFER_PROXY",    vm.toString(proxy));
 
         MidnightTakeBufferStrategy buffer = new DeployMidnightTakeBufferStrategy().run();
 

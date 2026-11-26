@@ -8,7 +8,7 @@ import { MidnightTakeBufferStrategy } from "../src/strategies/MidnightTakeBuffer
 contract DeployMidnightTakeBufferStrategy is Script {
 
     function run() external returns (MidnightTakeBufferStrategy buffer) {
-        buffer = deploy(vm.envAddress("MIDNIGHT_SINGLETON"), vm.envAddress("MIDNIGHT_PROXY"));
+        buffer = deploy(vm.envAddress("BUFFER_MIDNIGHT"), vm.envAddress("BUFFER_PROXY"));
     }
 
     function deploy(address midnight, address proxy) public returns (MidnightTakeBufferStrategy buffer) {

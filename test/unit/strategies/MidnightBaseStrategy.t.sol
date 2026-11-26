@@ -84,9 +84,8 @@ contract MidnightBaseStrategyTest is Test {
     function test_constructor() public {
         MidnightBaseStrategyHarness strategy_ = new MidnightBaseStrategyHarness(midnight, proxy);
 
-        assertEq(strategy_.midnight(),         midnight);
-        assertEq(strategy_.proxy(),            proxy);
-        assertEq(strategy_.CALLBACK_SUCCESS(), CALLBACK_SUCCESS);
+        assertEq(strategy_.midnight(), midnight);
+        assertEq(strategy_.proxy(),    proxy);
     }
 
     /**********************************************************************************************/

@@ -1,83 +1,55 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 pragma solidity ^0.8.34;
 
-import { IERC20 }          from "../../lib/openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
-import { SafeERC20 }       from "../../lib/openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
-import { ReentrancyGuard } from "../../lib/openzeppelin-contracts/contracts/utils/ReentrancyGuard.sol";
+import { IERC20 }    from "../../lib/openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
+import { SafeERC20 } from "../../lib/openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
 
 import { IMidnightController } from "../interfaces/IMidnightController.sol";
 
-import { CALLBACK_SUCCESS as CALLBACK_SUCCESS_, Market } from "../midnight/MidnightTypes.sol";
+import { Market } from "../midnight/MidnightTypes.sol";
 
-contract ProxyBasicFillStrategy is ReentrancyGuard {
+import { MidnightBaseStrategy } from "./MidnightBaseStrategy.sol";
+
+contract ProxyBasicFillStrategy is MidnightBaseStrategy {
 
     using SafeERC20 for IERC20;
-
-    /**********************************************************************************************/
-    /*** Events                                                                                 ***/
-    /**********************************************************************************************/
-
-    event Rescued(address indexed token, uint256 amount);
 
     /**********************************************************************************************/
     /*** Errors                                                                                 ***/
     /**********************************************************************************************/
 
     error ZeroController();
-    error ZeroMidnight();
-    error ZeroProxy();
-
-    error BuyerNotProxy();
-    error NotMidnight();
-    error NothingToRescue();
-    error ReceiverNotProxy();
-    error SellerNotProxy();
 
     /**********************************************************************************************/
-    /*** Constants and Immutables                                                               ***/
+    /*** Immutables                                                                             ***/
     /**********************************************************************************************/
 
-    bytes32 public constant CALLBACK_SUCCESS = CALLBACK_SUCCESS_;
-
-    address public immutable midnight;
-    address public immutable proxy;
     address public immutable controller;
 
-    constructor(address midnight_, address proxy_, address controller_) {
-        require(midnight_   != address(0), ZeroMidnight());
-        require(proxy_      != address(0), ZeroProxy());
+    constructor(address midnight_, address proxy_, address controller_)
+        MidnightBaseStrategy(midnight_, proxy_)
+    {
         require(controller_ != address(0), ZeroController());
 
-        midnight   = midnight_;
-        proxy      = proxy_;
         controller = controller_;
     }
 
-    modifier onlyMidnight() {
-        require(msg.sender == midnight, NotMidnight());
-        _;
-    }
-
     /**********************************************************************************************/
-    /*** External Functions                                                                     ***/
+    /*** Internal Functions                                                                     ***/
     /**********************************************************************************************/
 
-    function onBuy(
+    function _onBuy(
         bytes32        marketId,
         Market  memory market,
         uint256        buyerAssets,
         uint256        units,
         uint256        pendingFeeIncrease,
-        address        buyer,
+        address,
         bytes   memory
     )
-        external
-        nonReentrant
-        onlyMidnight
-        returns (bytes32)
+        internal
+        override
     {
-        require(buyer == proxy, BuyerNotProxy());
-
         IMidnightController(controller).midnight_fundFill({
             marketId   : marketId,
             buy        : true,
@@ -87,28 +59,21 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
         });
 
         IERC20(market.loanToken).forceApprove(midnight, buyerAssets);
-
-        return CALLBACK_SUCCESS;
     }
 
-    function onSell(
+    function _onSell(
         bytes32        marketId,
         Market  memory,
         uint256        sellerAssets,
         uint256        units,
         uint256        pendingFeeDecrease,
-        address        seller,
-        address        receiver,
+        address,
+        address,
         bytes   memory
     )
-        external
-        nonReentrant
-        onlyMidnight
-        returns (bytes32)
+        internal
+        override
     {
-        require(seller   == proxy, SellerNotProxy());
-        require(receiver == proxy, ReceiverNotProxy());
-
         IMidnightController(controller).midnight_fundFill({
             marketId   : marketId,
             buy        : false,
@@ -116,18 +81,6 @@ contract ProxyBasicFillStrategy is ReentrancyGuard {
             units      : units,
             pendingFee : pendingFeeDecrease
         });
-
-        return CALLBACK_SUCCESS;
-    }
-
-    function rescue(address token) external nonReentrant {
-        uint256 amount = IERC20(token).balanceOf(address(this));
-
-        require(amount != 0, NothingToRescue());
-
-        IERC20(token).safeTransfer(proxy, amount);
-
-        emit Rescued(token, amount);
     }
 
 }

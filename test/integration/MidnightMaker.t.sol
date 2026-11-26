@@ -13,6 +13,7 @@ import { CollateralParams, Market, Offer } from "../../src/midnight/MidnightType
 import { MidnightIdLib } from "../../src/midnight/MidnightIdLib.sol";
 
 import { MidnightRatifier }       from "../../src/ratifiers/MidnightRatifier.sol";
+import { MidnightBaseStrategy }   from "../../src/strategies/MidnightBaseStrategy.sol";
 import { ProxyBasicFillStrategy } from "../../src/strategies/ProxyBasicFillStrategy.sol";
 
 import { AcceptAllRatifier }      from "../mocks/AcceptAllRatifier.sol";
@@ -228,7 +229,7 @@ contract MidnightMakerIntegrationTestBase is Test {
 
         offer.buy                     = false;
         offer.group                   = SELL_GROUP;
-        offer.receiverIfMakerIsSeller = proxy;
+        offer.receiverIfMakerIsSeller = address(strategy);
         offer.reduceOnly              = true;
     }
 
@@ -280,6 +281,7 @@ contract MidnightMakerIntegrationTestBase is Test {
     function _assertStrategyEmpty() internal view {
         assertEq(loanToken.balanceOf(address(strategy)),          0, "strategy balance");
         assertEq(loanToken.allowance(address(strategy), midnight), 0, "strategy allowance");
+        assertEq(loanToken.allowance(address(strategy), proxy),    0, "strategy proxy allowance");
     }
 
     function _buyIn(uint256 units) internal {
@@ -841,7 +843,7 @@ contract MidnightMakerAuthorizationIntegrationTests is MidnightMakerIntegrationT
 
         uint256 proxyBefore = loanToken.balanceOf(proxy);
 
-        vm.expectRevert(ProxyBasicFillStrategy.BuyerNotProxy.selector);
+        vm.expectRevert(MidnightBaseStrategy.AddressNotProxy.selector);
         vm.prank(attacker);
         IMidnightStructs(midnight).take(
             offer, "", FILL_UNITS, attacker, address(0), address(strategy), ""

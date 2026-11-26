@@ -160,7 +160,7 @@ contract MidnightRatifierTestBase is Test {
         offer.tick                    = TICK_98;
         offer.group                   = SELL_GROUP;
         offer.reduceOnly              = true;
-        offer.receiverIfMakerIsSeller = proxy;
+        offer.receiverIfMakerIsSeller = strategy;
     }
 
     function _sign(Offer memory offer) internal view returns (bytes memory) {
@@ -724,8 +724,19 @@ contract MidnightRatifierIdentityTests is MidnightRatifierTestBase {
         _assertRejected(offer, MidnightRatifier.InvalidMidnight.selector);
     }
 
-    function test_isRatified_sellReceiverNotProxy() external {
+    function test_isRatified_sellReceiverIsCallback() external view {
         Offer memory offer = _sellOffer();
+
+        assertEq(offer.receiverIfMakerIsSeller, offer.callback);
+
+        _assertRatified(offer);
+    }
+
+    function test_isRatified_sellReceiverNotCallback() external {
+        Offer memory offer = _sellOffer();
+
+        offer.receiverIfMakerIsSeller = proxy;
+        _assertRejected(offer, MidnightRatifier.InvalidReceiver.selector);
 
         offer.receiverIfMakerIsSeller = makeAddr("attacker");
         _assertRejected(offer, MidnightRatifier.InvalidReceiver.selector);
@@ -738,6 +749,9 @@ contract MidnightRatifierIdentityTests is MidnightRatifierTestBase {
         Offer memory offer = _buyOffer();
 
         offer.receiverIfMakerIsSeller = proxy;
+        _assertRejected(offer, MidnightRatifier.InvalidReceiver.selector);
+
+        offer.receiverIfMakerIsSeller = strategy;
         _assertRejected(offer, MidnightRatifier.InvalidReceiver.selector);
     }
 
@@ -879,6 +893,8 @@ contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
         buy.callback  = other;
         sell.callback = other;
 
+        sell.receiverIfMakerIsSeller = other;
+
         _assertRatified(buy);
         _assertRatified(sell);
     }
@@ -919,7 +935,8 @@ contract MidnightRatifierPolicyTests is MidnightRatifierTestBase {
 
     function test_isRatified_sellCallbackNotAllowed() external {
         Offer memory offer = _sellOffer();
-        offer.callback = makeAddr("rogueStrategy");
+        offer.callback                = makeAddr("rogueStrategy");
+        offer.receiverIfMakerIsSeller = offer.callback;
 
         _assertRejected(offer, MidnightRatifier.CallbackNotAllowed.selector);
     }
@@ -1053,7 +1070,7 @@ contract MidnightRatifierFuzzTests is MidnightRatifierTestBase {
 
         offer.receiverIfMakerIsSeller = receiver;
 
-        if (receiver == (buy ? address(0) : proxy)) {
+        if (receiver == (buy ? address(0) : strategy)) {
             _assertRatified(offer);
         } else {
             _assertRejected(offer, MidnightRatifier.InvalidReceiver.selector);
@@ -1090,6 +1107,8 @@ contract MidnightRatifierFuzzTests is MidnightRatifierTestBase {
         Offer memory offer = _offer(buy);
 
         offer.callback = callback;
+
+        if (!buy) offer.receiverIfMakerIsSeller = callback;
 
         bytes4 rejection = callback == address(0)
             ? MidnightRatifier.NoCallback.selector

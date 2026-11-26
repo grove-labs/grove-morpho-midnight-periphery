@@ -7,24 +7,25 @@ ALM `ForeignController` and the diamond-pau `MidnightFacet`.
 ## Contracts
 
 - **`MidnightRatifier`** approves the proxy's offers on Midnight. It accepts an offer only if
-  an authorized quoter signed it and its basic terms are valid: the right parties, a bounded
-  lifetime, `reduceOnly` set on sells and only on sells, and a non-zero callback that the
-  controller has enabled and keyed for the offer's market and direction. The
+  an authorized quoter signed it and its basic terms are valid: the right parties, a sell's
+  proceeds paid to its callback and a buy's receiver left zero, a bounded lifetime, `reduceOnly`
+  set on sells and only on sells, and a non-zero callback that the controller has enabled and
+  keyed for the offer's market and direction. The
   proxy authorizes exactly one ratifier on Midnight (see "One ratifier per proxy" below), and
   that authorization covers the proxy's whole position, so the ratifier must only ever make static
   calls.
 - **`ProxyBasicFillStrategy`** is the callback Midnight calls when one of the proxy's offers is
-  filled. It reports each fill to the controller, which funds buys from the proxy and records
-  sells. It holds no role.
+  filled. It reports each fill to the controller, which funds buys from the proxy and pulls a
+  sell's proceeds, which Midnight pays to the strategy, into the proxy. It holds no role.
 - **`MidnightTakeBufferStrategy`** sits between the proxy and Midnight on taker trades, so the
   controller measures what Midnight moved on the buffer's balance rather than the proxy's.
   `approve(token)` grants the proxy and Midnight a standing allowance, `onBuy` consents to any buy
   whose buyer is the proxy, and `onSell` and `rescue` revert.
 
-`MidnightTakeBufferStrategy` inherits `MidnightBaseStrategy`, which checks that a callback comes
-from Midnight, that the buyer or seller is the proxy and that a sell pays the strategy, approves
-the proxy for the strategy's loan-token balance before a sell's `_onSell`, and lets anyone `rescue`
-a token balance to the proxy.
+Both strategies inherit `MidnightBaseStrategy`, which checks that a callback comes from Midnight,
+that the buyer or seller is the proxy and that a sell pays the strategy, approves the proxy for the
+strategy's loan-token balance before a sell's `_onSell`, and lets anyone `rescue` a token balance
+to the proxy.
 
 The controller enforces the economics of every fill: price limits, fees and rate limits. The
 expected controller interface is in `src/interfaces/IMidnightController.sol`:
@@ -36,7 +37,11 @@ expected controller interface is in `src/interfaces/IMidnightController.sol`:
 - `midnight_fundFill(marketId, buy, assets, units, pendingFee)` first requires the caller to be an
   enabled strategy, then checks the fill's price against the controller's bounds and debits the
   strategy's key, then the market's key, for that direction. A
-  buy also moves `assets` of the loan token from the proxy to the strategy. On a sell the
+  buy also moves `assets` of the loan token from the proxy to the strategy. A sell measures the
+  strategy's loan-token balance and requires it to be at least `assets`. It checks the tick and
+  yield floors on the reported `assets`, then debits the strategy's and the market's sell keys
+  with the measured balance and pulls that balance from the strategy into the proxy, so an
+  earlier donation to the strategy is swept along but never relaxes the floors. On a sell the
   controller uses the lower of the reported fee per unit and the fee the proxy's remaining
   position still carries, so misreporting the fee can only tighten the floor.
 
@@ -88,12 +93,16 @@ The controller cannot see Midnight's fill, so an enabled, keyed strategy is trus
 strategy must:
 
 - be callable only by the Midnight singleton;
-- check that the buyer, seller and receiver are the proxy;
+- check that the buyer and seller are the proxy and that a sell's receiver is the strategy itself;
+- on a sell, approve the proxy for the strategy's whole loan-token balance before calling
+  `midnight_fundFill`;
 - call `midnight_fundFill` once per callback, with the callback's direction and exactly Midnight's
   `assets`, `units` and pending fee value;
 - let dust callbacks and sells whose assets round to zero reach `midnight_fundFill` and revert,
   never short-circuit them (see above);
-- leave no allowance behind, and no balance in the strategy itself;
+- leave no allowance behind and add no balance to the strategy itself: on a sell
+  `midnight_fundFill` pulls the strategy's whole balance, and on a buy a leftover or a donation
+  stays in the strategy until anyone calls `rescue`, which sweeps it to the proxy;
 - never take amounts, venues or slippage from callback data.
 
 **Pass-through strategies** hold no role.
@@ -105,9 +114,11 @@ revoked by the allocator role admin in `AccessControls`. Each must be immutable,
 hardcoded sourcing sequence, and be audited on its own. Governance onboards it by enabling it and
 then setting its keys per market and direction; to offboard it, disable it, zero its keys and
 revoke the role. Sourcing may leave residual dust on the proxy, or run a cleanup step after
-`midnight_fundFill`; the strategy itself still ends
-every callback empty. Midnight pays a sell's proceeds to the proxy before `onSell`, so a sell
-strategy can redeploy them in the same callback.
+`midnight_fundFill`; the strategy itself still ends every callback holding no more than it held
+before. A sell callback ends with the strategy empty; a buy callback leaves a leftover or a
+donation in the strategy until the permissionless `rescue` sweeps it to the proxy. Midnight pays
+a sell's proceeds to the strategy before `onSell` and `midnight_fundFill` pulls them into the
+proxy, so a sell strategy can redeploy them after `midnight_fundFill` in the same callback.
 
 The role is the whole operator surface, not just the sequence the strategy runs: the strategy can
 spend every rate limit the role can, and only revoking the role ends that. Per fill, the outflow is
@@ -211,10 +222,11 @@ authorized, so a breach of this rule cannot leave one live.
      affected market or the admin deauthorizes the ratifier, and the `MIDNIGHT_FREEZER_ROLE` holder or an
      allocator cancels the groups the quoter uses, all before any proxy freeze. The proxy is the
      standard `ALMProxy` (`PAU_PROXY`), on which `PAU_CONTROLLER` holds `CONTROLLER`; a proxy
-     freeze is the proxy admin revoking that role, a governance action. It stops maker buys but
-     not maker sells, which move no proxy funds, and it blocks `midnight_cancelOfferGroup` and
-     `midnight_setRatifierAuthorization`, which reach Midnight through the proxy.
-     `midnight_disableMake(marketId)` and `midnight_disableStrategy(strategy)` make no proxy call, so the `MIDNIGHT_FREEZER_ROLE` holder can still disable making or a strategy after a proxy freeze, which then stops maker sells.
+     freeze is the proxy admin revoking that role, a governance action. It stops maker buys and
+     maker sells, whose funding and proceeds both move through the proxy, and it blocks
+     `midnight_cancelOfferGroup` and `midnight_setRatifierAuthorization`, which reach Midnight
+     through the proxy.
+     `midnight_disableMake(marketId)` and `midnight_disableStrategy(strategy)` make no proxy call, so the `MIDNIGHT_FREEZER_ROLE` holder can still disable making or a strategy after a proxy freeze.
      A compromised quoter can sign offers in groups nobody has seen, so cancelling the groups the quoter uses does not retire them; the ratifier freezer calls `removeQuoter` on that key before any `unfreeze()`.
 3. Governance zeroes the strategy keys and revokes any operator role a strategy holds.
 4. After an incident, check pending spells that set this market's config; if one executes, call the

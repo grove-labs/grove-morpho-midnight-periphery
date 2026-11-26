@@ -145,8 +145,8 @@ contract MidnightTakeBufferStrategyTest is Test {
     address internal attacker = makeAddr("attacker");
     address internal receiver = makeAddr("receiver");
 
-    MockTakeMidnight   internal midnight;
-    TestToken          internal token;
+    MockTakeMidnight           internal midnight;
+    TestToken                  internal token;
     MidnightTakeBufferStrategy internal buffer;
 
     function setUp() public {

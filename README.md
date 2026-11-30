@@ -1,21 +1,276 @@
 # Grove Morpho Midnight Periphery
 
-Shared periphery contracts for Grove's ALM proxy on
-[Morpho Midnight](https://github.com/morpho-org/midnight): `MidnightBaseStrategy`, the shared base
-for Midnight callbacks, and `MidnightTakeBufferStrategy`, which the proxy uses on taker trades.
-Both Grove controllers use them: the ALM `ForeignController` and the diamond-pau `MidnightFacet`.
+Shared periphery contracts that let Grove's ALM proxy act as a maker on
+[Morpho Midnight](https://github.com/morpho-org/midnight), plus the take buffer it uses on taker
+trades. Both Grove controllers use them: the ALM `ForeignController` and the diamond-pau
+`MidnightFacet`.
 
 ## Contracts
 
+- **`MidnightRatifier`** approves the proxy's offers on Midnight. It accepts an offer only if
+  an authorized quoter signed it and its basic terms are valid: the right parties, a sell's
+  proceeds paid to its callback and a buy's receiver left zero, a bounded lifetime, `reduceOnly`
+  set on sells and only on sells, and a non-zero callback that the controller has enabled and
+  keyed for the offer's market and direction. The
+  proxy authorizes exactly one ratifier on Midnight (see "One ratifier per proxy" below), and
+  that authorization covers the proxy's whole position, so the ratifier must only ever make static
+  calls.
+- **`ProxyBasicFillStrategy`** is the callback Midnight calls when one of the proxy's offers is
+  filled. It reports each fill to the controller, which funds buys from the proxy and pulls a
+  sell's proceeds, which Midnight pays to the strategy, into the proxy. It holds no role.
 - **`MidnightTakeBufferStrategy`** sits between the proxy and Midnight on taker trades, so the
   controller measures what Midnight moved on the buffer's balance rather than the proxy's.
   `approve(token)` grants the proxy and Midnight a standing allowance, `onBuy` consents to any buy
   whose buyer is the proxy, and `onSell` and `rescue` revert.
 
-`MidnightTakeBufferStrategy` inherits `MidnightBaseStrategy`, which checks that a callback comes
-from Midnight, that the buyer or seller is the proxy and that a sell pays the strategy, approves
-the proxy for the strategy's loan-token balance before a sell's `_onSell`, and lets anyone `rescue`
-a token balance to the proxy.
+Both strategies inherit `MidnightBaseStrategy`, which checks that a callback comes from Midnight,
+that the buyer or seller is the proxy and that a sell pays the strategy, and approves the proxy for
+the strategy's loan-token balance before a sell's `_onSell`. The base's `rescue`, which sends a
+token balance to the proxy, is permissionless on `ProxyBasicFillStrategy`; the take buffer
+overrides it to revert with `NotSupported`.
+
+The controller enforces the economics of every fill: price limits, fees and rate limits. The
+expected controller interface is in `src/interfaces/IMidnightController.sol`:
+
+- `midnight_isCallbackAllowed(marketId, callback, buy)` is true only when the callback is
+  non-zero and enabled on the controller, making is enabled for the market, both the strategy's key
+  and the market's key for that direction are set, and, for a buy, the market's `maxBuyTick` is
+  non-zero. It ignores spent capacity.
+- `midnight_fundFill(marketId, buy, assets, units, pendingFee)` first requires the caller to be an
+  enabled strategy, then checks the fill's price against the controller's bounds and debits the
+  strategy's key, then the market's key, for that direction. A
+  buy also moves `assets` of the loan token from the proxy to the strategy. A sell measures the
+  strategy's loan-token balance and requires it to be at least `assets`. It checks the tick and
+  yield floors on the reported `assets`, then debits the strategy's and the market's sell keys
+  with the measured balance and pulls that balance from the strategy into the proxy, so an
+  earlier donation to the strategy is swept along but never relaxes the floors. On a sell the
+  controller uses the lower of the reported fee per unit and the fee the proxy's remaining
+  position still carries, so misreporting the fee can only tighten the floor.
+
+Each strategy is onboarded in two steps. The host admin first enables it on every market at once
+(`setMidnightStrategy(strategy, true)` on ALM, `midnight_setStrategy` on diamond-pau), then sets
+`keccak256(abi.encode(LIMIT_MIDNIGHT_STRATEGY_BUY, strategy, marketId))` and its `SELL` twin on
+the controller's rate limits for each market and direction it serves. Zeroing a key offboards the
+strategy from that market and direction; disabling it (`setMidnightStrategy(strategy, false)` or the
+freezer's `disableMidnightStrategy` on ALM, `midnight_setStrategy` or `midnight_disableStrategy` on
+diamond-pau) offboards it from every market at once. A key set to `type(uint256).max` is unlimited
+and still counts as onboarded. A `midnight_fundFill` from a strategy that is not enabled reverts
+with `FC/strategy-not-enabled` on ALM and `MidnightFacet/strategy-not-enabled` on diamond-pau,
+before anything moves.
+
+The market **buy** key is kept finite; that is the intended configuration. Unlimited keys remain
+technically possible, but if a strategy's buy key and the market buy key are both unlimited, a
+faulty strategy exposes the proxy's whole loan-token balance: its buys, fabricated ones included,
+are then bounded only by that balance.
+
+### Dust callbacks
+
+Midnight places no lower bound on `units`, so any offer can be taken for zero units and the
+callback still fires, and a small enough buy rounds `buyerAssets` down to zero. The strategy
+reports these fills like any other, and `midnight_fundFill` refuses zero assets and zero units, so
+the dust take reverts and nothing is metered or moved.
+
+A sell whose assets round to zero (`units > 0`, `sellerAssets == 0`) reverts by design; strategies
+do not short-circuit it. Midnight has already taken the proxy's units when `onSell` runs, so a
+short-circuit would hand those units away with no floor and no meter; the revert costs only the
+dust taker. The strategy reports the fill, and `midnight_fundFill` reverts with
+`MidnightLib/zero-assets` on ALM and `MidnightFacet/zero-assets` on diamond-pau.
+
+A group cancel sets the group's consumed amount to the `uint128` maximum. Afterwards a take of an
+offer whose `maxUnits` (or `maxAssets`, when set) is below that maximum reverts in Midnight with
+`ConsumedUnits()` (or `ConsumedAssets()`) before any callback, even at zero units. An offer capped
+at the maximum still reaches its callback at zero units, and `midnight_fundFill` reverts there.
+
+### Exits near the end of a position
+
+A full exit has no carried fee to read, so the controllers price it at the zero-fee yield floor,
+not at par. A near-full exit whose carried fee rounds to zero gets the same floor, because
+Midnight rounds the fee a fill sheds up. Both only tighten the floor, but a quoter that prices
+such an exit at the fee-adjusted floor will see the taker's fill revert with
+`fill-yield-too-high`.
+
+## Strategy conformance rules
+
+The controller cannot see Midnight's fill, so an enabled, keyed strategy is trusted code. Every
+strategy must:
+
+- be callable only by the Midnight singleton;
+- check that the buyer and seller are the proxy and that a sell's receiver is the strategy itself;
+- on a sell, approve the proxy for the strategy's whole loan-token balance before calling
+  `midnight_fundFill`;
+- call `midnight_fundFill` once per callback, with the callback's direction and exactly Midnight's
+  `assets`, `units` and pending fee value;
+- let dust callbacks and sells whose assets round to zero reach `midnight_fundFill` and revert,
+  never short-circuit them (see above);
+- leave no allowance behind and add no balance to the strategy itself: on a sell
+  `midnight_fundFill` pulls the strategy's whole balance, and on a buy a leftover or a donation
+  stays in the strategy until anyone calls `rescue`, which sweeps it to the proxy;
+- never take amounts, venues or slippage from callback data.
+
+**Pass-through strategies** hold no role.
+
+**Operator-role strategies** (phase 3) source liquidity inside the callback through the host's
+own venues and hold its operator role: `RELAYER` on the ALM, granted and revoked by the FC admin
+(the FC `FREEZER` can also `removeRelayer`), and `ALLOCATOR_ROLE` on the diamond, granted and
+revoked by the allocator role admin in `AccessControls`. Each must be immutable, run one
+hardcoded sourcing sequence, and be audited on its own. Governance onboards it by enabling it and
+then setting its keys per market and direction; to offboard it, disable it, zero its keys and
+revoke the role. Sourcing may leave residual dust on the proxy, or run a cleanup step after
+`midnight_fundFill`; the strategy itself still ends every callback holding no more than it held
+before. A sell callback ends with the strategy empty; a buy callback leaves a leftover or a
+donation in the strategy until the permissionless `rescue` sweeps it to the proxy. Midnight pays
+a sell's proceeds to the strategy before `onSell` and `midnight_fundFill` pulls them into the
+proxy, so a sell strategy can redeploy them after `midnight_fundFill` in the same callback.
+
+The role is the whole operator surface, not just the sequence the strategy runs: the strategy can
+spend every rate limit the role can, and only revoking the role ends that. Per fill, the outflow is
+at most the lowest of `maxMakeOfferSize`, the strategy key and the market key for the direction; a
+venue key binds only the amount the sequence sources through that venue.
+
+**Phase 3 design considerations.** These describe risks, not restrictions; which strategies phase
+3 builds is not decided.
+
+- The taker chooses the timing and size of a fill, so sourcing inside the callback runs when the
+  taker wants. Sourcing with price impact can be sandwiched inside the same transaction, and a
+  slippage bound derived from a spot price the taker can move protects nothing.
+- Sourcing paths share venue rate limits with human operators, and a taker can consume that
+  capacity.
+- USDS minting exists only on mainnet. The ALM's Midnight integration lives on
+  `ForeignController`, which has no mint integration, so mint-based sourcing is diamond-only.
+
+### Trust boundary
+
+`midnight_fundFill` holds no role on either host; on the diamond this departs from the facet
+rulebook's role requirement (A-1, A-2) for callback entry points reached from a third party's
+transaction, and no exception has been requested yet. The enabled flag admits the caller, and the
+strategy key bounds it per market and direction exactly as a role would. An enabled,
+keyed strategy can still call it with no fill behind it: a fabricated buy can draw up to the
+lower of the strategy buy key and the market buy key, and a fabricated sell only spends the sell
+budgets. If both buy keys are unlimited, which the guideline above rules out for the market key, a
+fabricated buy is bounded only by the proxy's loan-token balance. Neither a ratifier freeze nor a
+group cancel stops this. Disabling the strategy (by the FC `FREEZER` with `disableMidnightStrategy` or the
+admin with `setMidnightStrategy` on ALM, by the `MIDNIGHT_FREEZER_ROLE` holder with
+`midnight_disableStrategy` or the admin with `midnight_setStrategy` on diamond-pau) stops it on
+every market, fabricated `fundFill` calls included, because it is `fundFill`'s first check.
+Zeroing a strategy's keys stops that strategy on one market and direction; zeroing
+`maxMakeOfferSize` (by the FC `FREEZER` with `disableMidnightMake` or the admin with
+`setMidnightMarketConfig` on ALM, by the `MIDNIGHT_FREEZER_ROLE` holder with `midnight_disableMake`
+or the admin with `midnight_setMarketConfig` on diamond-pau) stops every strategy on that market,
+fabricated `fundFill` calls included, because `fundFill` checks it before any debit or transfer.
+
+## Circuit breakers
+
+The ratifier has a freezer role, granted by the admin, for fast incident response:
+
+- **Freeze** stops the ratifier from approving any offer. Only the freezer can freeze; the admin
+  must grant itself the role first. Only the admin can unfreeze.
+- **Block** rejects one specific offer by its EIP-712 digest. The freezer or the admin can
+  unblock it.
+- **Remove a quoter or manager** revokes the role without a governance vote.
+- A manager can grant `QUOTER_ROLE` to any key, its own included, so a compromised manager can sign
+  offers: freeze the ratifier, or call `removeManager` before `removeQuoter`.
+
+The admin can grant and revoke every role directly, including quoters, without holding the
+manager role.
+
+Anyone can call `rescue(token)` on the strategy. It only ever sends the strategy's whole balance
+of that token to the proxy.
+
+**Ratifier freeze.** The ratifier's `freeze()`, held by its `FREEZER_ROLE`, is the maker kill
+switch: it stops new ratified maker fills in both directions, and only the ratifier admin can
+`unfreeze()`.
+The ratifier freeze stops resting offers in every group, because Midnight calls `isRatified` on every fill; zeroing `maxMakeOfferSize` stops one market; the rate limits and `maxMakeOfferSize` stay the hard caps.
+Each host, on each chain, has its own ratifier deployment bound to one proxy and one
+controller, and a freeze stops only that ratifier. It does not stop an enabled, keyed strategy
+calling `fundFill` directly. Disabling that strategy stops it on every market, zeroing its keys
+stops it on one market and direction, and zeroing `maxMakeOfferSize` also stops fabricated
+`fundFill` calls.
+
+### One ratifier per proxy
+
+Each proxy has exactly one authorized ratifier on each host. The ratifier's logic is immutable, so
+changing it means swapping ratifiers:
+
+1. Deploy a new `MidnightRatifier` bound to the same Midnight, proxy and controller.
+2. Its admin grants the quoter, freezer and manager roles on it (`QUOTER_ROLE`, `FREEZER_ROLE`,
+   `MANAGER_ROLE`).
+3. In one governance action, the host admin authorizes the new ratifier and deauthorizes the old
+   one (`setMidnightRatifierAuthorization` on ALM, `midnight_setRatifierAuthorization` on
+   diamond-pau).
+
+The ratifier's address is part of every offer, so offers signed for the old ratifier die with its
+deauthorization and quoters re-sign against the new one. The swap is one governance action, so two
+ratifiers are never authorized at once; the runbook still freezes every ratifier the proxy has
+authorized, so a breach of this rule cannot leave one live.
+
+### Incident runbook
+
+1. Freeze every ratifier the affected proxy has authorized; under the rule above that is one.
+2. Then the host step:
+   - **ALM:** the FC `FREEZER` calls `disableMidnightMake` on each affected market, cancels the
+     groups the quoter uses, and calls `removeRelayer` for operator-role strategies. ALM has
+     no proxy freeze, and removing relayers does not stop maker fills, because pass-through
+     strategies hold no role.
+     Revoking the controller's `CONTROLLER` role on the ALMProxy also blocks `cancelMidnightOfferGroup`, for the FC `FREEZER` too, so `disableMidnightMake` and `disableMidnightStrategy` are the Midnight levers that still work then.
+     A compromised quoter can sign offers in groups nobody has seen, so cancelling the groups the quoter uses does not retire them; the ratifier freezer calls `removeQuoter` on that key before any `unfreeze()`.
+   - **diamond-pau:** the `MIDNIGHT_FREEZER_ROLE` holder calls `midnight_disableMake` on each
+     affected market or the admin deauthorizes the ratifier, and the `MIDNIGHT_FREEZER_ROLE` holder or an
+     allocator cancels the groups the quoter uses, all before any proxy freeze. The proxy is the
+     standard `ALMProxy` (`PAU_PROXY`), on which `PAU_CONTROLLER` holds `CONTROLLER`; a proxy
+     freeze is the proxy admin revoking that role, a governance action. It stops maker buys and
+     maker sells, whose funding and proceeds both move through the proxy, and it blocks
+     `midnight_cancelOfferGroup` and `midnight_setRatifierAuthorization`, which reach Midnight
+     through the proxy.
+     `midnight_disableMake(marketId)` and `midnight_disableStrategy(strategy)` make no proxy call, so the `MIDNIGHT_FREEZER_ROLE` holder can still disable making or a strategy after a proxy freeze.
+     A compromised quoter can sign offers in groups nobody has seen, so cancelling the groups the quoter uses does not retire them; the ratifier freezer calls `removeQuoter` on that key before any `unfreeze()`.
+3. Governance zeroes the strategy keys and revokes any operator role a strategy holds.
+4. After an incident, check pending spells that set this market's config; if one executes, call the
+   lever again.
+
+### Strategy compromised
+
+A ratifier freeze does not stop a compromised strategy: it can call `midnight_fundFill` directly,
+with no fill behind it, until it is disabled, or its keys or the market's `maxMakeOfferSize` are
+zero. Disabling it needs only its address and stops it on every market at once.
+Strategy keys are hashes in `RateLimits` and cannot be listed on-chain, so keep each strategy's keyed markets on record off-chain; if the list is uncertain, disable every market whose latest `MidnightMarketConfigSet` has a non-zero `maxMakeOfferSize` and no later `MidnightMakeDisabled`.
+Every lever is visible in the mempool, and a compromised strategy can draw the remaining buy budget in front of it, so send the freezer's and governance's transactions through a private relay.
+
+- **ALM:**
+  1. The FC `FREEZER` calls `disableMidnightStrategy(strategy)`. That stops the strategy on every market
+     at once, fabricated `fundFill` calls included, and leaves every other strategy working.
+  2. The FC `FREEZER` calls `disableMidnightMake` on every market the strategy is keyed for, one
+     call per market. That stops fabricated `fundFill` calls on those markets, for every strategy.
+     Each call needs only the `marketId`.
+  3. Governance zeroes the strategy's keys.
+  4. For an operator-role strategy, the FC `FREEZER` calls `removeRelayer` on it.
+- **diamond-pau:**
+  1. The `MIDNIGHT_FREEZER_ROLE` holder calls `midnight_disableStrategy(strategy)`. That stops the
+     strategy on every market at once, fabricated `midnight_fundFill` calls included, and leaves
+     every other strategy working.
+  2. The `MIDNIGHT_FREEZER_ROLE` holder calls `midnight_disableMake` on every market the strategy
+     is keyed for, one call per market. That stops fabricated `midnight_fundFill` calls on those
+     markets, for every strategy.
+     Each call needs only the `marketId`.
+  3. Governance zeroes the strategy's keys.
+  4. For an operator-role strategy, the `ALLOCATOR_ROLE` admin revokes the role in
+     `AccessControls`, which ends the strategy's operator surface but not its
+     `midnight_fundFill` calls, since those carry no role gate.
+
+After an incident, check pending spells that set this market's config or enable this strategy
+(`setMidnightStrategy` on ALM, `midnight_setStrategy` on diamond-pau); if one executes, call the lever
+again.
+
+Both controllers give the Midnight freezer the same three levers:
+
+- **ALM:** The Midnight freezer (`FREEZER`) can disable making on a market with `disableMidnightMake(marketId)`, which sets `maxMakeOfferSize` to zero and changes nothing else; it reads nothing from Midnight and stops every strategy on that market, fabricated `fundFill` calls included. Only the admin can enable making again, through the market config setter. The Midnight freezer (`FREEZER`) can also disable a strategy on every market with `disableMidnightStrategy(strategy)`, which can only turn it off; only the admin can enable it again, with `setMidnightStrategy`. The Midnight freezer (`FREEZER`) can also cancel an offer group, which retires the group permanently.
+- **diamond-pau:** The Midnight freezer (`MIDNIGHT_FREEZER_ROLE` in `AccessControls`) can disable making on a market with `disableMake(marketId)`, which sets `maxMakeOfferSize` to zero and changes nothing else; it reads nothing from Midnight and stops every strategy on that market, fabricated `fundFill` calls included. Only the admin can enable making again, through the market config setter. The Midnight freezer (`MIDNIGHT_FREEZER_ROLE` in `AccessControls`) can also disable a strategy on every market with `disableStrategy(strategy)`, which can only turn it off; only the admin can enable it again, with `setStrategy`. The Midnight freezer (`MIDNIGHT_FREEZER_ROLE` in `AccessControls`) can also cancel an offer group, which retires the group permanently.
+
+Offer groups are tracked by Midnight per maker, not per market. Cancelling a group cancels it on
+every market whose offers use it.
+Groups are operator-managed: any number and any id, per market or across markets. Retiring a group is permanent.
+Midnight counts consumption per group, so offers that share a group share its capacity and are cancelled together.
+Midnight keeps no list of groups and a cancel needs the exact id, so keep every group id the quoter has used on record off-chain.
+Midnight accepts a cancel for any group id, so a compromised canceller (`RELAYER` or `FREEZER` on ALM, allocator or `MIDNIGHT_FREEZER_ROLE` on diamond-pau) can retire any group the quoter uses, including new ones; revoke the compromised role before quoting in new groups.
 
 ## Development
 

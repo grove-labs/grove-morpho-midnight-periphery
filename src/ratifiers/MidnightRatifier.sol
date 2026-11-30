@@ -1,0 +1,278 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+pragma solidity ^0.8.34;
+
+import { AccessControl }  from "../../lib/openzeppelin-contracts/contracts/access/AccessControl.sol";
+import { IAccessControl } from "../../lib/openzeppelin-contracts/contracts/access/IAccessControl.sol";
+
+import {
+    AccessControlEnumerable
+} from "../../lib/openzeppelin-contracts/contracts/access/extensions/AccessControlEnumerable.sol";
+
+import { ECDSA } from "../../lib/openzeppelin-contracts/contracts/utils/cryptography/ECDSA.sol";
+
+import { IMidnightController } from "../interfaces/IMidnightController.sol";
+
+import { CALLBACK_SUCCESS as CALLBACK_SUCCESS_, Offer } from "../midnight/MidnightTypes.sol";
+
+import { MidnightHashLib } from "../midnight/MidnightHashLib.sol";
+import { MidnightIdLib }   from "../midnight/MidnightIdLib.sol";
+
+contract MidnightRatifier is AccessControlEnumerable {
+
+    /**********************************************************************************************/
+    /*** Events                                                                                 ***/
+    /**********************************************************************************************/
+
+    event Frozen();
+    event Unfrozen();
+
+    event OfferBlocked(bytes32 indexed offerDigest);
+    event OfferUnblocked(bytes32 indexed offerDigest);
+
+    /**********************************************************************************************/
+    /*** Errors                                                                                 ***/
+    /**********************************************************************************************/
+
+    error ZeroAdmin();
+    error ZeroController();
+    error ZeroMaxOfferWindow();
+    error ZeroMidnight();
+    error ZeroProxy();
+
+    error AlreadyFrozen();
+    error NotFreezerOrAdmin();
+    error NotFrozen();
+    error NotLiveManager();
+    error NotLiveQuoter();
+    error OfferAlreadyBlocked();
+    error OfferNotBlocked();
+
+    error CallbackNotAllowed();
+    error InvalidMidnight();
+    error InvalidReceiver();
+    error InvalidReduceOnly();
+    error InvalidSignature();
+    error MakerNotProxy();
+    error NoCallback();
+    error NotOurRatifier();
+    error OfferExpired();
+    error OfferIsBlocked();
+    error OfferWindowInverted();
+    error OfferWindowTooLong();
+    error RatifierFrozen();
+
+    /**********************************************************************************************/
+    /*** Constants and Immutables                                                               ***/
+    /**********************************************************************************************/
+
+    bytes32 public constant FREEZER_ROLE = keccak256("FREEZER_ROLE");
+    bytes32 public constant MANAGER_ROLE = keccak256("MANAGER_ROLE");
+    bytes32 public constant QUOTER_ROLE  = keccak256("QUOTER_ROLE");
+
+    bytes32 public constant CALLBACK_SUCCESS = CALLBACK_SUCCESS_;
+
+    bytes32 public constant DOMAIN_TYPEHASH = keccak256(
+        "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
+    );
+
+    bytes32 public constant NAME_HASH    = keccak256("GroveMidnightRatifier");
+    bytes32 public constant VERSION_HASH = keccak256("1");
+
+    address public immutable midnight;
+    address public immutable proxy;
+    address public immutable controller;
+
+    uint256 public immutable maxOfferWindow;
+
+    /**********************************************************************************************/
+    /*** Storage                                                                                ***/
+    /**********************************************************************************************/
+
+    bool public frozen;
+
+    mapping(bytes32 offerDigest => bool) public isOfferBlocked;
+
+    constructor(
+        address admin_,
+        address midnight_,
+        address proxy_,
+        address controller_,
+        address quoter_,
+        uint256 maxOfferWindow_
+    ) {
+        require(admin_          != address(0), ZeroAdmin());
+        require(midnight_       != address(0), ZeroMidnight());
+        require(proxy_          != address(0), ZeroProxy());
+        require(controller_     != address(0), ZeroController());
+        require(maxOfferWindow_ != 0,          ZeroMaxOfferWindow());
+
+        midnight   = midnight_;
+        proxy      = proxy_;
+        controller = controller_;
+
+        maxOfferWindow = maxOfferWindow_;
+
+        _setRoleAdmin(QUOTER_ROLE, MANAGER_ROLE);
+
+        _grantRole(DEFAULT_ADMIN_ROLE, admin_);
+
+        if (quoter_ != address(0)) _grantRole(QUOTER_ROLE, quoter_);
+    }
+
+    /**********************************************************************************************/
+    /*** Role Management                                                                        ***/
+    /**********************************************************************************************/
+
+    function grantRole(bytes32 role, address account)
+        public
+        override(AccessControl, IAccessControl)
+    {
+        _checkRoleChange(role);
+        _grantRole(role, account);
+    }
+
+    function revokeRole(bytes32 role, address account)
+        public
+        override(AccessControl, IAccessControl)
+    {
+        _checkRoleChange(role);
+        _revokeRole(role, account);
+    }
+
+    /**********************************************************************************************/
+    /*** Freezer Functions                                                                      ***/
+    /**********************************************************************************************/
+
+    function freeze() external onlyRole(FREEZER_ROLE) {
+        require(!frozen, AlreadyFrozen());
+
+        frozen = true;
+
+        emit Frozen();
+    }
+
+    function removeQuoter(address quoter) external onlyRole(FREEZER_ROLE) {
+        require(_revokeRole(QUOTER_ROLE, quoter), NotLiveQuoter());
+    }
+
+    function removeManager(address manager) external onlyRole(FREEZER_ROLE) {
+        require(_revokeRole(MANAGER_ROLE, manager), NotLiveManager());
+    }
+
+    function blockOffer(bytes32 offerDigest) external onlyRole(FREEZER_ROLE) {
+        require(!isOfferBlocked[offerDigest], OfferAlreadyBlocked());
+
+        isOfferBlocked[offerDigest] = true;
+
+        emit OfferBlocked(offerDigest);
+    }
+
+    function unblockOffer(bytes32 offerDigest) external {
+        require(
+            hasRole(FREEZER_ROLE, msg.sender) || hasRole(DEFAULT_ADMIN_ROLE, msg.sender),
+            NotFreezerOrAdmin()
+        );
+        require(isOfferBlocked[offerDigest], OfferNotBlocked());
+
+        isOfferBlocked[offerDigest] = false;
+
+        emit OfferUnblocked(offerDigest);
+    }
+
+    /**********************************************************************************************/
+    /*** Admin Functions                                                                        ***/
+    /**********************************************************************************************/
+
+    function unfreeze() external onlyRole(DEFAULT_ADMIN_ROLE) {
+        require(frozen, NotFrozen());
+
+        frozen = false;
+
+        emit Unfrozen();
+    }
+
+    /**********************************************************************************************/
+    /*** View Functions                                                                         ***/
+    /**********************************************************************************************/
+
+    function isRatified(Offer memory offer, bytes memory ratifierData, address /* taker */)
+        external
+        view
+        returns (bytes32)
+    {
+        require(!frozen,                      RatifierFrozen());
+        require(offer.callback != address(0), NoCallback());
+
+        bytes32 offerDigest = digest(offer);
+
+        _requireSignature(offerDigest, ratifierData);
+
+        require(!isOfferBlocked[offerDigest], OfferIsBlocked());
+
+        _requireValidOffer(offer);
+
+        bytes32 marketId = MidnightIdLib.toId(offer.market);
+
+        _requireCallback(marketId, offer.callback, offer.buy);
+
+        return CALLBACK_SUCCESS;
+    }
+
+    function domainSeparator() public view returns (bytes32) {
+        return keccak256(
+            abi.encode(DOMAIN_TYPEHASH, NAME_HASH, VERSION_HASH, block.chainid, address(this))
+        );
+    }
+
+    function digest(Offer memory offer) public view returns (bytes32) {
+        return keccak256(
+            abi.encodePacked(hex"1901", domainSeparator(), MidnightHashLib.hash(offer))
+        );
+    }
+
+    /**********************************************************************************************/
+    /*** Internal Functions                                                                     ***/
+    /**********************************************************************************************/
+
+    function _checkRoleChange(bytes32 role) internal view {
+        if (!hasRole(DEFAULT_ADMIN_ROLE, msg.sender)) _checkRole(getRoleAdmin(role));
+    }
+
+    function _requireSignature(bytes32 offerDigest, bytes memory ratifierData) internal view {
+        ( address signer, ECDSA.RecoverError recoverError, ) =
+            ECDSA.tryRecover(offerDigest, ratifierData);
+
+        require(
+            recoverError == ECDSA.RecoverError.NoError && hasRole(QUOTER_ROLE, signer),
+            InvalidSignature()
+        );
+    }
+
+    function _requireValidOffer(Offer memory offer) internal view {
+        require(offer.maker           == proxy,         MakerNotProxy());
+        require(offer.ratifier        == address(this), NotOurRatifier());
+        require(offer.market.midnight == midnight,      InvalidMidnight());
+
+        require(
+            offer.receiverIfMakerIsSeller == (offer.buy ? address(0) : offer.callback),
+            InvalidReceiver()
+        );
+
+        require(offer.reduceOnly == !offer.buy, InvalidReduceOnly());
+
+        require(offer.expiry >= block.timestamp, OfferExpired());
+        require(offer.expiry >= offer.start,     OfferWindowInverted());
+        require(
+            offer.expiry - offer.start <= maxOfferWindow,
+            OfferWindowTooLong()
+        );
+    }
+
+    function _requireCallback(bytes32 marketId, address callback, bool buy) internal view {
+        require(
+            IMidnightController(controller).midnight_isCallbackAllowed(marketId, callback, buy),
+            CallbackNotAllowed()
+        );
+    }
+
+}

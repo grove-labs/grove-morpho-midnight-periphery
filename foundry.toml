@@ -7,10 +7,16 @@ solc_version = '0.8.34'
 optimizer = true
 optimizer_runs = 200
 fs_permissions = [
+    { access = "read", path = "./out/"},
     { access = "read", path = "./script/input/"},
     { access = "read-write", path = "./script/output/"}
 ]
 evm_version = 'osaka'
+additional_compiler_profiles = [{ name = "midnight", via_ir = true, optimizer_runs = 466 }]
+compilation_restrictions = [
+    { paths = "lib/midnight/src/Midnight.sol", via_ir = true, optimizer_runs = 466 },
+    { paths = "test/utils/UpstreamHashes.sol", via_ir = true, optimizer_runs = 466 }
+]
 
 [lint]
 lint_on_build = false

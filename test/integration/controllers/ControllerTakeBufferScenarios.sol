@@ -42,6 +42,41 @@ abstract contract ControllerTakeBufferScenarios is ControllerIntegrationBase {
         assertEq(loanToken.balanceOf(address(takeBuffer)), 0, "take buffer not empty");
     }
 
+    function _expectBufferDonationToRevertTake(bool sell, uint256 donation, string memory reason)
+        internal
+    {
+        address counterparty = sell ? lender : borrower;
+
+        Balances memory before = _balances();
+
+        uint256 counterpartyBefore = loanToken.balanceOf(counterparty);
+        uint256 supplyBefore       = loanToken.totalSupply();
+
+        loanToken.armTransfer(
+            address(loanToken),
+            abi.encodeCall(ReentrantToken.mint, (address(takeBuffer), donation))
+        );
+
+        Offer memory offer = _externalOffer(counterparty, sell, sell ? TICK_99 : TICK_98);
+
+        vm.expectRevert(_err(reason));
+        if (sell) _relayerSell(offer, FILL_UNITS, 1);
+        else      _relayerBuy(offer, FILL_UNITS, FILL_UNITS);
+
+        Balances memory after_ = _balances();
+
+        assertEq(after_.proxy,     before.proxy);
+        assertEq(after_.buyKey,    before.buyKey);
+        assertEq(after_.sellKey,   before.sellKey);
+        assertEq(after_.redeemKey, before.redeemKey);
+        assertEq(after_.credit,    before.credit);
+
+        assertEq(loanToken.balanceOf(counterparty), counterpartyBefore);
+        assertEq(loanToken.totalSupply(),           supplyBefore);
+
+        _assertBufferEmpty();
+    }
+
     function _repay(uint256 units) internal {
         loanToken.mint(borrower, units);
 
@@ -157,6 +192,20 @@ abstract contract ControllerTakeBufferScenarios is ControllerIntegrationBase {
         assertEq(_limit(_strategySellKey(address(strategy))), LIMIT - makerSell);
 
         assertEq(loanToken.balanceOf(address(strategy)), 0);
+    }
+
+    function test_takeBuffer_buyRevertsOnABufferDonationBelowTheSpend() external {
+        _expectBufferDonationToRevertTake(false, DONATION, "buyer-assets-mismatch");
+    }
+
+    function test_takeBuffer_buyRevertsOnABufferDonationAboveTheSpend() external {
+        _expectBufferDonationToRevertTake(false, 2 * FILL_UNITS, "buffer-balance-increased");
+    }
+
+    function test_takeBuffer_sellRevertsOnABufferDonation() external {
+        _buyIn(FILL_UNITS);
+
+        _expectBufferDonationToRevertTake(true, DONATION, "seller-assets-mismatch");
     }
 
 }

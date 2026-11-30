@@ -198,9 +198,7 @@ abstract contract ControllerSafetyScenarios is ControllerIntegrationBase {
 
         vm.expectCall(
             controller,
-            abi.encodeWithSelector(
-                IMidnightController.midnight_fundFill.selector, _marketId(), true, 0, 1
-            ),
+            abi.encodeCall(IMidnightController.midnight_fundFill, (_marketId(), true, 0, 1, 0)),
             1
         );
 
@@ -220,9 +218,7 @@ abstract contract ControllerSafetyScenarios is ControllerIntegrationBase {
 
         vm.expectCall(
             controller,
-            abi.encodeWithSelector(
-                IMidnightController.midnight_fundFill.selector, _marketId(), false, 0, 1
-            ),
+            abi.encodeCall(IMidnightController.midnight_fundFill, (_marketId(), false, 0, 1, 0)),
             1
         );
 

@@ -1,8 +1,9 @@
 # Grove Morpho Midnight Periphery
 
 Shared periphery contracts that let Grove's ALM proxy act as a maker on
-[Morpho Midnight](https://github.com/morpho-org/midnight). Both Grove controllers use them: the
-ALM `ForeignController` and the diamond-pau `MidnightFacet`.
+[Morpho Midnight](https://github.com/morpho-org/midnight), plus the take buffer it uses on taker
+trades. Both Grove controllers use them: the ALM `ForeignController` and the diamond-pau
+`MidnightFacet`.
 
 ## Contracts
 
@@ -23,9 +24,10 @@ ALM `ForeignController` and the diamond-pau `MidnightFacet`.
   whose buyer is the proxy, and `onSell` and `rescue` revert.
 
 Both strategies inherit `MidnightBaseStrategy`, which checks that a callback comes from Midnight,
-that the buyer or seller is the proxy and that a sell pays the strategy, approves the proxy for the
-strategy's loan-token balance before a sell's `_onSell`, and lets anyone `rescue` a token balance
-to the proxy.
+that the buyer or seller is the proxy and that a sell pays the strategy, and approves the proxy for
+the strategy's loan-token balance before a sell's `_onSell`. The base's `rescue`, which sends a
+token balance to the proxy, is permissionless on `ProxyBasicFillStrategy`; the take buffer
+overrides it to revert with `NotSupported`.
 
 The controller enforces the economics of every fill: price limits, fees and rate limits. The
 expected controller interface is in `src/interfaces/IMidnightController.sol`:
@@ -290,11 +292,18 @@ ratifier, the Grove proxy. Both take the chain's Midnight singleton and their wi
 `deploy/MidnightControllerChecks.sol`. The `...Custom` variants read every argument from the
 environment.
 
-**Base precondition.** Deploy on Base only after the maker-mode `ForeignController` is live,
-`grove-address-registry` names it as `Base.ALM_CONTROLLER`, and this repository is repinned to that
-registry commit. A `ForeignController` takes the Midnight singleton only in its constructor, so
-maker mode on Base is a new controller address. The ratifier and the strategy store the controller
-as an immutable, so every later Base controller upgrade needs a new ratifier and a new strategy.
+The take buffer has one deploy and one verify script with no chain variants:
+`script/DeployMidnightTakeBufferStrategy.s.sol` reads `BUFFER_MIDNIGHT` and `BUFFER_PROXY`, and
+`script/VerifyMidnightTakeBufferStrategy.s.sol` reads the same two plus `BUFFER_ADDRESS` and checks
+`midnight()`, `proxy()` and the runtime code against a local build.
+
+**Base precondition.** This applies to the ratifier and the fill strategy, not the take buffer,
+which stores only the Midnight singleton and the proxy. Deploy them on Base only after the
+maker-mode `ForeignController` is live, `grove-address-registry` names it as `Base.ALM_CONTROLLER`,
+and this repository is repinned to that registry commit. A `ForeignController` takes the Midnight
+singleton only in its constructor, so maker mode on Base is a new controller address. The ratifier
+and the strategy store the controller as an immutable, so every later Base controller upgrade needs
+a new ratifier and a new strategy.
 
 **Mainnet precondition.** Deploy on mainnet only after `PAU_CONTROLLER` serves
 `midnight_fundFill` and `midnight_isCallbackAllowed`. The strategy calls the first, and the
@@ -320,27 +329,35 @@ ratifier and strategy must name the same `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` 
 1. For the ratifier, set `MIDNIGHT_QUOTER` (granted `QUOTER_ROLE`) and `MIDNIGHT_MAX_OFFER_WINDOW`
    (in seconds); its deploy scripts refuse zero for either. The strategy needs neither. The Custom
    ratifier also reads `MIDNIGHT_ADMIN`, and both Custom contracts read `MIDNIGHT_SINGLETON`,
-   `MIDNIGHT_PROXY` and `MIDNIGHT_CONTROLLER`.
-2. Deploy the ratifier and the strategy, in either order:
-   `make deploy-midnight-ratifier-<base|mainnet>` and
-   `make deploy-proxy-basic-fill-strategy-<base|mainnet>`. The mainnet targets broadcast from the
+   `MIDNIGHT_PROXY` and `MIDNIGHT_CONTROLLER`. For the take buffer, set `BUFFER_MIDNIGHT` and
+   `BUFFER_PROXY` to the host's Midnight singleton and proxy.
+2. Deploy the ratifier, the strategy and the take buffer, in any order:
+   `make deploy-midnight-ratifier-<base|mainnet>`,
+   `make deploy-proxy-basic-fill-strategy-<base|mainnet>` and
+   `make deploy-midnight-take-buffer-strategy-<base|mainnet>`. The mainnet targets broadcast from the
    `GROVE_MAINNET_DEPLOYER` account and the Base targets from `GROVE_BASE_DEPLOYER`. Each logs its
    contract's address and wiring.
 3. Verify each contract. For the ratifier, set `RATIFIER_ADDRESS` to its address and
    `DEPLOYER_ADDRESS` to the account that broadcast it, keep `MIDNIGHT_QUOTER` and
    `MIDNIGHT_MAX_OFFER_WINDOW` set to the deployed values, and run
-   `make verify-midnight-ratifier-<base|mainnet>`. It checks every immutable, the admin and quoter
-   roles, that `DEPLOYER_ADDRESS` is not zero and holds no ratifier role, that the quoter holds none
-   of `DEFAULT_ADMIN_ROLE`, `FREEZER_ROLE` and `MANAGER_ROLE`, that the controller serves Midnight
-   maker mode and reports through `proxy()` the proxy the ratifier is built with (`...Base` and
-   `...Mainnet` only), and that the runtime code equals a copy built locally with the same
-   arguments. `DEPLOYER_ADDRESS` is a trusted input: the verify cannot prove it is the account
-   that broadcast. For the strategy, set `STRATEGY_ADDRESS` and run
-   `make verify-proxy-basic-fill-strategy-<base|mainnet>`. It checks the three immutables, that the
-   controller serves Midnight maker mode and reports the strategy's proxy through `proxy()`
-   (`...Base` and `...Mainnet` only), and the runtime code the same way. Each reverts on the
-   first mismatch. A custom deployment uses `VerifyMidnightRatifierCustom` and
-   `VerifyProxyBasicFillStrategyCustom`. Before the spell authorizes the ratifier, scan its deployed
+   `make verify-midnight-ratifier-<base|mainnet>`. It checks every immutable, that
+   `DEPLOYER_ADDRESS` is not zero and holds no ratifier role, that the admin and the quoter are the
+   only members of `DEFAULT_ADMIN_ROLE` and `QUOTER_ROLE` and are distinct, that no account holds
+   `FREEZER_ROLE` or `MANAGER_ROLE`, that `MANAGER_ROLE` administers `QUOTER_ROLE` and
+   `DEFAULT_ADMIN_ROLE` administers the other two, that the ratifier is not frozen, that the
+   controller serves Midnight maker mode and reports through `proxy()` the proxy the ratifier is
+   built with (`...Base` and `...Mainnet` only), and that the runtime code equals a copy built
+   locally with the same arguments. `DEPLOYER_ADDRESS` is a trusted input: the verify cannot prove
+   it is the account that broadcast. These role checks describe a fresh deployment, so run the
+   verify before the spell grants the freezer and manager roles. For the strategy, set
+   `STRATEGY_ADDRESS` and run `make verify-proxy-basic-fill-strategy-<base|mainnet>`. It checks the
+   three immutables, that the controller serves Midnight maker mode and reports the strategy's proxy
+   through `proxy()` (`...Base` and `...Mainnet` only), and the runtime code the same way. Each
+   reverts on the first mismatch. A custom deployment uses `VerifyMidnightRatifierCustom` and
+   `VerifyProxyBasicFillStrategyCustom`. For the take buffer, set `BUFFER_ADDRESS`, keep
+   `BUFFER_MIDNIGHT` and `BUFFER_PROXY` set to the deployed values, and run
+   `make verify-midnight-take-buffer-strategy-<base|mainnet>`; it checks `midnight()`, `proxy()`
+   and the runtime code. Before the spell authorizes the ratifier, scan its deployed
    runtime for the opcodes both hosts forbid (`CALL`, `CALLCODE`, `DELEGATECALL`, `CREATE`,
    `CREATE2` and `SELFDESTRUCT`); the verify scripts do not run this scan.
 4. Run the spell.
@@ -348,7 +365,9 @@ ratifier and strategy must name the same `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` 
 The scripts only deploy. Everything else comes in the spell, configured as each host's doc
 describes: ALM `MIDNIGHT.md` ("Admin configuration" and "Rate-limit model") and diamond-pau
 `docs/MIDNIGHT_INTEGRATION.md` ("Configuration (before first trade)" and "Enabling maker mode on a
-market"). The order is: the market config (with `maxMakeOfferSize`) and market keys, the
+market"). The order is: the take buffer (`setMidnightTakeBuffer` on ALM, `midnight_setTakeBuffer` on
+diamond-pau) before any market, since `setMidnightMarketConfig` and `midnight_setMarketConfig`
+revert until it is set, then the market config (with `maxMakeOfferSize`) and market keys, the
 strategy enable (`setMidnightStrategy` on ALM, `midnight_setStrategy` on diamond-pau), the
 strategy keys, the ratifier's `FREEZER_ROLE` and `MANAGER_ROLE` grants, on
 diamond-pau the `MIDNIGHT_FREEZER_ROLE` grant in `AccessControls` (role id

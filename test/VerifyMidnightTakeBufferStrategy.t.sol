@@ -18,6 +18,16 @@ contract VerifyMidnightTakeBufferStrategyScriptTest is Test {
         verifyScript = new VerifyMidnightTakeBufferStrategy();
     }
 
+    function test_run_verifiesFromEnv() public {
+        MidnightTakeBufferStrategy buffer = new MidnightTakeBufferStrategy(midnight, proxy);
+
+        vm.setEnv("BUFFER_ADDRESS",  vm.toString(address(buffer)));
+        vm.setEnv("BUFFER_MIDNIGHT", vm.toString(midnight));
+        vm.setEnv("BUFFER_PROXY",    vm.toString(proxy));
+
+        verifyScript.run();
+    }
+
     function test_verify_passesForCorrectDeployment() public {
         MidnightTakeBufferStrategy buffer = new MidnightTakeBufferStrategy(midnight, proxy);
 

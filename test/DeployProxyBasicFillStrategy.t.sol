@@ -160,16 +160,12 @@ contract DeployProxyBasicFillStrategyCustomScriptTest is DeployProxyBasicFillStr
         vm.createSelectFork("mainnet");
     }
 
-    function test_customScript_deploysFromEnv() public {
+    function test_customScript_deploysWithArguments() public {
         address midnight   = MidnightControllerChecks.MAINNET_MIDNIGHT;
         address proxy      = Ethereum.PAU_PROXY;
         address controller = Ethereum.PAU_CONTROLLER;
 
-        vm.setEnv("MIDNIGHT_SINGLETON",  vm.toString(midnight));
-        vm.setEnv("MIDNIGHT_PROXY",      vm.toString(proxy));
-        vm.setEnv("MIDNIGHT_CONTROLLER", vm.toString(controller));
-
-        ProxyBasicFillStrategy strategy = new DeployProxyBasicFillStrategyCustom().run();
+        ProxyBasicFillStrategy strategy = new DeployProxyBasicFillStrategyCustom().deploy(midnight, proxy, controller);
 
         _assertWiring({
             strategy   : strategy,

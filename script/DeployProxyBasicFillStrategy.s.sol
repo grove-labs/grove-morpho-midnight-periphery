@@ -78,9 +78,20 @@ contract DeployProxyBasicFillStrategyCustom is DeployProxyBasicFillStrategyScrip
     address controller;
 
     function run() external returns (ProxyBasicFillStrategy strategy) {
-        midnight   = vm.envAddress("MIDNIGHT_SINGLETON");
-        proxy      = vm.envAddress("MIDNIGHT_PROXY");
-        controller = vm.envAddress("MIDNIGHT_CONTROLLER");
+        strategy = deploy(
+            vm.envAddress("MIDNIGHT_SINGLETON"),
+            vm.envAddress("MIDNIGHT_PROXY"),
+            vm.envAddress("MIDNIGHT_CONTROLLER")
+        );
+    }
+
+    function deploy(address midnight_, address proxy_, address controller_)
+        public
+        returns (ProxyBasicFillStrategy strategy)
+    {
+        midnight   = midnight_;
+        proxy      = proxy_;
+        controller = controller_;
 
         strategy = _deploy();
     }

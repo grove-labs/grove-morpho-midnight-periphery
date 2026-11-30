@@ -30,46 +30,39 @@ import {
 
 import { MakerControllerMocks } from "./utils/MakerControllerMocks.sol";
 
-// Env is process-global across parallel tests, so every test here writes the same values: each one
-// broadcasts its ratifier, then its strategy, from DEFAULT_SENDER at the same starting nonce.
 abstract contract DeployAndVerifyMidnightPeripheryTestBase is MakerControllerMocks {
 
     address constant QUOTER = 0x000000000000000000000000000000000000dEaD;
 
     uint256 constant MAX_OFFER_WINDOW = 30 days;
 
-    uint256 nonce;
+    address constant ADMIN      = Ethereum.GROVE_PROXY;
+    address constant MIDNIGHT   = MidnightControllerChecks.MAINNET_MIDNIGHT;
+    address constant PROXY      = Ethereum.PAU_PROXY;
+    address constant CONTROLLER = Ethereum.PAU_CONTROLLER;
 
-    function _setDeployEnv() internal {
-        vm.setEnv("MIDNIGHT_QUOTER",           vm.toString(QUOTER));
-        vm.setEnv("MIDNIGHT_MAX_OFFER_WINDOW", vm.toString(MAX_OFFER_WINDOW));
-        vm.setEnv("MIDNIGHT_ADMIN",            vm.toString(Ethereum.GROVE_PROXY));
-        vm.setEnv("MIDNIGHT_SINGLETON",        vm.toString(MidnightControllerChecks.MAINNET_MIDNIGHT));
-        vm.setEnv("MIDNIGHT_PROXY",            vm.toString(Ethereum.PAU_PROXY));
-        vm.setEnv("MIDNIGHT_CONTROLLER",       vm.toString(Ethereum.PAU_CONTROLLER));
-
-        nonce = vm.getNonce(DEFAULT_SENDER);
-    }
-
-    function _setVerifyEnv(MidnightRatifier ratifier, ProxyBasicFillStrategy strategy) internal {
-        assertEq(address(ratifier), vm.computeCreateAddress(DEFAULT_SENDER, nonce));
-        assertEq(address(strategy), vm.computeCreateAddress(DEFAULT_SENDER, nonce + 1));
-
-        vm.setEnv("RATIFIER_ADDRESS", vm.toString(address(ratifier)));
-        vm.setEnv("STRATEGY_ADDRESS", vm.toString(address(strategy)));
-        vm.setEnv("DEPLOYER_ADDRESS", vm.toString(DEFAULT_SENDER));
+    function _customDeploy() internal returns (MidnightRatifier ratifier, ProxyBasicFillStrategy strategy) {
+        ratifier = new DeployMidnightRatifierCustom().deploy(
+            ADMIN, MIDNIGHT, PROXY, CONTROLLER, QUOTER, MAX_OFFER_WINDOW
+        );
+        strategy = new DeployProxyBasicFillStrategyCustom().deploy(MIDNIGHT, PROXY, CONTROLLER);
     }
 
     function _test_customDeployThenVerify() internal {
-        _setDeployEnv();
+        ( MidnightRatifier ratifier, ProxyBasicFillStrategy strategy ) = _customDeploy();
 
-        MidnightRatifier       ratifier = new DeployMidnightRatifierCustom().run();
-        ProxyBasicFillStrategy strategy = new DeployProxyBasicFillStrategyCustom().run();
+        VerifyMidnightRatifierCustom       verifyRatifier = new VerifyMidnightRatifierCustom();
+        VerifyProxyBasicFillStrategyCustom verifyStrategy = new VerifyProxyBasicFillStrategyCustom();
 
-        _setVerifyEnv(ratifier, strategy);
+        verifyRatifier.verify(
+            address(ratifier), ADMIN, DEFAULT_SENDER, MIDNIGHT, PROXY, CONTROLLER, QUOTER, MAX_OFFER_WINDOW
+        );
+        verifyRatifier.verifyBytecode(
+            address(ratifier), ADMIN, MIDNIGHT, PROXY, CONTROLLER, QUOTER, MAX_OFFER_WINDOW
+        );
 
-        new VerifyMidnightRatifierCustom().run();
-        new VerifyProxyBasicFillStrategyCustom().run();
+        verifyStrategy.verify(address(strategy), MIDNIGHT, PROXY, CONTROLLER);
+        verifyStrategy.verifyBytecode(address(strategy), MIDNIGHT, PROXY, CONTROLLER);
     }
 
 }
@@ -83,15 +76,17 @@ contract DeployAndVerifyMidnightPeripheryBaseTest is DeployAndVerifyMidnightPeri
     }
 
     function test_base_deployThenVerify() public {
-        _setDeployEnv();
-
-        MidnightRatifier       ratifier = new DeployMidnightRatifierBase().run();
+        MidnightRatifier       ratifier = new DeployMidnightRatifierBase().deploy(QUOTER, MAX_OFFER_WINDOW);
         ProxyBasicFillStrategy strategy = new DeployProxyBasicFillStrategyBase().run();
 
-        _setVerifyEnv(ratifier, strategy);
+        VerifyMidnightRatifierBase       verifyRatifier = new VerifyMidnightRatifierBase();
+        VerifyProxyBasicFillStrategyBase verifyStrategy = new VerifyProxyBasicFillStrategyBase();
 
-        new VerifyMidnightRatifierBase().run();
-        new VerifyProxyBasicFillStrategyBase().run();
+        verifyRatifier.verify(address(ratifier), DEFAULT_SENDER, QUOTER, MAX_OFFER_WINDOW);
+        verifyRatifier.verifyBytecode(address(ratifier), QUOTER, MAX_OFFER_WINDOW);
+
+        verifyStrategy.verify(address(strategy));
+        verifyStrategy.verifyBytecode(address(strategy));
     }
 
     function test_custom_deployThenVerify() public {
@@ -99,17 +94,12 @@ contract DeployAndVerifyMidnightPeripheryBaseTest is DeployAndVerifyMidnightPeri
     }
 
     function test_customDeploy_failsTheBaseVerify() public {
-        _setDeployEnv();
-
-        MidnightRatifier       ratifier = new DeployMidnightRatifierCustom().run();
-        ProxyBasicFillStrategy strategy = new DeployProxyBasicFillStrategyCustom().run();
-
-        _setVerifyEnv(ratifier, strategy);
+        ( MidnightRatifier ratifier, ) = _customDeploy();
 
         VerifyMidnightRatifierBase verifyScript = new VerifyMidnightRatifierBase();
 
         vm.expectRevert("verify/ratifier-midnight");
-        verifyScript.run();
+        verifyScript.verify(address(ratifier), DEFAULT_SENDER, QUOTER, MAX_OFFER_WINDOW);
     }
 
 }
@@ -123,19 +113,62 @@ contract DeployAndVerifyMidnightPeripheryMainnetTest is DeployAndVerifyMidnightP
     }
 
     function test_mainnet_deployThenVerify() public {
-        _setDeployEnv();
-
-        MidnightRatifier       ratifier = new DeployMidnightRatifierMainnet().run();
+        MidnightRatifier       ratifier = new DeployMidnightRatifierMainnet().deploy(QUOTER, MAX_OFFER_WINDOW);
         ProxyBasicFillStrategy strategy = new DeployProxyBasicFillStrategyMainnet().run();
 
-        _setVerifyEnv(ratifier, strategy);
+        VerifyMidnightRatifierMainnet       verifyRatifier = new VerifyMidnightRatifierMainnet();
+        VerifyProxyBasicFillStrategyMainnet verifyStrategy = new VerifyProxyBasicFillStrategyMainnet();
 
-        new VerifyMidnightRatifierMainnet().run();
-        new VerifyProxyBasicFillStrategyMainnet().run();
+        verifyRatifier.verify(address(ratifier), DEFAULT_SENDER, QUOTER, MAX_OFFER_WINDOW);
+        verifyRatifier.verifyBytecode(address(ratifier), QUOTER, MAX_OFFER_WINDOW);
+
+        verifyStrategy.verify(address(strategy));
+        verifyStrategy.verifyBytecode(address(strategy));
     }
 
     function test_custom_deployThenVerify() public {
         _test_customDeployThenVerify();
+    }
+
+}
+
+// Sole writer of the scripts' env vars: env is process-wide and suites run in parallel.
+contract DeployAndVerifyMidnightPeripheryEnvTest is DeployAndVerifyMidnightPeripheryTestBase {
+
+    function test_run_deployThenVerifyFromEnv() public {
+        vm.setEnv("MIDNIGHT_QUOTER",           vm.toString(QUOTER));
+        vm.setEnv("MIDNIGHT_MAX_OFFER_WINDOW", vm.toString(MAX_OFFER_WINDOW));
+        vm.setEnv("MIDNIGHT_ADMIN",            vm.toString(ADMIN));
+        vm.setEnv("MIDNIGHT_SINGLETON",        vm.toString(MIDNIGHT));
+        vm.setEnv("MIDNIGHT_PROXY",            vm.toString(PROXY));
+        vm.setEnv("MIDNIGHT_CONTROLLER",       vm.toString(CONTROLLER));
+        vm.setEnv("DEPLOYER_ADDRESS",          vm.toString(DEFAULT_SENDER));
+
+        vm.createSelectFork("base");
+        _mockBaseMakerController();
+
+        _setAddresses(new DeployMidnightRatifierBase().run(), new DeployProxyBasicFillStrategyBase().run());
+
+        new VerifyMidnightRatifierBase().run();
+        new VerifyProxyBasicFillStrategyBase().run();
+
+        vm.createSelectFork("mainnet");
+        _mockMainnetMakerController();
+
+        _setAddresses(new DeployMidnightRatifierMainnet().run(), new DeployProxyBasicFillStrategyMainnet().run());
+
+        new VerifyMidnightRatifierMainnet().run();
+        new VerifyProxyBasicFillStrategyMainnet().run();
+
+        _setAddresses(new DeployMidnightRatifierCustom().run(), new DeployProxyBasicFillStrategyCustom().run());
+
+        new VerifyMidnightRatifierCustom().run();
+        new VerifyProxyBasicFillStrategyCustom().run();
+    }
+
+    function _setAddresses(MidnightRatifier ratifier, ProxyBasicFillStrategy strategy) internal {
+        vm.setEnv("RATIFIER_ADDRESS", vm.toString(address(ratifier)));
+        vm.setEnv("STRATEGY_ADDRESS", vm.toString(address(strategy)));
     }
 
 }

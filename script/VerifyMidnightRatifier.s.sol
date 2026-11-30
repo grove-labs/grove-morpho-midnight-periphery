@@ -14,9 +14,12 @@ import { VerifyMakerControllerBase } from "./VerifyMakerController.s.sol";
 
 /// @notice Shared verification logic for MidnightRatifier deployments. Each concrete script supplies
 ///         the expected wiring and role addresses; `_verify` asserts the live ratifier matches, that
-///         the deployer holds no ratifier role and that the quoter holds no role beyond QUOTER_ROLE,
-///         `_verifyController` asserts the controller serves Midnight maker mode and reports the
-///         expected proxy, and `_verifyBytecode` asserts its runtime code equals a local copy built
+///         the deployer holds no ratifier role and that the ratifier is still in its freshly deployed
+///         state: the admin and the quoter are distinct and the only members of their roles, no
+///         FREEZER_ROLE or MANAGER_ROLE is granted, MANAGER_ROLE administers QUOTER_ROLE,
+///         DEFAULT_ADMIN_ROLE administers the other two and the ratifier is not frozen. Run it before
+///         the spell grants freezer and manager roles. `_verifyController` asserts the controller
+///         serves Midnight maker mode and reports the expected proxy, and `_verifyBytecode` asserts its runtime code equals a local copy built
 ///         with the same constructor arguments, reverting on the first mismatch.
 abstract contract VerifyMidnightRatifierScriptBase is Script, VerifyMakerControllerBase {
 
@@ -50,8 +53,17 @@ abstract contract VerifyMidnightRatifierScriptBase is Script, VerifyMakerControl
         require(!ratifier.hasRole(ratifier.MANAGER_ROLE(),       deployer), "verify/deployer-manager-role");
 
         require(!ratifier.hasRole(ratifier.DEFAULT_ADMIN_ROLE(), quoter), "verify/quoter-admin-role");
-        require(!ratifier.hasRole(ratifier.FREEZER_ROLE(),       quoter), "verify/quoter-freezer-role");
-        require(!ratifier.hasRole(ratifier.MANAGER_ROLE(),       quoter), "verify/quoter-manager-role");
+
+        require(ratifier.getRoleMemberCount(ratifier.DEFAULT_ADMIN_ROLE()) == 1, "verify/admin-count");
+        require(ratifier.getRoleMemberCount(ratifier.QUOTER_ROLE())        == 1, "verify/quoter-count");
+        require(ratifier.getRoleMemberCount(ratifier.FREEZER_ROLE())       == 0, "verify/freezer-count");
+        require(ratifier.getRoleMemberCount(ratifier.MANAGER_ROLE())       == 0, "verify/manager-count");
+
+        require(ratifier.getRoleAdmin(ratifier.QUOTER_ROLE())  == ratifier.MANAGER_ROLE(),       "verify/quoter-role-admin");
+        require(ratifier.getRoleAdmin(ratifier.FREEZER_ROLE()) == ratifier.DEFAULT_ADMIN_ROLE(), "verify/freezer-role-admin");
+        require(ratifier.getRoleAdmin(ratifier.MANAGER_ROLE()) == ratifier.DEFAULT_ADMIN_ROLE(), "verify/manager-role-admin");
+
+        require(!ratifier.frozen(), "verify/frozen");
 
         console.log("MidnightRatifier verified:", ratifier_);
     }

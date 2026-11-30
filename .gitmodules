@@ -10,9 +10,11 @@
 [submodule "lib/grove-alm-controller"]
 	path = lib/grove-alm-controller
 	url = https://github.com/grove-labs/grove-alm-controller
+	branch = add-midnight-maker
 [submodule "lib/diamond-pau"]
 	path = lib/diamond-pau
 	url = https://github.com/grove-labs/diamond-pau
+	branch = feat/add-midnight-maker-mode
 [submodule "lib/grove-address-registry"]
 	path = lib/grove-address-registry
 	url = https://github.com/grove-labs/grove-address-registry

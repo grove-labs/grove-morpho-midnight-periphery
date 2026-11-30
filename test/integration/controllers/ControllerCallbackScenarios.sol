@@ -132,8 +132,8 @@ abstract contract ControllerCallbackScenarios is ControllerIntegrationBase {
     /*** Sell-side sourcing                                                                     ***/
     /**********************************************************************************************/
 
-    // Midnight pays the proxy before `onSell`, so an operator-role strategy can redeploy the
-    // proceeds in the same callback with configuration only.
+    // Midnight pays the strategy before `onSell` and the host sweeps the proceeds to the proxy, so
+    // an operator-role strategy can redeploy them in the same callback with configuration only.
     function test_sellSourcing_redeploysProceedsWithConfigOnly() external {
         _buyIn(2 * FILL_UNITS);
 
@@ -152,7 +152,8 @@ abstract contract ControllerCallbackScenarios is ControllerIntegrationBase {
 
         Offer memory offer = _sellOffer(TICK_99);
 
-        offer.callback = address(redeployer);
+        offer.callback                = address(redeployer);
+        offer.receiverIfMakerIsSeller = address(redeployer);
 
         uint256 proxyBefore = loanToken.balanceOf(proxy);
 

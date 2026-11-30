@@ -41,10 +41,11 @@ interface IStrategyCallbacks {
 }
 
 /// @notice The strategy conformance rules every maker callback must pass before it is onboarded.
-///         The stand-in controller and the proxy are separate addresses, and buys are funded from
-///         the proxy. Each strategy names the exact errors its guards revert with, and lists any
-///         extra tokens and spenders it touches so the residual checks cover them. The caller
-///         and party guards must also hold on dust callbacks.
+///         The stand-in controller and the proxy are separate addresses, buys are funded from
+///         the proxy, and sells pay the strategy, which the controller sweeps to the proxy. Each
+///         strategy names the exact errors its guards revert with, and lists any extra tokens and
+///         spenders it touches so the residual checks cover them. The caller and party guards must
+///         also hold on dust callbacks.
 /// @dev    Covers pass-through strategies. Strategies holding an operator role source liquidity
 ///         through host venues this stand-in does not implement; a variant backed by the real
 ///         hosts is future work, and until then such strategies also need host fork tests.
@@ -69,7 +70,7 @@ abstract contract StrategyConformanceBase is Test {
 
     function _sellerNotProxyError() internal view virtual returns (bytes memory);
 
-    function _receiverNotProxyError() internal view virtual returns (bytes memory);
+    function _receiverNotStrategyError() internal view virtual returns (bytes memory);
 
     function _tokens() internal view virtual returns (address[] memory tokens) {
         tokens = new address[](1);
@@ -176,6 +177,11 @@ abstract contract StrategyConformanceBase is Test {
         loanToken.transferFrom(strategy, midnight, assets);
     }
 
+    // Midnight pays a sell's proceeds to the receiver, the strategy, before calling back.
+    function _paySell(uint256 assets) internal {
+        loanToken.mint(strategy, assets);
+    }
+
     /**********************************************************************************************/
     /*** Caller and parties                                                                     ***/
     /**********************************************************************************************/
@@ -203,7 +209,7 @@ abstract contract StrategyConformanceBase is Test {
         _expectFundFills(0);
         vm.expectRevert(_notMidnightError());
         vm.prank(caller);
-        _onSell(_sellUnits(dust), _sellUnits(dust), 0, proxy, proxy, "");
+        _onSell(_sellUnits(dust), _sellUnits(dust), 0, proxy, strategy, "");
     }
 
     function testFuzz_conf_buyerMustBeTheProxy(address buyer, bool dust) external {
@@ -221,14 +227,14 @@ abstract contract StrategyConformanceBase is Test {
         _expectFundFills(0);
         vm.expectRevert(_sellerNotProxyError());
         vm.prank(midnight);
-        _onSell(_sellUnits(dust), _sellUnits(dust), 0, seller, proxy, "");
+        _onSell(_sellUnits(dust), _sellUnits(dust), 0, seller, strategy, "");
     }
 
-    function testFuzz_conf_receiverMustBeTheProxy(address receiver, bool dust) external {
-        vm.assume(receiver != proxy);
+    function testFuzz_conf_receiverMustBeTheStrategy(address receiver, bool dust) external {
+        vm.assume(receiver != strategy);
 
         _expectFundFills(0);
-        vm.expectRevert(_receiverNotProxyError());
+        vm.expectRevert(_receiverNotStrategyError());
         vm.prank(midnight);
         _onSell(_sellUnits(dust), _sellUnits(dust), 0, proxy, receiver, "");
     }
@@ -244,12 +250,12 @@ abstract contract StrategyConformanceBase is Test {
         _expectFundFills(0);
         vm.expectRevert(_sellerNotProxyError());
         vm.prank(midnight);
-        _onSell(_sellUnits(dust), _sellUnits(dust), 0, address(controller), proxy, "");
+        _onSell(_sellUnits(dust), _sellUnits(dust), 0, address(controller), strategy, "");
     }
 
     function _assertReceiverCannotBeTheController(bool dust) internal {
         _expectFundFills(0);
-        vm.expectRevert(_receiverNotProxyError());
+        vm.expectRevert(_receiverNotStrategyError());
         vm.prank(midnight);
         _onSell(_sellUnits(dust), _sellUnits(dust), 0, proxy, address(controller), "");
     }
@@ -317,12 +323,14 @@ abstract contract StrategyConformanceBase is Test {
         assets = bound(assets, 1, MAX_ASSETS);
         units  = bound(units,  1, type(uint128).max);
 
+        _paySell(assets);
+
         _expectExactlyOneFundFill(false, assets, units, fee);
 
         vm.prank(midnight);
-        assertEq(_onSell(assets, units, fee, proxy, proxy, data), CALLBACK_SUCCESS);
+        assertEq(_onSell(assets, units, fee, proxy, strategy, data), CALLBACK_SUCCESS);
 
-        assertEq(loanToken.balanceOf(proxy), MAX_ASSETS);
+        assertEq(loanToken.balanceOf(proxy), MAX_ASSETS + assets);
 
         _assertNothingLeft();
     }
@@ -341,10 +349,14 @@ abstract contract StrategyConformanceBase is Test {
     }
 
     function test_conf_minimalSellIsReported() external {
+        _paySell(1);
+
         _expectExactlyOneFundFill(false, 1, 1, 0);
 
         vm.prank(midnight);
-        assertEq(_onSell(1, 1, 0, proxy, proxy, ""), CALLBACK_SUCCESS);
+        assertEq(_onSell(1, 1, 0, proxy, strategy, ""), CALLBACK_SUCCESS);
+
+        assertEq(loanToken.balanceOf(proxy), MAX_ASSETS + 1);
 
         _assertNothingLeft();
     }
@@ -364,7 +376,7 @@ abstract contract StrategyConformanceBase is Test {
 
         vm.expectRevert(bytes("ConformanceController/zero-assets"));
         vm.prank(midnight);
-        _onSell(0, units, fee, proxy, proxy, data);
+        _onSell(0, units, fee, proxy, strategy, data);
     }
 
     /**********************************************************************************************/
@@ -395,7 +407,7 @@ abstract contract StrategyConformanceBase is Test {
 
         vm.expectRevert(bytes("ConformanceController/zero-assets"));
         vm.prank(midnight);
-        _onSell(0, 0, fee, proxy, proxy, data);
+        _onSell(0, 0, fee, proxy, strategy, data);
     }
 
 }

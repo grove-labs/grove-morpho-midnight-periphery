@@ -185,6 +185,8 @@ abstract contract ControllerMakerInvariants is ControllerIntegrationBase {
         offer.callback = second ? address(strategy2) : address(strategy);
         offer.maxUnits = type(uint128).max;
 
+        if (!offer.buy) offer.receiverIfMakerIsSeller = offer.callback;
+
         return offer;
     }
 

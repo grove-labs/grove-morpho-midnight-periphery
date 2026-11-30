@@ -68,7 +68,8 @@ abstract contract ControllerFeeScenarios is ControllerIntegrationBase {
     function _sellAt(uint256 tick, address callback) internal view returns (Offer memory offer) {
         offer = _sellOffer(tick);
 
-        offer.callback = callback;
+        offer.callback                = callback;
+        offer.receiverIfMakerIsSeller = callback;
     }
 
     function _assertSellClearsFrom(uint256 lowestTick, uint256 units, address callback)

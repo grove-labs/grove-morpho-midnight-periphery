@@ -356,7 +356,7 @@ abstract contract ControllerIntegrationBase is Test {
 
         offer.buy                     = false;
         offer.group                   = SELL_GROUP;
-        offer.receiverIfMakerIsSeller = proxy;
+        offer.receiverIfMakerIsSeller = address(strategy);
         offer.reduceOnly              = true;
     }
 

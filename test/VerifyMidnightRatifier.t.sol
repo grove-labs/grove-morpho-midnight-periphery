@@ -49,7 +49,11 @@ abstract contract VerifyMidnightRatifierScriptTestBase is MakerControllerMocks {
         return _deployRatifier(midnight, proxy, controller, MAX_OFFER_WINDOW);
     }
 
-    function _verify(MidnightRatifier ratifier) internal virtual;
+    function _verify(MidnightRatifier ratifier, address deployer) internal virtual;
+
+    function _verify(MidnightRatifier ratifier) internal {
+        _verify(ratifier, address(this));
+    }
 
     function _verifyBytecode(MidnightRatifier ratifier) internal virtual;
 
@@ -106,6 +110,35 @@ abstract contract VerifyMidnightRatifierScriptTestBase is MakerControllerMocks {
         vm.prank(admin);
         ratifier.revokeRole(role, QUOTER);
         _expectRevert(ratifier, "verify/quoter-role");
+    }
+
+    function _test_revertsOnZeroDeployerAddress() internal {
+        MidnightRatifier ratifier = _deployRatifier();
+        vm.expectRevert("verify/deployer-address");
+        _verify(ratifier, address(0));
+    }
+
+    function _test_revertsOnDeployerRoleMismatch(bytes32 role, bytes memory reason) internal {
+        MidnightRatifier ratifier = _deployRatifier();
+        vm.prank(admin);
+        ratifier.grantRole(role, address(this));
+        _expectRevert(ratifier, reason);
+    }
+
+    function _test_revertsOnDeployerAdminRoleMismatch() internal {
+        _test_revertsOnDeployerRoleMismatch(bytes32(0), "verify/deployer-admin-role");
+    }
+
+    function _test_revertsOnDeployerQuoterRoleMismatch() internal {
+        _test_revertsOnDeployerRoleMismatch(keccak256("QUOTER_ROLE"), "verify/deployer-quoter-role");
+    }
+
+    function _test_revertsOnDeployerFreezerRoleMismatch() internal {
+        _test_revertsOnDeployerRoleMismatch(keccak256("FREEZER_ROLE"), "verify/deployer-freezer-role");
+    }
+
+    function _test_revertsOnDeployerManagerRoleMismatch() internal {
+        _test_revertsOnDeployerRoleMismatch(keccak256("MANAGER_ROLE"), "verify/deployer-manager-role");
     }
 
     function _test_revertsOnQuoterAdminRoleMismatch() internal {
@@ -233,6 +266,11 @@ contract VerifyMidnightRatifierBaseScriptTest is VerifyMidnightRatifierScriptTes
     function test_verifyBase_revertsOnMaxOfferWindowMismatch()       public { _test_revertsOnMaxOfferWindowMismatch(); }
     function test_verifyBase_revertsOnAdminRoleMismatch()            public { _test_revertsOnAdminRoleMismatch(); }
     function test_verifyBase_revertsOnQuoterRoleMismatch()           public { _test_revertsOnQuoterRoleMismatch(); }
+    function test_verifyBase_revertsOnZeroDeployerAddress()          public { _test_revertsOnZeroDeployerAddress(); }
+    function test_verifyBase_revertsOnDeployerAdminRoleMismatch()    public { _test_revertsOnDeployerAdminRoleMismatch(); }
+    function test_verifyBase_revertsOnDeployerQuoterRoleMismatch()   public { _test_revertsOnDeployerQuoterRoleMismatch(); }
+    function test_verifyBase_revertsOnDeployerFreezerRoleMismatch()  public { _test_revertsOnDeployerFreezerRoleMismatch(); }
+    function test_verifyBase_revertsOnDeployerManagerRoleMismatch()  public { _test_revertsOnDeployerManagerRoleMismatch(); }
     function test_verifyBase_revertsOnQuoterAdminRoleMismatch()      public { _test_revertsOnQuoterAdminRoleMismatch(); }
     function test_verifyBase_revertsOnExtraAdmin()                   public { _test_revertsOnExtraAdmin(); }
     function test_verifyBase_revertsOnExtraQuoter()                  public { _test_revertsOnExtraQuoter(); }
@@ -252,8 +290,8 @@ contract VerifyMidnightRatifierBaseScriptTest is VerifyMidnightRatifierScriptTes
         _expectRevert(ratifier, "verify/controller-maker-mode");
     }
 
-    function _verify(MidnightRatifier ratifier) internal view override {
-        verifyScript.verify(address(ratifier), QUOTER, MAX_OFFER_WINDOW);
+    function _verify(MidnightRatifier ratifier, address deployer) internal view override {
+        verifyScript.verify(address(ratifier), deployer, QUOTER, MAX_OFFER_WINDOW);
     }
 
     function _verifyBytecode(MidnightRatifier ratifier) internal override {
@@ -298,6 +336,11 @@ contract VerifyMidnightRatifierMainnetScriptTest is VerifyMidnightRatifierScript
     function test_verifyMainnet_revertsOnMaxOfferWindowMismatch()       public { _test_revertsOnMaxOfferWindowMismatch(); }
     function test_verifyMainnet_revertsOnAdminRoleMismatch()            public { _test_revertsOnAdminRoleMismatch(); }
     function test_verifyMainnet_revertsOnQuoterRoleMismatch()           public { _test_revertsOnQuoterRoleMismatch(); }
+    function test_verifyMainnet_revertsOnZeroDeployerAddress()          public { _test_revertsOnZeroDeployerAddress(); }
+    function test_verifyMainnet_revertsOnDeployerAdminRoleMismatch()    public { _test_revertsOnDeployerAdminRoleMismatch(); }
+    function test_verifyMainnet_revertsOnDeployerQuoterRoleMismatch()   public { _test_revertsOnDeployerQuoterRoleMismatch(); }
+    function test_verifyMainnet_revertsOnDeployerFreezerRoleMismatch()  public { _test_revertsOnDeployerFreezerRoleMismatch(); }
+    function test_verifyMainnet_revertsOnDeployerManagerRoleMismatch()  public { _test_revertsOnDeployerManagerRoleMismatch(); }
     function test_verifyMainnet_revertsOnQuoterAdminRoleMismatch()      public { _test_revertsOnQuoterAdminRoleMismatch(); }
     function test_verifyMainnet_revertsOnExtraAdmin()                   public { _test_revertsOnExtraAdmin(); }
     function test_verifyMainnet_revertsOnExtraQuoter()                  public { _test_revertsOnExtraQuoter(); }
@@ -317,8 +360,8 @@ contract VerifyMidnightRatifierMainnetScriptTest is VerifyMidnightRatifierScript
         _expectRevert(ratifier, "verify/controller-maker-mode");
     }
 
-    function _verify(MidnightRatifier ratifier) internal view override {
-        verifyScript.verify(address(ratifier), QUOTER, MAX_OFFER_WINDOW);
+    function _verify(MidnightRatifier ratifier, address deployer) internal view override {
+        verifyScript.verify(address(ratifier), deployer, QUOTER, MAX_OFFER_WINDOW);
     }
 
     function _verifyBytecode(MidnightRatifier ratifier) internal override {
@@ -352,6 +395,11 @@ contract VerifyMidnightRatifierCustomScriptTest is VerifyMidnightRatifierScriptT
     function test_verifyCustom_revertsOnMaxOfferWindowMismatch()       public { _test_revertsOnMaxOfferWindowMismatch(); }
     function test_verifyCustom_revertsOnAdminRoleMismatch()            public { _test_revertsOnAdminRoleMismatch(); }
     function test_verifyCustom_revertsOnQuoterRoleMismatch()           public { _test_revertsOnQuoterRoleMismatch(); }
+    function test_verifyCustom_revertsOnZeroDeployerAddress()          public { _test_revertsOnZeroDeployerAddress(); }
+    function test_verifyCustom_revertsOnDeployerAdminRoleMismatch()    public { _test_revertsOnDeployerAdminRoleMismatch(); }
+    function test_verifyCustom_revertsOnDeployerQuoterRoleMismatch()   public { _test_revertsOnDeployerQuoterRoleMismatch(); }
+    function test_verifyCustom_revertsOnDeployerFreezerRoleMismatch()  public { _test_revertsOnDeployerFreezerRoleMismatch(); }
+    function test_verifyCustom_revertsOnDeployerManagerRoleMismatch()  public { _test_revertsOnDeployerManagerRoleMismatch(); }
     function test_verifyCustom_revertsOnQuoterAdminRoleMismatch()      public { _test_revertsOnQuoterAdminRoleMismatch(); }
     function test_verifyCustom_revertsOnExtraAdmin()                   public { _test_revertsOnExtraAdmin(); }
     function test_verifyCustom_revertsOnExtraQuoter()                  public { _test_revertsOnExtraQuoter(); }
@@ -369,14 +417,21 @@ contract VerifyMidnightRatifierCustomScriptTest is VerifyMidnightRatifierScriptT
         _expectRevert(ratifier, "verify/quoter-admin-role");
     }
 
+    function test_verifyCustom_revertsWhenAdminIsDeployer() public {
+        admin = address(this);
+        MidnightRatifier ratifier = _deployRatifier();
+        _expectRevert(ratifier, "verify/deployer-admin-role");
+    }
+
     function test_verifyCustom_revertsOnRatifierWithoutCode() public {
         _expectRevert(MidnightRatifier(makeAddr("noCode")), "verify/ratifier-no-code");
     }
 
-    function _verify(MidnightRatifier ratifier) internal view override {
+    function _verify(MidnightRatifier ratifier, address deployer) internal view override {
         verifyScript.verify(
             address(ratifier),
             admin,
+            deployer,
             midnight,
             proxy,
             controller,

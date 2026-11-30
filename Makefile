@@ -7,16 +7,18 @@ deploy-midnight-ratifier-base:
 	forge script script/DeployMidnightRatifier.s.sol:DeployMidnightRatifierBase --rpc-url base --account GROVE_BASE_DEPLOYER --broadcast --verify
 
 # Before running, set RATIFIER_ADDRESS to the address logged by the deploy step,
+# DEPLOYER_ADDRESS to the account that broadcast it,
 # and MIDNIGHT_QUOTER and MIDNIGHT_MAX_OFFER_WINDOW to the values it was deployed with.
 # Run before the spell grants freezer and manager roles.
-# Either in .env (auto-loaded by forge) or inline: `RATIFIER_ADDRESS=0x... make verify-midnight-ratifier-mainnet`.
+# Either in .env (auto-loaded by forge) or inline: `RATIFIER_ADDRESS=0x... DEPLOYER_ADDRESS=0x... make verify-midnight-ratifier-mainnet`.
 verify-midnight-ratifier-mainnet:
 	forge script script/VerifyMidnightRatifier.s.sol:VerifyMidnightRatifierMainnet --rpc-url mainnet
 
 # Before running, set RATIFIER_ADDRESS to the address logged by the deploy step,
+# DEPLOYER_ADDRESS to the account that broadcast it,
 # and MIDNIGHT_QUOTER and MIDNIGHT_MAX_OFFER_WINDOW to the values it was deployed with.
 # Run before the spell grants freezer and manager roles.
-# Either in .env (auto-loaded by forge) or inline: `RATIFIER_ADDRESS=0x... make verify-midnight-ratifier-base`.
+# Either in .env (auto-loaded by forge) or inline: `RATIFIER_ADDRESS=0x... DEPLOYER_ADDRESS=0x... make verify-midnight-ratifier-base`.
 verify-midnight-ratifier-base:
 	forge script script/VerifyMidnightRatifier.s.sol:VerifyMidnightRatifierBase --rpc-url base
 

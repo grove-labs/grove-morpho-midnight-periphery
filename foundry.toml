@@ -13,6 +13,13 @@ fs_permissions = [
 ]
 evm_version = 'osaka'
 remappings = [
+    'spark-psm/=lib/grove-alm-controller/lib/spark-psm/',
+    'dss-allocator/=lib/grove-alm-controller/lib/dss-allocator/',
+    'lib/dss-allocator/=lib/grove-alm-controller/lib/dss-allocator/',
+    'erc20-helpers/=lib/grove-alm-controller/lib/erc20-helpers/src/',
+    'solidity-bytes-utils/=lib/grove-alm-controller/lib/solidity-bytes-utils/',
+    '@layerzerolabs/lz-evm-protocol-v2/=lib/grove-alm-controller/lib/layerzero-v2/packages/layerzero-v2/evm/protocol/',
+    '@layerzerolabs/lz-evm-messagelib-v2/=lib/grove-alm-controller/lib/layerzero-v2/packages/layerzero-v2/evm/messagelib/',
     'grove-address-registry/=lib/grove-address-registry/src/'
 ]
 additional_compiler_profiles = [{ name = "midnight", via_ir = true, optimizer_runs = 466 }]

@@ -138,6 +138,13 @@ venue key binds only the amount the sequence sources through that venue.
 - USDS minting exists only on mainnet. The ALM's Midnight integration lives on
   `ForeignController`, which has no mint integration, so mint-based sourcing is diamond-only.
 
+`test/conformance/StrategyConformanceBase.sol` checks the rules a test can check, against a
+stand-in controller and a separate proxy that funds buys. A new strategy inherits it, implements
+`_deployStrategy` and names the errors its guards revert with; it extends `_tokens` and
+`_spenders` if it touches more than the loan token. See
+`ProxyBasicFillStrategyConformance.t.sol`. The base covers pass-through strategies; a variant that
+runs operator-role strategies against the real hosts is future work.
+
 ### Trust boundary
 
 `midnight_fundFill` holds no role on either host; on the diamond this departs from the facet
@@ -374,3 +381,6 @@ diamond-pau the `MIDNIGHT_FREEZER_ROLE` grant in `AccessControls` (role id
 forge build
 forge test
 ```
+
+`test/integration/controllers/` runs the cross-host scenarios against both real controllers, and
+`test/invariant/` runs handler-based rate-limit and strategy invariants on both.

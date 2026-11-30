@@ -150,7 +150,7 @@ abstract contract ControllerMakerScenarios is ControllerIntegrationBase {
     function test_relayerBuy_onlyUsesBuyLimit() external {
         Offer memory offer = _externalOffer(borrower, false, TICK_98);
 
-        uint256 assetsSpent = _relayerBuy(offer, FILL_UNITS, LIMIT);
+        uint256 assetsSpent = _relayerBuy(offer, FILL_UNITS, FILL_UNITS);
 
         assertGt(assetsSpent, 0);
         assertEq(_credit(proxy), FILL_UNITS);
@@ -178,7 +178,7 @@ abstract contract ControllerMakerScenarios is ControllerIntegrationBase {
 
         uint256 makerAssets = _buyIn(FILL_UNITS);
         uint256 takerAssets = _relayerBuy(
-            _externalOffer(borrower, false, TICK_98), FILL_UNITS, LIMIT
+            _externalOffer(borrower, false, TICK_98), FILL_UNITS, FILL_UNITS
         );
 
         assertEq(_limit(_buyKey()), 2 * FILL_UNITS - makerAssets - takerAssets);
@@ -188,7 +188,7 @@ abstract contract ControllerMakerScenarios is ControllerIntegrationBase {
         Offer memory offer = _externalOffer(borrower, false, TICK_98);
 
         vm.expectRevert(RATE_LIMIT_EXCEEDED);
-        _relayerBuy(offer, FILL_UNITS, LIMIT);
+        _relayerBuy(offer, FILL_UNITS, FILL_UNITS);
     }
 
     function test_makerAndRelayerSellsShareTheSellLimit() external {
@@ -217,7 +217,7 @@ abstract contract ControllerMakerScenarios is ControllerIntegrationBase {
         ( , uint256 sold ) = _take(_sellOffer(TICK_99), FILL_UNITS, lender);
 
         _buyIn(FILL_UNITS);
-        _relayerBuy(_externalOffer(borrower, false, TICK_98), FILL_UNITS, LIMIT);
+        _relayerBuy(_externalOffer(borrower, false, TICK_98), FILL_UNITS, FILL_UNITS);
 
         assertEq(_limit(_sellKey()), LIMIT - sold);
     }
@@ -423,7 +423,7 @@ abstract contract ControllerMakerScenarios is ControllerIntegrationBase {
             abi.encodeWithSelector(MidnightRatifier.RatifierFrozen.selector)
         );
 
-        _relayerBuy(_externalOffer(borrower, false, TICK_98), FILL_UNITS, LIMIT);
+        _relayerBuy(_externalOffer(borrower, false, TICK_98), FILL_UNITS, FILL_UNITS);
 
         assertEq(_credit(proxy), FILL_UNITS);
     }

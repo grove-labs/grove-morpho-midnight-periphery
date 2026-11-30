@@ -10,8 +10,9 @@ import { CollateralParams, Market, Offer } from "../../../src/midnight/MidnightT
 
 import { MidnightIdLib } from "../../../src/midnight/MidnightIdLib.sol";
 
-import { MidnightRatifier }       from "../../../src/ratifiers/MidnightRatifier.sol";
-import { ProxyBasicFillStrategy } from "../../../src/strategies/ProxyBasicFillStrategy.sol";
+import { MidnightRatifier }           from "../../../src/ratifiers/MidnightRatifier.sol";
+import { MidnightTakeBufferStrategy } from "../../../src/strategies/MidnightTakeBufferStrategy.sol";
+import { ProxyBasicFillStrategy }     from "../../../src/strategies/ProxyBasicFillStrategy.sol";
 
 import { AcceptAllRatifier } from "../../mocks/AcceptAllRatifier.sol";
 import { ReentrantToken }    from "../../mocks/ReentrantToken.sol";
@@ -91,9 +92,10 @@ abstract contract ControllerIntegrationBase is Test {
     ReentrantToken internal collateralToken;
     Oracle         internal oracle;
 
-    MidnightRatifier       internal ratifier;
-    ProxyBasicFillStrategy internal strategy;
-    AcceptAllRatifier      internal openRatifier;
+    MidnightRatifier           internal ratifier;
+    ProxyBasicFillStrategy     internal strategy;
+    MidnightTakeBufferStrategy internal takeBuffer;
+    AcceptAllRatifier          internal openRatifier;
 
     uint256 internal marketMaturity;
     uint256 internal marketBMaturity;
@@ -119,6 +121,10 @@ abstract contract ControllerIntegrationBase is Test {
         IMidnightStructs(midnight).touchMarket(_market());
 
         ( controller, proxy, rateLimits ) = _deployController();
+
+        takeBuffer = new MidnightTakeBufferStrategy(midnight, proxy);
+
+        _setTakeBuffer(address(takeBuffer));
 
         strategy = new ProxyBasicFillStrategy(midnight, proxy, controller);
         ratifier = new MidnightRatifier(
@@ -170,6 +176,9 @@ abstract contract ControllerIntegrationBase is Test {
 
     function _deployController()
         internal virtual returns (address controller_, address proxy_, address rateLimits_);
+
+    // Before any market config: setting one approves the take buffer for the loan token.
+    function _setTakeBuffer(address takeBuffer_) internal virtual;
 
     function _setMarketConfigAs(
         address       caller,

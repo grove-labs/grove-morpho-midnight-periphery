@@ -34,6 +34,7 @@ import { ControllerIntegrationBase }   from "./ControllerIntegrationBase.sol";
 import { ControllerKeyScenarios }    from "./ControllerKeyScenarios.sol";
 import { ControllerMakerScenarios }  from "./ControllerMakerScenarios.sol";
 import { ControllerSafetyScenarios } from "./ControllerSafetyScenarios.sol";
+import { ControllerTakeBufferScenarios } from "./ControllerTakeBufferScenarios.sol";
 
 interface IDiamondMidnight {
 
@@ -143,6 +144,11 @@ abstract contract DiamondPauMidnightFacetHost is ControllerIntegrationBase {
 
     function _diamond() internal view returns (IDiamondMidnight) {
         return IDiamondMidnight(controller);
+    }
+
+    function _setTakeBuffer(address takeBuffer_) internal override {
+        vm.prank(admin);
+        IDiamondMidnightController(controller).midnight_setTakeBuffer(takeBuffer_);
     }
 
     function _setMarketConfigAs(
@@ -267,7 +273,8 @@ contract DiamondPauMidnightFacetIntegrationTest is
     ControllerMakerScenarios,
     ControllerFeeScenarios,
     ControllerKeyScenarios,
-    ControllerSafetyScenarios
+    ControllerSafetyScenarios,
+    ControllerTakeBufferScenarios
 {
 
     function _hostSelectors()
@@ -365,9 +372,7 @@ contract DiamondPauMidnightFacetIntegrationTest is
     /*** Diamond proxy freeze                                                                   ***/
     /**********************************************************************************************/
 
-    // Revoking the controller on the proxy stops maker buys, which pull from the proxy, but not
-    // maker sells, and it blocks the group cancel and ratifier deauthorization the proxy sends.
-    function test_diamond_proxyFreezeLeavesMakerSellsLive() external {
+    function test_diamond_proxyFreezeStopsMakerFills() external {
         _buyIn(2 * FILL_UNITS);
 
         bytes32 controllerRole = IALMProxy(proxy).CONTROLLER();
@@ -381,10 +386,9 @@ contract DiamondPauMidnightFacetIntegrationTest is
 
         _expectTakeRevert(_buyOffer(BUY_TICK), FILL_UNITS, borrower, frozen);
 
-        ( , uint256 sellerAssets ) = _take(_sellOffer(TICK_99), FILL_UNITS, lender);
+        _expectTakeRevert(_sellOffer(TICK_99), FILL_UNITS, lender, frozen);
 
-        assertGt(sellerAssets,   0);
-        assertEq(_credit(proxy), FILL_UNITS);
+        assertEq(_credit(proxy), 2 * FILL_UNITS);
 
         vm.expectRevert(frozen);
         vm.prank(relayer);

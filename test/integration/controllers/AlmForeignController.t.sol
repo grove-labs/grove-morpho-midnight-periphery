@@ -27,6 +27,7 @@ import { ControllerIntegrationBase }   from "./ControllerIntegrationBase.sol";
 import { ControllerKeyScenarios }    from "./ControllerKeyScenarios.sol";
 import { ControllerMakerScenarios }  from "./ControllerMakerScenarios.sol";
 import { ControllerSafetyScenarios } from "./ControllerSafetyScenarios.sol";
+import { ControllerTakeBufferScenarios } from "./ControllerTakeBufferScenarios.sol";
 
 interface IAccessControlLike {
 
@@ -60,6 +61,8 @@ interface IAlmForeignController is IAccessControlLike {
     function disableMidnightMake(bytes32 marketId) external;
 
     function setMidnightStrategy(address strategy, bool enabled) external;
+
+    function setMidnightTakeBuffer(address buffer) external;
 
     function disableMidnightStrategy(address strategy) external;
 
@@ -133,6 +136,11 @@ abstract contract AlmForeignControllerHost is ControllerIntegrationBase {
 
     function _fc() internal view returns (IAlmForeignController) {
         return IAlmForeignController(controller);
+    }
+
+    function _setTakeBuffer(address takeBuffer_) internal override {
+        vm.prank(admin);
+        _fc().setMidnightTakeBuffer(takeBuffer_);
     }
 
     function _setMarketConfigAs(
@@ -259,7 +267,8 @@ contract AlmForeignControllerIntegrationTest is
     ControllerMakerScenarios,
     ControllerFeeScenarios,
     ControllerKeyScenarios,
-    ControllerSafetyScenarios
+    ControllerSafetyScenarios,
+    ControllerTakeBufferScenarios
 {
 
     function _hostSelectors()
@@ -313,9 +322,7 @@ contract AlmForeignControllerIntegrationTest is
     /*** ALM kill switches                                                                      ***/
     /**********************************************************************************************/
 
-    // Revoking the controller on the proxy stops maker buys, which pull from the proxy, but not
-    // maker sells, and it blocks the group cancel and ratifier deauthorization the proxy sends.
-    function test_alm_proxyControllerRevokeLeavesMakerSellsLive() external {
+    function test_alm_proxyControllerRevokeStopsMakerFills() external {
         _buyIn(2 * FILL_UNITS);
 
         bytes32 controllerRole = IAlmControlledLike(proxy).CONTROLLER();
@@ -329,10 +336,9 @@ contract AlmForeignControllerIntegrationTest is
 
         _expectTakeRevert(_buyOffer(BUY_TICK), FILL_UNITS, borrower, frozen);
 
-        ( , uint256 sellerAssets ) = _take(_sellOffer(TICK_99), FILL_UNITS, lender);
+        _expectTakeRevert(_sellOffer(TICK_99), FILL_UNITS, lender, frozen);
 
-        assertGt(sellerAssets,   0);
-        assertEq(_credit(proxy), FILL_UNITS);
+        assertEq(_credit(proxy), 2 * FILL_UNITS);
 
         vm.expectRevert(frozen);
         vm.prank(controllerFreezer);
@@ -367,7 +373,7 @@ contract AlmForeignControllerIntegrationTest is
         vm.expectRevert(abi.encodeWithSelector(
             IAccessControl.AccessControlUnauthorizedAccount.selector, relayer, relayerRole
         ));
-        _relayerBuy(offer, FILL_UNITS, LIMIT);
+        _relayerBuy(offer, FILL_UNITS, FILL_UNITS);
 
         _buyIn(2 * FILL_UNITS);
         _take(_sellOffer(TICK_99), FILL_UNITS, lender);

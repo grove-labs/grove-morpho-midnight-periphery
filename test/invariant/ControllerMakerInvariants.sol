@@ -28,6 +28,7 @@ abstract contract ControllerMakerInvariants is ControllerIntegrationBase {
 
     bool internal keyIncreased;
     bool internal strategyNotEmpty;
+    bool internal takeBufferNotEmpty;
 
     function setUp() public virtual override {
         super.setUp();
@@ -64,6 +65,8 @@ abstract contract ControllerMakerInvariants is ControllerIntegrationBase {
         }
 
         if (!_isEmpty(address(strategy)) || !_isEmpty(address(strategy2))) strategyNotEmpty = true;
+
+        if (loanToken.balanceOf(address(takeBuffer)) != 0) takeBufferNotEmpty = true;
     }
 
     /**********************************************************************************************/
@@ -97,7 +100,7 @@ abstract contract ControllerMakerInvariants is ControllerIntegrationBase {
 
         offer.maxUnits = type(uint128).max;
 
-        takeAssets[BUY] += _relayerBuy(offer, units, LIMIT);
+        takeAssets[BUY] += _relayerBuy(offer, units, units);
     }
 
     function actRelayerSell(uint256 units) external onlyHandler checked {
@@ -157,6 +160,12 @@ abstract contract ControllerMakerInvariants is ControllerIntegrationBase {
 
         assertTrue(_isEmpty(address(strategy)));
         assertTrue(_isEmpty(address(strategy2)));
+    }
+
+    function invariant_takeBufferEndsEveryLegEmpty() external view {
+        assertFalse(takeBufferNotEmpty, "take buffer not empty after a leg");
+
+        assertEq(loanToken.balanceOf(address(takeBuffer)), 0);
     }
 
     // Every handler leg can land, so the invariants are not vacuous.

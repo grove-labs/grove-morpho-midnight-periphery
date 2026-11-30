@@ -174,7 +174,7 @@ abstract contract ControllerKeyScenarios is ControllerIntegrationBase {
     function test_keys_takesSpendOnlyTheMarketKey() external {
         Keys memory expected = _keys();
 
-        uint256 spent = _relayerBuy(_externalOffer(borrower, false, TICK_98), FILL_UNITS, LIMIT);
+        uint256 spent = _relayerBuy(_externalOffer(borrower, false, TICK_98), FILL_UNITS, FILL_UNITS);
 
         expected.buy -= spent;
 
@@ -188,7 +188,7 @@ abstract contract ControllerKeyScenarios is ControllerIntegrationBase {
     }
 
     function test_keys_redeemSpendsOnlyRedeem() external {
-        _relayerBuy(_externalOffer(borrower, false, TICK_98), FILL_UNITS, LIMIT);
+        _relayerBuy(_externalOffer(borrower, false, TICK_98), FILL_UNITS, FILL_UNITS);
 
         loanToken.mint(borrower, FILL_UNITS);
 

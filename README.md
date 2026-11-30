@@ -330,16 +330,16 @@ ratifier and strategy must name the same `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` 
    `make deploy-midnight-take-buffer-strategy-<base|mainnet>`. The mainnet targets broadcast from the
    `GROVE_MAINNET_DEPLOYER` account and the Base targets from `GROVE_BASE_DEPLOYER`. Each logs its
    contract's address and wiring.
-3. Verify each contract. For the ratifier, set `RATIFIER_ADDRESS` to its address and
-   `DEPLOYER_ADDRESS` to the account that broadcast it, keep `MIDNIGHT_QUOTER` and
-   `MIDNIGHT_MAX_OFFER_WINDOW` set to the deployed values, and run
-   `make verify-midnight-ratifier-<base|mainnet>`. It checks every immutable, the admin and quoter
-   roles, that `DEPLOYER_ADDRESS` is not zero and holds no ratifier role, that the quoter holds none
-   of `DEFAULT_ADMIN_ROLE`, `FREEZER_ROLE` and `MANAGER_ROLE`, that the controller serves Midnight
-   maker mode and reports through `proxy()` the proxy the ratifier is built with (`...Base` and
-   `...Mainnet` only), and that the runtime code equals a copy built locally with the same
-   arguments. `DEPLOYER_ADDRESS` is a trusted input: the verify cannot prove it is the account
-   that broadcast. For the strategy, set `STRATEGY_ADDRESS` and run
+3. Verify each contract. For the ratifier, set `RATIFIER_ADDRESS` to its address, keep
+   `MIDNIGHT_QUOTER` and `MIDNIGHT_MAX_OFFER_WINDOW` set to the deployed values, and run
+   `make verify-midnight-ratifier-<base|mainnet>`. It checks every immutable, that the admin and
+   the quoter are the only members of `DEFAULT_ADMIN_ROLE` and `QUOTER_ROLE` and are distinct, that
+   no account holds `FREEZER_ROLE` or `MANAGER_ROLE`, that `MANAGER_ROLE` administers `QUOTER_ROLE`
+   and `DEFAULT_ADMIN_ROLE` administers the other two, that the ratifier is not frozen, that the
+   controller serves Midnight maker mode and reports through `proxy()` the proxy the ratifier is
+   built with (`...Base` and `...Mainnet` only), and that the runtime code equals a copy built
+   locally with the same arguments. These role checks describe a fresh deployment, so run the
+   verify before the spell grants the freezer and manager roles. For the strategy, set `STRATEGY_ADDRESS` and run
    `make verify-proxy-basic-fill-strategy-<base|mainnet>`. It checks the three immutables, that the
    controller serves Midnight maker mode and reports the strategy's proxy through `proxy()`
    (`...Base` and `...Mainnet` only), and the runtime code the same way. Each reverts on the

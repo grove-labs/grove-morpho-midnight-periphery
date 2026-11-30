@@ -55,7 +55,7 @@ abstract contract DeployAndVerifyMidnightPeripheryTestBase is MakerControllerMoc
         VerifyProxyBasicFillStrategyCustom verifyStrategy = new VerifyProxyBasicFillStrategyCustom();
 
         verifyRatifier.verify(
-            address(ratifier), ADMIN, DEFAULT_SENDER, MIDNIGHT, PROXY, CONTROLLER, QUOTER, MAX_OFFER_WINDOW
+            address(ratifier), ADMIN, MIDNIGHT, PROXY, CONTROLLER, QUOTER, MAX_OFFER_WINDOW
         );
         verifyRatifier.verifyBytecode(
             address(ratifier), ADMIN, MIDNIGHT, PROXY, CONTROLLER, QUOTER, MAX_OFFER_WINDOW
@@ -82,7 +82,7 @@ contract DeployAndVerifyMidnightPeripheryBaseTest is DeployAndVerifyMidnightPeri
         VerifyMidnightRatifierBase       verifyRatifier = new VerifyMidnightRatifierBase();
         VerifyProxyBasicFillStrategyBase verifyStrategy = new VerifyProxyBasicFillStrategyBase();
 
-        verifyRatifier.verify(address(ratifier), DEFAULT_SENDER, QUOTER, MAX_OFFER_WINDOW);
+        verifyRatifier.verify(address(ratifier), QUOTER, MAX_OFFER_WINDOW);
         verifyRatifier.verifyBytecode(address(ratifier), QUOTER, MAX_OFFER_WINDOW);
 
         verifyStrategy.verify(address(strategy));
@@ -99,7 +99,7 @@ contract DeployAndVerifyMidnightPeripheryBaseTest is DeployAndVerifyMidnightPeri
         VerifyMidnightRatifierBase verifyScript = new VerifyMidnightRatifierBase();
 
         vm.expectRevert("verify/ratifier-midnight");
-        verifyScript.verify(address(ratifier), DEFAULT_SENDER, QUOTER, MAX_OFFER_WINDOW);
+        verifyScript.verify(address(ratifier), QUOTER, MAX_OFFER_WINDOW);
     }
 
 }
@@ -119,7 +119,7 @@ contract DeployAndVerifyMidnightPeripheryMainnetTest is DeployAndVerifyMidnightP
         VerifyMidnightRatifierMainnet       verifyRatifier = new VerifyMidnightRatifierMainnet();
         VerifyProxyBasicFillStrategyMainnet verifyStrategy = new VerifyProxyBasicFillStrategyMainnet();
 
-        verifyRatifier.verify(address(ratifier), DEFAULT_SENDER, QUOTER, MAX_OFFER_WINDOW);
+        verifyRatifier.verify(address(ratifier), QUOTER, MAX_OFFER_WINDOW);
         verifyRatifier.verifyBytecode(address(ratifier), QUOTER, MAX_OFFER_WINDOW);
 
         verifyStrategy.verify(address(strategy));
@@ -142,7 +142,6 @@ contract DeployAndVerifyMidnightPeripheryEnvTest is DeployAndVerifyMidnightPerip
         vm.setEnv("MIDNIGHT_SINGLETON",        vm.toString(MIDNIGHT));
         vm.setEnv("MIDNIGHT_PROXY",            vm.toString(PROXY));
         vm.setEnv("MIDNIGHT_CONTROLLER",       vm.toString(CONTROLLER));
-        vm.setEnv("DEPLOYER_ADDRESS",          vm.toString(DEFAULT_SENDER));
 
         vm.createSelectFork("base");
         _mockBaseMakerController();

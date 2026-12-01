@@ -114,7 +114,7 @@ contract BaseERC4626FillStrategyForkTest is Test {
         ));
 
         strategy = new ProxyERC4626FillStrategy(
-            EXECUTOR, MIDNIGHT, PROXY, controller, ProxyERC4626FillStrategy.Host.ALM, address(0)
+            EXECUTOR, MIDNIGHT, PROXY, controller, ProxyERC4626FillStrategy.ControllerType.ALM, address(0)
         );
         ratifier = new MidnightRatifier(
             EXECUTOR, MIDNIGHT, PROXY, controller, vm.addr(quoterKey), MAX_OFFER_WINDOW

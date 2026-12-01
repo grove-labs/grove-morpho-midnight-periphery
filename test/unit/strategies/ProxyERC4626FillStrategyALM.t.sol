@@ -20,7 +20,7 @@ contract ProxyERC4626FillStrategyALMTest is ProxyERC4626FillStrategyTests {
         internal override returns (address)
     {
         return address(new ProxyERC4626FillStrategy(
-            admin_, midnight_, proxy_, controller_, ProxyERC4626FillStrategy.Host.ALM, address(0)
+            admin_, midnight_, proxy_, controller_, ProxyERC4626FillStrategy.ControllerType.ALM, address(0)
         ));
     }
 
@@ -40,19 +40,21 @@ contract ProxyERC4626FillStrategyALMTest is ProxyERC4626FillStrategyTests {
         return abi.encodeCall(IALMController.depositERC4626, (vault_, amount, minSharesOut));
     }
 
-    function test_constructor_host() external view {
-        assertEq(uint8(ProxyERC4626FillStrategy(strategy).host()), uint8(ProxyERC4626FillStrategy.Host.ALM));
-        assertEq(ProxyERC4626FillStrategy(strategy).agent(),       address(0));
+    function test_constructor_controllerType() external view {
+        ProxyERC4626FillStrategy strategy_ = ProxyERC4626FillStrategy(strategy);
+
+        assertEq(uint8(strategy_.controllerType()), uint8(ProxyERC4626FillStrategy.ControllerType.ALM));
+        assertEq(strategy_.agent(),                 address(0));
     }
 
     function test_constructor_agentNotZero() external {
         vm.expectRevert(ProxyERC4626FillStrategy.AgentNotZero.selector);
         new ProxyERC4626FillStrategy(
-            admin, address(midnight), proxy, address(controller), ProxyERC4626FillStrategy.Host.ALM, attacker
+            admin, address(midnight), proxy, address(controller), ProxyERC4626FillStrategy.ControllerType.ALM, attacker
         );
     }
 
-    function test_constructor_invalidHost() external {
+    function test_constructor_invalidControllerType() external {
         bytes memory initCode = bytes.concat(
             type(ProxyERC4626FillStrategy).creationCode,
             abi.encode(admin, address(midnight), proxy, address(controller), uint256(2), address(0))

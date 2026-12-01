@@ -17,7 +17,7 @@ contract ProxyERC4626FillStrategyPAUConformanceTest is ERC4626StrategyConformanc
         agent = new MockAdministeredAgent(address(this));
 
         strategy_ = address(new ProxyERC4626FillStrategy(
-            address(this), midnight_, proxy_, controller_, ProxyERC4626FillStrategy.Host.PAU, address(agent)
+            address(this), midnight_, proxy_, controller_, ProxyERC4626FillStrategy.ControllerType.PAU, address(agent)
         ));
 
         agent.setActor(strategy_, true);

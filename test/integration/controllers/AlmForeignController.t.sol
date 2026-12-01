@@ -419,7 +419,7 @@ contract AlmForeignControllerERC4626StrategyTest is
 
     function _deployVaultStrategy() internal override returns (address strategy_) {
         strategy_ = address(new ProxyERC4626FillStrategy(
-            admin, midnight, proxy, controller, ProxyERC4626FillStrategy.Host.ALM, address(0)
+            admin, midnight, proxy, controller, ProxyERC4626FillStrategy.ControllerType.ALM, address(0)
         ));
 
         bytes32 relayerRole = _fc().RELAYER();

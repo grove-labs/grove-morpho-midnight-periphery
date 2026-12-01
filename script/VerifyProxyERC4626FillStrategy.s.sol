@@ -13,32 +13,32 @@ import { ProxyERC4626FillStrategyDeploy } from "../deploy/ProxyERC4626FillStrate
 import { VerifyMakerControllerBase } from "./VerifyMakerController.s.sol";
 
 /// @notice Shared verification logic for ProxyERC4626FillStrategy deployments. Each concrete script
-///         supplies the expected wiring; `_verify` asserts the live strategy matches, host and agent
-///         included, that the admin is the only DEFAULT_ADMIN_ROLE member and that the deployer
+///         supplies the expected wiring; `_verify` asserts the live strategy matches, controller type
+///         and agent included, that the admin is the only DEFAULT_ADMIN_ROLE member and that the deployer
 ///         holds no role. `_verifyController` asserts the controller serves Midnight maker mode and
 ///         reports the expected proxy, and `_verifyBytecode` asserts its runtime code equals a local
 ///         copy built with the same constructor arguments, reverting on the first mismatch.
 abstract contract VerifyProxyERC4626FillStrategyScriptBase is Script, VerifyMakerControllerBase {
 
     function _verify(
-        address                       strategy_,
-        address                       admin,
-        address                       deployer,
-        address                       midnight,
-        address                       proxy,
-        address                       controller,
-        ProxyERC4626FillStrategy.Host host,
-        address                       agent
+        address                                 strategy_,
+        address                                 admin,
+        address                                 deployer,
+        address                                 midnight,
+        address                                 proxy,
+        address                                 controller,
+        ProxyERC4626FillStrategy.ControllerType controllerType,
+        address                                 agent
     ) internal view {
         require(strategy_.code.length > 0, "verify/strategy-no-code");
 
         ProxyERC4626FillStrategy strategy = ProxyERC4626FillStrategy(strategy_);
 
-        require(strategy.midnight()   == midnight,   "verify/strategy-midnight");
-        require(strategy.proxy()      == proxy,      "verify/strategy-proxy");
-        require(strategy.controller() == controller, "verify/strategy-controller");
-        require(strategy.host()       == host,       "verify/strategy-host");
-        require(strategy.agent()      == agent,      "verify/strategy-agent");
+        require(strategy.midnight()       == midnight,       "verify/strategy-midnight");
+        require(strategy.proxy()          == proxy,          "verify/strategy-proxy");
+        require(strategy.controller()     == controller,     "verify/strategy-controller");
+        require(strategy.controllerType() == controllerType, "verify/strategy-controller-type");
+        require(strategy.agent()          == agent,          "verify/strategy-agent");
 
         bytes32 adminRole = strategy.DEFAULT_ADMIN_ROLE();
 
@@ -60,8 +60,8 @@ abstract contract VerifyProxyERC4626FillStrategyScriptBase is Script, VerifyMake
 }
 
 /// @notice Post-deployment verification for the Base deployment. Checks a live
-///         ProxyERC4626FillStrategy against the hardcoded Grove Base addresses, the ALM host with
-///         no agent and the Base Midnight singleton, checks that the ForeignController serves
+///         ProxyERC4626FillStrategy against the hardcoded Grove Base addresses, the ALM controller type
+///         with no agent and the Base Midnight singleton, checks that the ForeignController serves
 ///         Midnight maker mode and reports the ALM proxy, then checks its runtime code. Reverts on
 ///         the first mismatch.
 ///
@@ -84,14 +84,14 @@ contract VerifyProxyERC4626FillStrategyBase is VerifyProxyERC4626FillStrategyScr
 
     function verify(address strategy_, address deployer) public view {
         _verify({
-            strategy_  : strategy_,
-            admin      : Base.GROVE_EXECUTOR,
-            deployer   : deployer,
-            midnight   : MidnightControllerChecks.BASE_MIDNIGHT,
-            proxy      : Base.ALM_PROXY,
-            controller : Base.ALM_CONTROLLER,
-            host       : ProxyERC4626FillStrategy.Host.ALM,
-            agent      : address(0)
+            strategy_      : strategy_,
+            admin          : Base.GROVE_EXECUTOR,
+            deployer       : deployer,
+            midnight       : MidnightControllerChecks.BASE_MIDNIGHT,
+            proxy          : Base.ALM_PROXY,
+            controller     : Base.ALM_CONTROLLER,
+            controllerType : ProxyERC4626FillStrategy.ControllerType.ALM,
+            agent          : address(0)
         });
 
         _verifyController({
@@ -111,7 +111,7 @@ contract VerifyProxyERC4626FillStrategyBase is VerifyProxyERC4626FillStrategyScr
 
 /// @notice Post-deployment verification for the mainnet deployment. Checks a live
 ///         ProxyERC4626FillStrategy against the hardcoded Grove Ethereum mainnet addresses, the PAU
-///         host with the PAU administered agent and the mainnet Midnight singleton, checks that
+///         controller type with the PAU administered agent and the mainnet Midnight singleton, checks that
 ///         PAU_CONTROLLER serves Midnight maker mode and reports PAU_PROXY, then checks its runtime
 ///         code. Reverts on the first mismatch.
 ///
@@ -134,14 +134,14 @@ contract VerifyProxyERC4626FillStrategyMainnet is VerifyProxyERC4626FillStrategy
 
     function verify(address strategy_, address deployer) public view {
         _verify({
-            strategy_  : strategy_,
-            admin      : Ethereum.GROVE_PROXY,
-            deployer   : deployer,
-            midnight   : MidnightControllerChecks.MAINNET_MIDNIGHT,
-            proxy      : Ethereum.PAU_PROXY,
-            controller : Ethereum.PAU_CONTROLLER,
-            host       : ProxyERC4626FillStrategy.Host.PAU,
-            agent      : Ethereum.PAU_ADMINISTERED_AGENT
+            strategy_      : strategy_,
+            admin          : Ethereum.GROVE_PROXY,
+            deployer       : deployer,
+            midnight       : MidnightControllerChecks.MAINNET_MIDNIGHT,
+            proxy          : Ethereum.PAU_PROXY,
+            controller     : Ethereum.PAU_CONTROLLER,
+            controllerType : ProxyERC4626FillStrategy.ControllerType.PAU,
+            agent          : Ethereum.PAU_ADMINISTERED_AGENT
         });
 
         _verifyController({
@@ -164,16 +164,16 @@ contract VerifyProxyERC4626FillStrategyMainnet is VerifyProxyERC4626FillStrategy
 ///         checks its runtime code. Reverts on the first mismatch.
 ///
 ///         Required environment variables:
-///           STRATEGY_ADDRESS    - deployed ProxyERC4626FillStrategy to verify
-///           MIDNIGHT_ADMIN      - expected DEFAULT_ADMIN_ROLE holder
-///           DEPLOYER_ADDRESS    - account that broadcast the deployment
-///           MIDNIGHT_SINGLETON  - expected Midnight singleton
-///           MIDNIGHT_PROXY      - expected host proxy
-///           MIDNIGHT_CONTROLLER - expected host controller
-///           MIDNIGHT_HOST       - expected host, `ALM` or `PAU`
+///           STRATEGY_ADDRESS         - deployed ProxyERC4626FillStrategy to verify
+///           MIDNIGHT_ADMIN           - expected DEFAULT_ADMIN_ROLE holder
+///           DEPLOYER_ADDRESS         - account that broadcast the deployment
+///           MIDNIGHT_SINGLETON       - expected Midnight singleton
+///           MIDNIGHT_PROXY           - expected proxy
+///           MIDNIGHT_CONTROLLER      - expected controller
+///           MIDNIGHT_CONTROLLER_TYPE - expected controller type, `ALM` or `PAU`
 ///
 ///         Optional environment variables:
-///           MIDNIGHT_AGENT      - expected administered agent; unset or zero for `ALM`
+///           MIDNIGHT_AGENT           - expected administered agent; unset or zero for `ALM`
 contract VerifyProxyERC4626FillStrategyCustom is VerifyProxyERC4626FillStrategyScriptBase {
 
     function run() external {
@@ -185,53 +185,53 @@ contract VerifyProxyERC4626FillStrategyCustom is VerifyProxyERC4626FillStrategyS
         address controller = vm.envAddress("MIDNIGHT_CONTROLLER");
         address agent      = vm.envOr("MIDNIGHT_AGENT", address(0));
 
-        ProxyERC4626FillStrategy.Host host
-            = ProxyERC4626FillStrategyDeploy.parseHost(vm.envString("MIDNIGHT_HOST"));
+        ProxyERC4626FillStrategy.ControllerType controllerType
+            = ProxyERC4626FillStrategyDeploy.parseControllerType(vm.envString("MIDNIGHT_CONTROLLER_TYPE"));
 
-        verify(strategy_, admin, deployer, midnight, proxy, controller, host, agent);
-        verifyBytecode(strategy_, admin, midnight, proxy, controller, host, agent);
+        verify(strategy_, admin, deployer, midnight, proxy, controller, controllerType, agent);
+        verifyBytecode(strategy_, admin, midnight, proxy, controller, controllerType, agent);
     }
 
     function verify(
-        address                       strategy_,
-        address                       admin,
-        address                       deployer,
-        address                       midnight,
-        address                       proxy,
-        address                       controller,
-        ProxyERC4626FillStrategy.Host host,
-        address                       agent
+        address                                 strategy_,
+        address                                 admin,
+        address                                 deployer,
+        address                                 midnight,
+        address                                 proxy,
+        address                                 controller,
+        ProxyERC4626FillStrategy.ControllerType controllerType,
+        address                                 agent
     ) public view {
         _verify({
-            strategy_  : strategy_,
-            admin      : admin,
-            deployer   : deployer,
-            midnight   : midnight,
-            proxy      : proxy,
-            controller : controller,
-            host       : host,
-            agent      : agent
+            strategy_      : strategy_,
+            admin          : admin,
+            deployer       : deployer,
+            midnight       : midnight,
+            proxy          : proxy,
+            controller     : controller,
+            controllerType : controllerType,
+            agent          : agent
         });
     }
 
     function verifyBytecode(
-        address                       strategy_,
-        address                       admin,
-        address                       midnight,
-        address                       proxy,
-        address                       controller,
-        ProxyERC4626FillStrategy.Host host,
-        address                       agent
+        address                                 strategy_,
+        address                                 admin,
+        address                                 midnight,
+        address                                 proxy,
+        address                                 controller,
+        ProxyERC4626FillStrategy.ControllerType controllerType,
+        address                                 agent
     ) public {
         _verifyBytecode(
             strategy_,
             ProxyERC4626FillStrategyDeploy.deployStrategy({
-                admin      : admin,
-                midnight   : midnight,
-                proxy      : proxy,
-                controller : controller,
-                host       : host,
-                agent      : agent
+                admin          : admin,
+                midnight       : midnight,
+                proxy          : proxy,
+                controller     : controller,
+                controllerType : controllerType,
+                agent          : agent
             })
         );
     }

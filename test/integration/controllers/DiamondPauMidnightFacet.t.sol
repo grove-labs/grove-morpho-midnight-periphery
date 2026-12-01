@@ -440,7 +440,7 @@ contract DiamondPauERC4626StrategyTest is
         agent = new MockAdministeredAgent(admin);
 
         strategy_ = address(new ProxyERC4626FillStrategy(
-            admin, midnight, proxy, controller, ProxyERC4626FillStrategy.Host.PAU, address(agent)
+            admin, midnight, proxy, controller, ProxyERC4626FillStrategy.ControllerType.PAU, address(agent)
         ));
 
         vm.startPrank(admin);

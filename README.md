@@ -354,8 +354,8 @@ ratifier and strategy must name the same `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` 
 1. For the ratifier, set `MIDNIGHT_QUOTER` (granted `QUOTER_ROLE`) and `MIDNIGHT_MAX_OFFER_WINDOW`
    (in seconds); its deploy scripts refuse zero for either. The strategy needs neither. The Custom
    ratifier and ERC4626 strategy also read `MIDNIGHT_ADMIN`, the Custom ERC4626 strategy also reads
-   `MIDNIGHT_HOST` (`ALM` or `PAU`) and `MIDNIGHT_AGENT` (required for `PAU`, unset or zero
-   for `ALM`), and every Custom contract reads `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` and
+   `MIDNIGHT_CONTROLLER_TYPE` (`ALM` or `PAU`) and `MIDNIGHT_AGENT` (required for `PAU`, unset or
+   zero for `ALM`), and every Custom contract reads `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` and
    `MIDNIGHT_CONTROLLER`. For the take buffer, set `BUFFER_MIDNIGHT` and
    `BUFFER_PROXY` to the host's Midnight singleton and proxy.
 2. Deploy the ratifier, the strategy and the take buffer, in any order:
@@ -383,7 +383,7 @@ ratifier and strategy must name the same `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` 
    through `proxy()` (`...Base` and `...Mainnet` only), and the runtime code the same way. Each
    reverts on the first mismatch. For the ERC4626 strategy, set `STRATEGY_ADDRESS` and
    `DEPLOYER_ADDRESS` and run `make verify-proxy-erc4626-fill-strategy-<base|mainnet>`. It checks
-   the immutables, `host` and `agent` included, that the admin is the only member of
+   the immutables, `controllerType` and `agent` included, that the admin is the only member of
    `DEFAULT_ADMIN_ROLE`, that `DEPLOYER_ADDRESS` is not zero and holds no role, the controller
    and the runtime code as for the basic strategy. A custom deployment uses the matching
    `...Custom` verify. For the take buffer, set `BUFFER_ADDRESS`, keep

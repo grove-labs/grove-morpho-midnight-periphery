@@ -183,14 +183,14 @@ contract DeployAndVerifyMidnightPeripheryEnvTest is DeployAndVerifyMidnightPerip
         new VerifyMidnightRatifierCustom().run();
         new VerifyProxyBasicFillStrategyCustom().run();
 
-        vm.setEnv("MIDNIGHT_HOST",  "ALM");
-        vm.setEnv("MIDNIGHT_AGENT", vm.toString(address(0)));
+        vm.setEnv("MIDNIGHT_CONTROLLER_TYPE", "ALM");
+        vm.setEnv("MIDNIGHT_AGENT",           vm.toString(address(0)));
 
         _setStrategy(address(new DeployProxyERC4626FillStrategyCustom().run()));
         new VerifyProxyERC4626FillStrategyCustom().run();
 
-        vm.setEnv("MIDNIGHT_HOST",  "PAU");
-        vm.setEnv("MIDNIGHT_AGENT", vm.toString(AGENT));
+        vm.setEnv("MIDNIGHT_CONTROLLER_TYPE", "PAU");
+        vm.setEnv("MIDNIGHT_AGENT",           vm.toString(AGENT));
 
         _setStrategy(address(new DeployProxyERC4626FillStrategyCustom().run()));
         new VerifyProxyERC4626FillStrategyCustom().run();

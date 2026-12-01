@@ -23,11 +23,11 @@ import { MidnightBaseStrategy } from "./MidnightBaseStrategy.sol";
 /// @title  ProxyERC4626FillStrategy
 /// @notice Maker fill callback for a Grove proxy that keeps its idle loan token in an ERC4626
 ///         vault. A buy withdraws the fill from the vault and a sell deposits the proceeds, both
-///         through the host controller's own ERC4626 functions, so the host's rate limits and
-///         exchange rate checks apply. On an ALM host the strategy calls the controller directly
-///         and must hold its RELAYER role. On a PAU host it calls the controller's ERC4626 facet
-///         through an administered agent that holds ALLOCATOR_ROLE, and must be an actor of the
-///         agent.
+///         through the controller's own ERC4626 functions, so the controller's rate limits and
+///         exchange rate checks apply. With the ALM controller the strategy calls the controller
+///         directly and must hold its RELAYER role. With the PAU controller it calls the
+///         controller's ERC4626 facet through an administered agent that holds ALLOCATOR_ROLE, and
+///         must be an actor of the agent.
 contract ProxyERC4626FillStrategy is MidnightBaseStrategy, AccessControlEnumerable {
 
     using SafeERC20 for IERC20;
@@ -37,7 +37,7 @@ contract ProxyERC4626FillStrategy is MidnightBaseStrategy, AccessControlEnumerab
     /**********************************************************************************************/
 
     /// @notice The controller family the strategy funds its fills through.
-    enum Host { ALM, PAU }
+    enum ControllerType { ALM, PAU }
 
     /**********************************************************************************************/
     /*** Events                                                                                 ***/
@@ -67,10 +67,10 @@ contract ProxyERC4626FillStrategy is MidnightBaseStrategy, AccessControlEnumerab
     address public immutable controller;
 
     /// @notice The controller family of `controller`.
-    Host public immutable host;
+    ControllerType public immutable controllerType;
 
-    /// @notice The administered agent that calls the controller's ERC4626 functions on a PAU host,
-    ///         or the zero address on an ALM host.
+    /// @notice The administered agent that calls the controller's ERC4626 functions on the PAU
+    ///         controller, or the zero address on the ALM controller.
     address public immutable agent;
 
     /**********************************************************************************************/
@@ -80,32 +80,32 @@ contract ProxyERC4626FillStrategy is MidnightBaseStrategy, AccessControlEnumerab
     /// @notice The vault holding the proxy's loan token for each market.
     mapping(bytes32 marketId => address) public vaultOf;
 
-    /// @param admin_      Holder of DEFAULT_ADMIN_ROLE, who sets the vault per market.
-    /// @param midnight_   The Midnight singleton.
-    /// @param proxy_      The proxy that makes the offers.
-    /// @param controller_ The controller of `proxy_`.
-    /// @param host_       The controller family of `controller_`.
-    /// @param agent_      On a PAU host, the administered agent holding ALLOCATOR_ROLE on
-    ///                    `controller_`; on an ALM host, the zero address.
+    /// @param admin_          Holder of DEFAULT_ADMIN_ROLE, who sets the vault per market.
+    /// @param midnight_       The Midnight singleton.
+    /// @param proxy_          The proxy that makes the offers.
+    /// @param controller_     The controller of `proxy_`.
+    /// @param controllerType_ The controller family of `controller_`.
+    /// @param agent_          On the PAU controller, the administered agent holding ALLOCATOR_ROLE
+    ///                        on `controller_`; on the ALM controller, the zero address.
     constructor(
-        address admin_,
-        address midnight_,
-        address proxy_,
-        address controller_,
-        Host    host_,
-        address agent_
+        address        admin_,
+        address        midnight_,
+        address        proxy_,
+        address        controller_,
+        ControllerType controllerType_,
+        address        agent_
     )
         MidnightBaseStrategy(midnight_, proxy_)
     {
         require(admin_      != address(0), ZeroAdmin());
         require(controller_ != address(0), ZeroController());
 
-        if (host_ == Host.PAU) require(agent_ != address(0), ZeroAgent());
-        else                   require(agent_ == address(0), AgentNotZero());
+        if (controllerType_ == ControllerType.PAU) require(agent_ != address(0), ZeroAgent());
+        else                                       require(agent_ == address(0), AgentNotZero());
 
-        controller = controller_;
-        host       = host_;
-        agent      = agent_;
+        controller     = controller_;
+        controllerType = controllerType_;
+        agent          = agent_;
 
         _grantRole(DEFAULT_ADMIN_ROLE, admin_);
     }
@@ -202,7 +202,7 @@ contract ProxyERC4626FillStrategy is MidnightBaseStrategy, AccessControlEnumerab
     function _moveVaultPosition(bool deposit, address vault, uint256 amount, uint256 sharesLimit)
         internal
     {
-        if (host == Host.ALM) {
+        if (controllerType == ControllerType.ALM) {
             if (deposit) {
                 IALMController(controller).depositERC4626({
                     token        : vault,

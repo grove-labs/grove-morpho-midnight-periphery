@@ -30,18 +30,18 @@ abstract contract VerifyProxyERC4626FillStrategyScriptTestBase is MakerControlle
     address controller;
     address agent;
 
-    ProxyERC4626FillStrategy.Host host;
+    ProxyERC4626FillStrategy.ControllerType controllerType;
 
     function _deployStrategy(
-        address                       admin_,
-        address                       midnight_,
-        address                       proxy_,
-        address                       controller_,
-        ProxyERC4626FillStrategy.Host host_,
-        address                       agent_
+        address                                 admin_,
+        address                                 midnight_,
+        address                                 proxy_,
+        address                                 controller_,
+        ProxyERC4626FillStrategy.ControllerType controllerType_,
+        address                                 agent_
     ) internal returns (ProxyERC4626FillStrategy) {
         return ProxyERC4626FillStrategyDeploy.deployStrategy(
-            admin_, midnight_, proxy_, controller_, host_, agent_
+            admin_, midnight_, proxy_, controller_, controllerType_, agent_
         );
     }
 
@@ -49,7 +49,7 @@ abstract contract VerifyProxyERC4626FillStrategyScriptTestBase is MakerControlle
         internal
         returns (ProxyERC4626FillStrategy)
     {
-        return _deployStrategy(admin_, midnight_, proxy_, controller_, host, agent);
+        return _deployStrategy(admin_, midnight_, proxy_, controller_, controllerType, agent);
     }
 
     function _deployStrategy() internal returns (ProxyERC4626FillStrategy) {
@@ -90,19 +90,21 @@ abstract contract VerifyProxyERC4626FillStrategyScriptTestBase is MakerControlle
         );
     }
 
-    function _test_revertsOnHostMismatch() internal {
-        ProxyERC4626FillStrategy strategy = host == ProxyERC4626FillStrategy.Host.ALM
+    function _test_revertsOnControllerTypeMismatch() internal {
+        ProxyERC4626FillStrategy strategy = controllerType == ProxyERC4626FillStrategy.ControllerType.ALM
             ? _deployStrategy(
-                admin, midnight, proxy, controller, ProxyERC4626FillStrategy.Host.PAU, makeAddr("agent")
+                admin, midnight, proxy, controller, ProxyERC4626FillStrategy.ControllerType.PAU, makeAddr("agent")
             )
-            : _deployStrategy(admin, midnight, proxy, controller, ProxyERC4626FillStrategy.Host.ALM, address(0));
+            : _deployStrategy(
+                admin, midnight, proxy, controller, ProxyERC4626FillStrategy.ControllerType.ALM, address(0)
+            );
 
-        _expectRevert(strategy, "verify/strategy-host");
+        _expectRevert(strategy, "verify/strategy-controller-type");
     }
 
     function _test_revertsOnAgentMismatch() internal {
         _expectRevert(
-            _deployStrategy(admin, midnight, proxy, controller, host, makeAddr("wrongAgent")),
+            _deployStrategy(admin, midnight, proxy, controller, controllerType, makeAddr("wrongAgent")),
             "verify/strategy-agent"
         );
     }
@@ -152,11 +154,11 @@ contract VerifyProxyERC4626FillStrategyBaseScriptTest is VerifyProxyERC4626FillS
     function setUp() public {
         vm.createSelectFork("base");
 
-        admin      = Base.GROVE_EXECUTOR;
-        midnight   = MidnightControllerChecks.BASE_MIDNIGHT;
-        proxy      = Base.ALM_PROXY;
-        controller = Base.ALM_CONTROLLER;
-        host       = ProxyERC4626FillStrategy.Host.ALM;
+        admin          = Base.GROVE_EXECUTOR;
+        midnight       = MidnightControllerChecks.BASE_MIDNIGHT;
+        proxy          = Base.ALM_PROXY;
+        controller     = Base.ALM_CONTROLLER;
+        controllerType = ProxyERC4626FillStrategy.ControllerType.ALM;
 
         verifyScript = new VerifyProxyERC4626FillStrategyBase();
 
@@ -174,15 +176,15 @@ contract VerifyProxyERC4626FillStrategyBaseScriptTest is VerifyProxyERC4626FillS
         verifyScript.run();
     }
 
-    function test_verifyBase_revertsOnMidnightMismatch()   public { _test_revertsOnMidnightMismatch(); }
-    function test_verifyBase_revertsOnProxyMismatch()      public { _test_revertsOnProxyMismatch(); }
-    function test_verifyBase_revertsOnControllerMismatch() public { _test_revertsOnControllerMismatch(); }
-    function test_verifyBase_revertsOnHostMismatch()       public { _test_revertsOnHostMismatch(); }
-    function test_verifyBase_revertsOnAdminMismatch()      public { _test_revertsOnAdminMismatch(); }
-    function test_verifyBase_revertsOnExtraAdmin()         public { _test_revertsOnExtraAdmin(); }
-    function test_verifyBase_revertsOnZeroDeployer()       public { _test_revertsOnZeroDeployer(); }
-    function test_verifyBase_revertsOnDeployerAdmin()      public { _test_revertsOnDeployerAdmin(); }
-    function test_verifyBase_revertsOnBytecodeMismatch()   public { _test_revertsOnBytecodeMismatch(); }
+    function test_verifyBase_revertsOnMidnightMismatch()       public { _test_revertsOnMidnightMismatch(); }
+    function test_verifyBase_revertsOnProxyMismatch()          public { _test_revertsOnProxyMismatch(); }
+    function test_verifyBase_revertsOnControllerMismatch()     public { _test_revertsOnControllerMismatch(); }
+    function test_verifyBase_revertsOnControllerTypeMismatch() public { _test_revertsOnControllerTypeMismatch(); }
+    function test_verifyBase_revertsOnAdminMismatch()          public { _test_revertsOnAdminMismatch(); }
+    function test_verifyBase_revertsOnExtraAdmin()             public { _test_revertsOnExtraAdmin(); }
+    function test_verifyBase_revertsOnZeroDeployer()           public { _test_revertsOnZeroDeployer(); }
+    function test_verifyBase_revertsOnDeployerAdmin()          public { _test_revertsOnDeployerAdmin(); }
+    function test_verifyBase_revertsOnBytecodeMismatch()       public { _test_revertsOnBytecodeMismatch(); }
 
     function test_verifyBase_revertsOnLiveController() public {
         ProxyERC4626FillStrategy strategy = _deployStrategy();
@@ -220,12 +222,12 @@ contract VerifyProxyERC4626FillStrategyMainnetScriptTest is VerifyProxyERC4626Fi
     function setUp() public {
         vm.createSelectFork("mainnet");
 
-        admin      = Ethereum.GROVE_PROXY;
-        midnight   = MidnightControllerChecks.MAINNET_MIDNIGHT;
-        proxy      = Ethereum.PAU_PROXY;
-        controller = Ethereum.PAU_CONTROLLER;
-        host       = ProxyERC4626FillStrategy.Host.PAU;
-        agent      = Ethereum.PAU_ADMINISTERED_AGENT;
+        admin          = Ethereum.GROVE_PROXY;
+        midnight       = MidnightControllerChecks.MAINNET_MIDNIGHT;
+        proxy          = Ethereum.PAU_PROXY;
+        controller     = Ethereum.PAU_CONTROLLER;
+        controllerType = ProxyERC4626FillStrategy.ControllerType.PAU;
+        agent          = Ethereum.PAU_ADMINISTERED_AGENT;
 
         verifyScript = new VerifyProxyERC4626FillStrategyMainnet();
 
@@ -243,16 +245,16 @@ contract VerifyProxyERC4626FillStrategyMainnetScriptTest is VerifyProxyERC4626Fi
         verifyScript.run();
     }
 
-    function test_verifyMainnet_revertsOnMidnightMismatch()   public { _test_revertsOnMidnightMismatch(); }
-    function test_verifyMainnet_revertsOnProxyMismatch()      public { _test_revertsOnProxyMismatch(); }
-    function test_verifyMainnet_revertsOnControllerMismatch() public { _test_revertsOnControllerMismatch(); }
-    function test_verifyMainnet_revertsOnHostMismatch()       public { _test_revertsOnHostMismatch(); }
-    function test_verifyMainnet_revertsOnAgentMismatch()      public { _test_revertsOnAgentMismatch(); }
-    function test_verifyMainnet_revertsOnAdminMismatch()      public { _test_revertsOnAdminMismatch(); }
-    function test_verifyMainnet_revertsOnExtraAdmin()         public { _test_revertsOnExtraAdmin(); }
-    function test_verifyMainnet_revertsOnZeroDeployer()       public { _test_revertsOnZeroDeployer(); }
-    function test_verifyMainnet_revertsOnDeployerAdmin()      public { _test_revertsOnDeployerAdmin(); }
-    function test_verifyMainnet_revertsOnBytecodeMismatch()   public { _test_revertsOnBytecodeMismatch(); }
+    function test_verifyMainnet_revertsOnMidnightMismatch()       public { _test_revertsOnMidnightMismatch(); }
+    function test_verifyMainnet_revertsOnProxyMismatch()          public { _test_revertsOnProxyMismatch(); }
+    function test_verifyMainnet_revertsOnControllerMismatch()     public { _test_revertsOnControllerMismatch(); }
+    function test_verifyMainnet_revertsOnControllerTypeMismatch() public { _test_revertsOnControllerTypeMismatch(); }
+    function test_verifyMainnet_revertsOnAgentMismatch()          public { _test_revertsOnAgentMismatch(); }
+    function test_verifyMainnet_revertsOnAdminMismatch()          public { _test_revertsOnAdminMismatch(); }
+    function test_verifyMainnet_revertsOnExtraAdmin()             public { _test_revertsOnExtraAdmin(); }
+    function test_verifyMainnet_revertsOnZeroDeployer()           public { _test_revertsOnZeroDeployer(); }
+    function test_verifyMainnet_revertsOnDeployerAdmin()          public { _test_revertsOnDeployerAdmin(); }
+    function test_verifyMainnet_revertsOnBytecodeMismatch()       public { _test_revertsOnBytecodeMismatch(); }
 
     function test_verifyMainnet_revertsOnLiveController() public {
         ProxyERC4626FillStrategy strategy = _deployStrategy();
@@ -292,12 +294,12 @@ contract VerifyProxyERC4626FillStrategyCustomScriptTest is VerifyProxyERC4626Fil
     function setUp() public {
         vm.createSelectFork("mainnet");
 
-        admin      = makeAddr("admin");
-        midnight   = MidnightControllerChecks.MAINNET_MIDNIGHT;
-        proxy      = Ethereum.PAU_PROXY;
-        controller = Ethereum.PAU_CONTROLLER;
-        host       = ProxyERC4626FillStrategy.Host.PAU;
-        agent      = Ethereum.PAU_ADMINISTERED_AGENT;
+        admin          = makeAddr("admin");
+        midnight       = MidnightControllerChecks.MAINNET_MIDNIGHT;
+        proxy          = Ethereum.PAU_PROXY;
+        controller     = Ethereum.PAU_CONTROLLER;
+        controllerType = ProxyERC4626FillStrategy.ControllerType.PAU;
+        agent          = Ethereum.PAU_ADMINISTERED_AGENT;
 
         verifyScript = new VerifyProxyERC4626FillStrategyCustom();
     }
@@ -306,34 +308,34 @@ contract VerifyProxyERC4626FillStrategyCustomScriptTest is VerifyProxyERC4626Fil
         _test_passesForCorrectDeployment();
     }
 
-    function test_verifyCustom_passesForTheALMHost() public {
-        host  = ProxyERC4626FillStrategy.Host.ALM;
-        agent = address(0);
+    function test_verifyCustom_passesForTheALMControllerType() public {
+        controllerType = ProxyERC4626FillStrategy.ControllerType.ALM;
+        agent          = address(0);
 
         _test_passesForCorrectDeployment();
     }
 
-    function test_verifyCustom_revertsOnMidnightMismatch()   public { _test_revertsOnMidnightMismatch(); }
-    function test_verifyCustom_revertsOnProxyMismatch()      public { _test_revertsOnProxyMismatch(); }
-    function test_verifyCustom_revertsOnControllerMismatch() public { _test_revertsOnControllerMismatch(); }
-    function test_verifyCustom_revertsOnHostMismatch()       public { _test_revertsOnHostMismatch(); }
-    function test_verifyCustom_revertsOnAgentMismatch()      public { _test_revertsOnAgentMismatch(); }
-    function test_verifyCustom_revertsOnAdminMismatch()      public { _test_revertsOnAdminMismatch(); }
-    function test_verifyCustom_revertsOnExtraAdmin()         public { _test_revertsOnExtraAdmin(); }
-    function test_verifyCustom_revertsOnZeroDeployer()       public { _test_revertsOnZeroDeployer(); }
-    function test_verifyCustom_revertsOnDeployerAdmin()      public { _test_revertsOnDeployerAdmin(); }
-    function test_verifyCustom_revertsOnBytecodeMismatch()   public { _test_revertsOnBytecodeMismatch(); }
+    function test_verifyCustom_revertsOnMidnightMismatch()       public { _test_revertsOnMidnightMismatch(); }
+    function test_verifyCustom_revertsOnProxyMismatch()          public { _test_revertsOnProxyMismatch(); }
+    function test_verifyCustom_revertsOnControllerMismatch()     public { _test_revertsOnControllerMismatch(); }
+    function test_verifyCustom_revertsOnControllerTypeMismatch() public { _test_revertsOnControllerTypeMismatch(); }
+    function test_verifyCustom_revertsOnAgentMismatch()          public { _test_revertsOnAgentMismatch(); }
+    function test_verifyCustom_revertsOnAdminMismatch()          public { _test_revertsOnAdminMismatch(); }
+    function test_verifyCustom_revertsOnExtraAdmin()             public { _test_revertsOnExtraAdmin(); }
+    function test_verifyCustom_revertsOnZeroDeployer()           public { _test_revertsOnZeroDeployer(); }
+    function test_verifyCustom_revertsOnDeployerAdmin()          public { _test_revertsOnDeployerAdmin(); }
+    function test_verifyCustom_revertsOnBytecodeMismatch()       public { _test_revertsOnBytecodeMismatch(); }
 
     function test_verifyCustom_revertsOnStrategyWithoutCode() public {
         _expectRevert(ProxyERC4626FillStrategy(makeAddr("noCode")), "verify/strategy-no-code");
     }
 
     function _verify(ProxyERC4626FillStrategy strategy) internal view override {
-        verifyScript.verify(address(strategy), admin, deployer, midnight, proxy, controller, host, agent);
+        verifyScript.verify(address(strategy), admin, deployer, midnight, proxy, controller, controllerType, agent);
     }
 
     function _verifyBytecode(ProxyERC4626FillStrategy strategy) internal override {
-        verifyScript.verifyBytecode(address(strategy), admin, midnight, proxy, controller, host, agent);
+        verifyScript.verifyBytecode(address(strategy), admin, midnight, proxy, controller, controllerType, agent);
     }
 
 }

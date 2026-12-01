@@ -13,70 +13,78 @@ library ProxyERC4626FillStrategyDeploy {
     /// @notice Deploys ProxyERC4626FillStrategy with explicit constructor arguments.
     ///         Chain agnostic: works on any chain given valid addresses.
     function deployStrategy(
-        address                       admin,
-        address                       midnight,
-        address                       proxy,
-        address                       controller,
-        ProxyERC4626FillStrategy.Host host,
-        address                       agent
+        address                                 admin,
+        address                                 midnight,
+        address                                 proxy,
+        address                                 controller,
+        ProxyERC4626FillStrategy.ControllerType controllerType,
+        address                                 agent
     ) internal returns (ProxyERC4626FillStrategy strategy) {
         strategy = new ProxyERC4626FillStrategy({
-            admin_      : admin,
-            midnight_   : midnight,
-            proxy_      : proxy,
-            controller_ : controller,
-            host_       : host,
-            agent_      : agent
+            admin_          : admin,
+            midnight_       : midnight,
+            proxy_          : proxy,
+            controller_     : controller,
+            controllerType_ : controllerType,
+            agent_          : agent
         });
     }
 
     /// @notice Deploys ProxyERC4626FillStrategy wired to the Grove Base addresses: the admin is the
     ///         Grove executor, the proxy and controller are the ALM proxy and ForeignController, the
-    ///         host is ALM with no agent, and Midnight is the Base singleton. Reverts unless the
+    ///         controller type is ALM with no agent, and Midnight is the Base singleton. Reverts unless the
     ///         controller serves maker mode.
     function deployStrategyBase() internal returns (ProxyERC4626FillStrategy strategy) {
         MidnightControllerChecks.requireBaseMakerController(Base.ALM_CONTROLLER);
 
         strategy = deployStrategy({
-            admin      : Base.GROVE_EXECUTOR,
-            midnight   : MidnightControllerChecks.BASE_MIDNIGHT,
-            proxy      : Base.ALM_PROXY,
-            controller : Base.ALM_CONTROLLER,
-            host       : ProxyERC4626FillStrategy.Host.ALM,
-            agent      : address(0)
+            admin          : Base.GROVE_EXECUTOR,
+            midnight       : MidnightControllerChecks.BASE_MIDNIGHT,
+            proxy          : Base.ALM_PROXY,
+            controller     : Base.ALM_CONTROLLER,
+            controllerType : ProxyERC4626FillStrategy.ControllerType.ALM,
+            agent          : address(0)
         });
     }
 
     /// @notice Deploys ProxyERC4626FillStrategy wired to the Grove Ethereum mainnet addresses: the
     ///         admin is the Grove proxy, the proxy and controller are the diamond PAU proxy and
-    ///         controller, the host is PAU with the PAU administered agent, and Midnight is the
-    ///         mainnet singleton. Reverts unless the controller serves maker mode.
+    ///         controller, the controller type is PAU with the PAU administered agent, and Midnight
+    ///         is the mainnet singleton. Reverts unless the controller serves maker mode.
     function deployStrategyMainnet() internal returns (ProxyERC4626FillStrategy strategy) {
         MidnightControllerChecks.requireMainnetMakerController(Ethereum.PAU_CONTROLLER);
 
         strategy = deployStrategy({
-            admin      : Ethereum.GROVE_PROXY,
-            midnight   : MidnightControllerChecks.MAINNET_MIDNIGHT,
-            proxy      : Ethereum.PAU_PROXY,
-            controller : Ethereum.PAU_CONTROLLER,
-            host       : ProxyERC4626FillStrategy.Host.PAU,
-            agent      : Ethereum.PAU_ADMINISTERED_AGENT
+            admin          : Ethereum.GROVE_PROXY,
+            midnight       : MidnightControllerChecks.MAINNET_MIDNIGHT,
+            proxy          : Ethereum.PAU_PROXY,
+            controller     : Ethereum.PAU_CONTROLLER,
+            controllerType : ProxyERC4626FillStrategy.ControllerType.PAU,
+            agent          : Ethereum.PAU_ADMINISTERED_AGENT
         });
     }
 
-    /// @notice Parses a host name, `ALM` or `PAU`. Reverts on any other value.
-    function parseHost(string memory name) internal pure returns (ProxyERC4626FillStrategy.Host) {
+    /// @notice Parses a controller type name, `ALM` or `PAU`. Reverts on any other value.
+    function parseControllerType(string memory name)
+        internal
+        pure
+        returns (ProxyERC4626FillStrategy.ControllerType)
+    {
         bytes32 hash = keccak256(bytes(name));
 
-        if (hash == keccak256("ALM")) return ProxyERC4626FillStrategy.Host.ALM;
-        if (hash == keccak256("PAU")) return ProxyERC4626FillStrategy.Host.PAU;
+        if (hash == keccak256("ALM")) return ProxyERC4626FillStrategy.ControllerType.ALM;
+        if (hash == keccak256("PAU")) return ProxyERC4626FillStrategy.ControllerType.PAU;
 
-        revert("ProxyERC4626FillStrategyDeploy/invalid-host");
+        revert("ProxyERC4626FillStrategyDeploy/invalid-controller-type");
     }
 
-    /// @notice Returns the name of a host, `ALM` or `PAU`.
-    function hostName(ProxyERC4626FillStrategy.Host host) internal pure returns (string memory) {
-        return host == ProxyERC4626FillStrategy.Host.ALM ? "ALM" : "PAU";
+    /// @notice Returns the name of a controller type, `ALM` or `PAU`.
+    function controllerTypeName(ProxyERC4626FillStrategy.ControllerType controllerType)
+        internal
+        pure
+        returns (string memory)
+    {
+        return controllerType == ProxyERC4626FillStrategy.ControllerType.ALM ? "ALM" : "PAU";
     }
 
 }

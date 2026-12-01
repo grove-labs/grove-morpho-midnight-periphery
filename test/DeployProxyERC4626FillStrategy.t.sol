@@ -19,19 +19,19 @@ import { MakerControllerMocks } from "./utils/MakerControllerMocks.sol";
 abstract contract DeployProxyERC4626FillStrategyScriptTestBase is MakerControllerMocks {
 
     function _assertWiring(
-        ProxyERC4626FillStrategy      strategy,
-        address                       admin,
-        address                       midnight,
-        address                       proxy,
-        address                       controller,
-        ProxyERC4626FillStrategy.Host host,
-        address                       agent
+        ProxyERC4626FillStrategy                strategy,
+        address                                 admin,
+        address                                 midnight,
+        address                                 proxy,
+        address                                 controller,
+        ProxyERC4626FillStrategy.ControllerType controllerType,
+        address                                 agent
     ) internal view {
-        assertEq(strategy.midnight(),     midnight);
-        assertEq(strategy.proxy(),        proxy);
-        assertEq(strategy.controller(),   controller);
-        assertEq(uint8(strategy.host()),  uint8(host));
-        assertEq(strategy.agent(),        agent);
+        assertEq(strategy.midnight(),                midnight);
+        assertEq(strategy.proxy(),                   proxy);
+        assertEq(strategy.controller(),              controller);
+        assertEq(uint8(strategy.controllerType()),   uint8(controllerType));
+        assertEq(strategy.agent(),                   agent);
 
         assertEq(strategy.getRoleMemberCount(strategy.DEFAULT_ADMIN_ROLE()), 1);
         assertEq(strategy.getRoleMember(strategy.DEFAULT_ADMIN_ROLE(), 0),   admin);
@@ -51,13 +51,13 @@ contract DeployProxyERC4626FillStrategyBaseScriptTest is DeployProxyERC4626FillS
         ProxyERC4626FillStrategy strategy = new DeployProxyERC4626FillStrategyBase().run();
 
         _assertWiring({
-            strategy   : strategy,
-            admin      : Base.GROVE_EXECUTOR,
-            midnight   : MidnightControllerChecks.BASE_MIDNIGHT,
-            proxy      : Base.ALM_PROXY,
-            controller : Base.ALM_CONTROLLER,
-            host       : ProxyERC4626FillStrategy.Host.ALM,
-            agent      : address(0)
+            strategy       : strategy,
+            admin          : Base.GROVE_EXECUTOR,
+            midnight       : MidnightControllerChecks.BASE_MIDNIGHT,
+            proxy          : Base.ALM_PROXY,
+            controller     : Base.ALM_CONTROLLER,
+            controllerType : ProxyERC4626FillStrategy.ControllerType.ALM,
+            agent          : address(0)
         });
 
         assertGt(MidnightControllerChecks.BASE_MIDNIGHT.code.length, 0);
@@ -117,13 +117,13 @@ contract DeployProxyERC4626FillStrategyMainnetScriptTest is DeployProxyERC4626Fi
         ProxyERC4626FillStrategy strategy = new DeployProxyERC4626FillStrategyMainnet().run();
 
         _assertWiring({
-            strategy   : strategy,
-            admin      : Ethereum.GROVE_PROXY,
-            midnight   : MidnightControllerChecks.MAINNET_MIDNIGHT,
-            proxy      : Ethereum.PAU_PROXY,
-            controller : Ethereum.PAU_CONTROLLER,
-            host       : ProxyERC4626FillStrategy.Host.PAU,
-            agent      : Ethereum.PAU_ADMINISTERED_AGENT
+            strategy       : strategy,
+            admin          : Ethereum.GROVE_PROXY,
+            midnight       : MidnightControllerChecks.MAINNET_MIDNIGHT,
+            proxy          : Ethereum.PAU_PROXY,
+            controller     : Ethereum.PAU_CONTROLLER,
+            controllerType : ProxyERC4626FillStrategy.ControllerType.PAU,
+            agent          : Ethereum.PAU_ADMINISTERED_AGENT
         });
 
         assertGt(MidnightControllerChecks.MAINNET_MIDNIGHT.code.length, 0);
@@ -186,57 +186,63 @@ contract DeployProxyERC4626FillStrategyCustomScriptTest is DeployProxyERC4626Fil
         address agent      = Ethereum.PAU_ADMINISTERED_AGENT;
 
         ProxyERC4626FillStrategy strategy = new DeployProxyERC4626FillStrategyCustom().deploy(
-            admin, midnight, proxy, controller, ProxyERC4626FillStrategy.Host.PAU, agent
+            admin, midnight, proxy, controller, ProxyERC4626FillStrategy.ControllerType.PAU, agent
         );
 
         _assertWiring({
-            strategy   : strategy,
-            admin      : admin,
-            midnight   : midnight,
-            proxy      : proxy,
-            controller : controller,
-            host       : ProxyERC4626FillStrategy.Host.PAU,
-            agent      : agent
+            strategy       : strategy,
+            admin          : admin,
+            midnight       : midnight,
+            proxy          : proxy,
+            controller     : controller,
+            controllerType : ProxyERC4626FillStrategy.ControllerType.PAU,
+            agent          : agent
         });
     }
 
-    function test_customScript_deploysForTheALMHost() public {
+    function test_customScript_deploysForTheALMControllerType() public {
         address admin      = makeAddr("admin");
         address midnight   = MidnightControllerChecks.MAINNET_MIDNIGHT;
         address proxy      = makeAddr("almProxy");
         address controller = makeAddr("almController");
 
         ProxyERC4626FillStrategy strategy = new DeployProxyERC4626FillStrategyCustom().deploy(
-            admin, midnight, proxy, controller, ProxyERC4626FillStrategy.Host.ALM, address(0)
+            admin, midnight, proxy, controller, ProxyERC4626FillStrategy.ControllerType.ALM, address(0)
         );
 
         _assertWiring({
-            strategy   : strategy,
-            admin      : admin,
-            midnight   : midnight,
-            proxy      : proxy,
-            controller : controller,
-            host       : ProxyERC4626FillStrategy.Host.ALM,
-            agent      : address(0)
+            strategy       : strategy,
+            admin          : admin,
+            midnight       : midnight,
+            proxy          : proxy,
+            controller     : controller,
+            controllerType : ProxyERC4626FillStrategy.ControllerType.ALM,
+            agent          : address(0)
         });
     }
 
-    function test_parseHost() public pure {
+    function test_parseControllerType() public pure {
         assertEq(
-            uint8(ProxyERC4626FillStrategyDeploy.parseHost("ALM")), uint8(ProxyERC4626FillStrategy.Host.ALM)
+            uint8(ProxyERC4626FillStrategyDeploy.parseControllerType("ALM")),
+            uint8(ProxyERC4626FillStrategy.ControllerType.ALM)
         );
         assertEq(
-            uint8(ProxyERC4626FillStrategyDeploy.parseHost("PAU")), uint8(ProxyERC4626FillStrategy.Host.PAU)
+            uint8(ProxyERC4626FillStrategyDeploy.parseControllerType("PAU")),
+            uint8(ProxyERC4626FillStrategy.ControllerType.PAU)
         );
     }
 
-    function test_parseHost_revertsOnUnknownName() public {
-        vm.expectRevert("ProxyERC4626FillStrategyDeploy/invalid-host");
-        this.parseHost("alm");
+    function test_parseControllerType_revertsOnUnknownName() public {
+        vm.expectRevert("ProxyERC4626FillStrategyDeploy/invalid-controller-type");
+        this.parseControllerType("alm");
     }
 
-    function parseHost(string memory name) external pure returns (ProxyERC4626FillStrategy.Host) {
-        return ProxyERC4626FillStrategyDeploy.parseHost(name);
+    function parseControllerType(string memory name)
+        external
+        pure
+        returns (ProxyERC4626FillStrategy.ControllerType)
+    {
+        return ProxyERC4626FillStrategyDeploy.parseControllerType(name);
     }
 
 }

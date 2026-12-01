@@ -18,19 +18,21 @@ abstract contract DeployProxyERC4626FillStrategyScriptBase is Script {
         vm.stopBroadcast();
 
         console.log("ProxyERC4626FillStrategy deployed:", address(strategy));
-        console.log("  admin      : ", strategy.getRoleMember(strategy.DEFAULT_ADMIN_ROLE(), 0));
-        console.log("  midnight   : ", strategy.midnight());
-        console.log("  proxy      : ", strategy.proxy());
-        console.log("  controller : ", strategy.controller());
-        console.log("  host       : ", ProxyERC4626FillStrategyDeploy.hostName(strategy.host()));
-        console.log("  agent      : ", strategy.agent());
+        console.log("  admin          : ", strategy.getRoleMember(strategy.DEFAULT_ADMIN_ROLE(), 0));
+        console.log("  midnight       : ", strategy.midnight());
+        console.log("  proxy          : ", strategy.proxy());
+        console.log("  controller     : ", strategy.controller());
+        console.log(
+            "  controllerType : ", ProxyERC4626FillStrategyDeploy.controllerTypeName(strategy.controllerType())
+        );
+        console.log("  agent          : ", strategy.agent());
     }
 
     function _deployStrategy() internal virtual returns (ProxyERC4626FillStrategy strategy);
 
 }
 
-/// @notice Deploys ProxyERC4626FillStrategy for the ALM host with the hardcoded Grove Base
+/// @notice Deploys ProxyERC4626FillStrategy for the ALM controller with the hardcoded Grove Base
 ///         addresses from `grove-address-registry` and the Base Midnight singleton. Requires the
 ///         Base chain id.
 contract DeployProxyERC4626FillStrategyBase is DeployProxyERC4626FillStrategyScriptBase {
@@ -49,7 +51,7 @@ contract DeployProxyERC4626FillStrategyBase is DeployProxyERC4626FillStrategyScr
 
 }
 
-/// @notice Deploys ProxyERC4626FillStrategy for the PAU host with the hardcoded Grove Ethereum
+/// @notice Deploys ProxyERC4626FillStrategy for the PAU controller with the hardcoded Grove Ethereum
 ///         mainnet addresses from `grove-address-registry` and the mainnet Midnight singleton.
 ///         Requires the Ethereum mainnet chain id.
 contract DeployProxyERC4626FillStrategyMainnet is DeployProxyERC4626FillStrategyScriptBase {
@@ -73,23 +75,23 @@ contract DeployProxyERC4626FillStrategyMainnet is DeployProxyERC4626FillStrategy
 ///         at that chain and setting the addresses below to that chain's values.
 ///
 ///         Required environment variables:
-///           MIDNIGHT_ADMIN      - DEFAULT_ADMIN_ROLE holder, who sets the vault per market
-///           MIDNIGHT_SINGLETON  - Midnight singleton the strategy accepts callbacks from
-///           MIDNIGHT_PROXY      - host proxy that makes the offers and holds the funds
-///           MIDNIGHT_CONTROLLER - host controller exposing `midnight_*` and the ERC4626 functions
-///           MIDNIGHT_HOST       - `ALM` or `PAU`
+///           MIDNIGHT_ADMIN           - DEFAULT_ADMIN_ROLE holder, who sets the vault per market
+///           MIDNIGHT_SINGLETON       - Midnight singleton the strategy accepts callbacks from
+///           MIDNIGHT_PROXY           - proxy that makes the offers and holds the funds
+///           MIDNIGHT_CONTROLLER      - controller exposing `midnight_*` and the ERC4626 functions
+///           MIDNIGHT_CONTROLLER_TYPE - `ALM` or `PAU`
 ///
 ///         Optional environment variables:
-///           MIDNIGHT_AGENT      - administered agent holding ALLOCATOR_ROLE on the controller;
-///                                 required for `PAU`, unset or zero for `ALM`
+///           MIDNIGHT_AGENT           - administered agent holding ALLOCATOR_ROLE on the controller;
+///                                      required for `PAU`, unset or zero for `ALM`
 contract DeployProxyERC4626FillStrategyCustom is DeployProxyERC4626FillStrategyScriptBase {
 
-    address                       admin;
-    address                       midnight;
-    address                       proxy;
-    address                       controller;
-    ProxyERC4626FillStrategy.Host host;
-    address                       agent;
+    address                                 admin;
+    address                                 midnight;
+    address                                 proxy;
+    address                                 controller;
+    ProxyERC4626FillStrategy.ControllerType controllerType;
+    address                                 agent;
 
     function run() external returns (ProxyERC4626FillStrategy strategy) {
         strategy = deploy(
@@ -97,40 +99,40 @@ contract DeployProxyERC4626FillStrategyCustom is DeployProxyERC4626FillStrategyS
             vm.envAddress("MIDNIGHT_SINGLETON"),
             vm.envAddress("MIDNIGHT_PROXY"),
             vm.envAddress("MIDNIGHT_CONTROLLER"),
-            ProxyERC4626FillStrategyDeploy.parseHost(vm.envString("MIDNIGHT_HOST")),
+            ProxyERC4626FillStrategyDeploy.parseControllerType(vm.envString("MIDNIGHT_CONTROLLER_TYPE")),
             vm.envOr("MIDNIGHT_AGENT", address(0))
         );
     }
 
     function deploy(
-        address                       admin_,
-        address                       midnight_,
-        address                       proxy_,
-        address                       controller_,
-        ProxyERC4626FillStrategy.Host host_,
-        address                       agent_
+        address                                 admin_,
+        address                                 midnight_,
+        address                                 proxy_,
+        address                                 controller_,
+        ProxyERC4626FillStrategy.ControllerType controllerType_,
+        address                                 agent_
     )
         public
         returns (ProxyERC4626FillStrategy strategy)
     {
-        admin      = admin_;
-        midnight   = midnight_;
-        proxy      = proxy_;
-        controller = controller_;
-        host       = host_;
-        agent      = agent_;
+        admin          = admin_;
+        midnight       = midnight_;
+        proxy          = proxy_;
+        controller     = controller_;
+        controllerType = controllerType_;
+        agent          = agent_;
 
         strategy = _deploy();
     }
 
     function _deployStrategy() internal override returns (ProxyERC4626FillStrategy strategy) {
         strategy = ProxyERC4626FillStrategyDeploy.deployStrategy({
-            admin      : admin,
-            midnight   : midnight,
-            proxy      : proxy,
-            controller : controller,
-            host       : host,
-            agent      : agent
+            admin          : admin,
+            midnight       : midnight,
+            proxy          : proxy,
+            controller     : controller,
+            controllerType : controllerType,
+            agent          : agent
         });
     }
 

@@ -28,7 +28,7 @@ contract ProxyERC4626FillStrategyPAUTest is ProxyERC4626FillStrategyTests {
         internal override returns (address)
     {
         return address(new ProxyERC4626FillStrategy(
-            admin_, midnight_, proxy_, controller_, ProxyERC4626FillStrategy.Host.PAU, address(agent)
+            admin_, midnight_, proxy_, controller_, ProxyERC4626FillStrategy.ControllerType.PAU, address(agent)
         ));
     }
 
@@ -70,12 +70,15 @@ contract ProxyERC4626FillStrategyPAUTest is ProxyERC4626FillStrategyTests {
     function test_constructor_zeroAgent() external {
         vm.expectRevert(ProxyERC4626FillStrategy.ZeroAgent.selector);
         new ProxyERC4626FillStrategy(
-            admin, address(midnight), proxy, address(controller), ProxyERC4626FillStrategy.Host.PAU, address(0)
+            admin, address(midnight), proxy, address(controller), ProxyERC4626FillStrategy.ControllerType.PAU, address(0)
         );
     }
 
-    function test_constructor_host() external view {
-        assertEq(uint8(ProxyERC4626FillStrategy(strategy).host()), uint8(ProxyERC4626FillStrategy.Host.PAU));
+    function test_constructor_controllerType() external view {
+        assertEq(
+            uint8(ProxyERC4626FillStrategy(strategy).controllerType()),
+            uint8(ProxyERC4626FillStrategy.ControllerType.PAU)
+        );
     }
 
     function test_onBuy_routesToThePAUCall() external {

@@ -21,8 +21,12 @@ import { Market, Offer } from "../../../src/midnight/MidnightTypes.sol";
 
 import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
 
+import { ProxyERC4626FillStrategyALM } from "../../../src/strategies/ProxyERC4626FillStrategyALM.sol";
+
 import { ControllerCallbackScenarios } from "./ControllerCallbackScenarios.sol";
 import { ControllerFeeScenarios }      from "./ControllerFeeScenarios.sol";
+
+import { ControllerERC4626StrategyScenarios } from "./ControllerERC4626StrategyScenarios.sol";
 import { ControllerIntegrationBase }   from "./ControllerIntegrationBase.sol";
 import { ControllerKeyScenarios }    from "./ControllerKeyScenarios.sol";
 import { ControllerMakerScenarios }  from "./ControllerMakerScenarios.sol";
@@ -398,6 +402,74 @@ contract AlmForeignControllerIntegrationTest is
             lender,
             abi.encodeWithSelector(MidnightRatifier.RatifierFrozen.selector)
         );
+    }
+
+}
+
+contract AlmForeignControllerERC4626StrategyTest is
+    AlmForeignControllerHost,
+    ControllerERC4626StrategyScenarios
+{
+
+    function setUp()
+        public override(ControllerIntegrationBase, ControllerERC4626StrategyScenarios)
+    {
+        super.setUp();
+    }
+
+    function _deployVaultStrategy() internal override returns (address strategy_) {
+        strategy_ = address(new ProxyERC4626FillStrategyALM(admin, midnight, proxy, controller));
+
+        bytes32 relayerRole = _fc().RELAYER();
+
+        vm.prank(admin);
+        _fc().grantRole(relayerRole, strategy_);
+    }
+
+    function _setVaultMaxExchangeRate(address vault_, uint256 shares, uint256 assets)
+        internal override
+    {
+        vm.prank(admin);
+        _fc().setMaxExchangeRate(vault_, shares, assets);
+    }
+
+    function _vaultDepositKey(address vault_) internal view override returns (bytes32) {
+        return RateLimitHelpers.makeAddressAddressKey(
+            ERC4626Lib.LIMIT_4626_DEPOSIT, IERC4626(vault_).asset(), vault_
+        );
+    }
+
+    function _vaultWithdrawKey(address vault_) internal pure override returns (bytes32) {
+        return RateLimitHelpers.makeAssetKey(ERC4626Lib.LIMIT_4626_WITHDRAW, vault_);
+    }
+
+    function _relayerVaultDeposit(address vault_, uint256 amount) internal override {
+        vm.prank(relayer);
+        ForeignController(controller).depositERC4626(vault_, amount, 0);
+    }
+
+    function _relayerVaultWithdraw(address vault_, uint256 amount) internal override {
+        vm.prank(relayer);
+        ForeignController(controller).withdrawERC4626(vault_, amount, type(uint256).max);
+    }
+
+    function _revokeVaultOperator() internal override returns (bytes memory) {
+        bytes32 relayerRole = _fc().RELAYER();
+
+        vm.prank(admin);
+        IAccessControl(controller).revokeRole(relayerRole, vaultStrategy);
+
+        return abi.encodeWithSelector(
+            IAccessControl.AccessControlUnauthorizedAccount.selector, vaultStrategy, relayerRole
+        );
+    }
+
+    function _vaultErr(string memory reason) internal pure override returns (bytes memory) {
+        return bytes(string.concat("ERC4626Lib/", reason));
+    }
+
+    function _withdrawRestoresDepositLimit() internal pure override returns (bool) {
+        return false;
     }
 
 }

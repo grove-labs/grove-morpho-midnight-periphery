@@ -58,20 +58,20 @@ verify-midnight-take-buffer-strategy-mainnet:
 verify-midnight-take-buffer-strategy-base:
 	forge script script/VerifyMidnightTakeBufferStrategy.s.sol:VerifyMidnightTakeBufferStrategy --rpc-url base
 
-deploy-proxy-erc4626-fill-strategy-alm-base:
-	forge script script/DeployProxyERC4626FillStrategyALM.s.sol:DeployProxyERC4626FillStrategyALMBase --rpc-url base --account GROVE_BASE_DEPLOYER --broadcast --verify
+deploy-proxy-erc4626-fill-strategy-mainnet:
+	forge script script/DeployProxyERC4626FillStrategy.s.sol:DeployProxyERC4626FillStrategyMainnet --rpc-url mainnet --account GROVE_MAINNET_DEPLOYER --broadcast --verify
+
+deploy-proxy-erc4626-fill-strategy-base:
+	forge script script/DeployProxyERC4626FillStrategy.s.sol:DeployProxyERC4626FillStrategyBase --rpc-url base --account GROVE_BASE_DEPLOYER --broadcast --verify
 
 # Before running, set STRATEGY_ADDRESS to the address logged by the deploy step
 # and DEPLOYER_ADDRESS to the account that broadcast it.
-# Either in .env (auto-loaded by forge) or inline: `STRATEGY_ADDRESS=0x... DEPLOYER_ADDRESS=0x... make verify-proxy-erc4626-fill-strategy-alm-base`.
-verify-proxy-erc4626-fill-strategy-alm-base:
-	forge script script/VerifyProxyERC4626FillStrategyALM.s.sol:VerifyProxyERC4626FillStrategyALMBase --rpc-url base
-
-deploy-proxy-erc4626-fill-strategy-pau-mainnet:
-	forge script script/DeployProxyERC4626FillStrategyPAU.s.sol:DeployProxyERC4626FillStrategyPAUMainnet --rpc-url mainnet --account GROVE_MAINNET_DEPLOYER --broadcast --verify
+# Either in .env (auto-loaded by forge) or inline: `STRATEGY_ADDRESS=0x... DEPLOYER_ADDRESS=0x... make verify-proxy-erc4626-fill-strategy-mainnet`.
+verify-proxy-erc4626-fill-strategy-mainnet:
+	forge script script/VerifyProxyERC4626FillStrategy.s.sol:VerifyProxyERC4626FillStrategyMainnet --rpc-url mainnet
 
 # Before running, set STRATEGY_ADDRESS to the address logged by the deploy step
 # and DEPLOYER_ADDRESS to the account that broadcast it.
-# Either in .env (auto-loaded by forge) or inline: `STRATEGY_ADDRESS=0x... DEPLOYER_ADDRESS=0x... make verify-proxy-erc4626-fill-strategy-pau-mainnet`.
-verify-proxy-erc4626-fill-strategy-pau-mainnet:
-	forge script script/VerifyProxyERC4626FillStrategyPAU.s.sol:VerifyProxyERC4626FillStrategyPAUMainnet --rpc-url mainnet
+# Either in .env (auto-loaded by forge) or inline: `STRATEGY_ADDRESS=0x... DEPLOYER_ADDRESS=0x... make verify-proxy-erc4626-fill-strategy-base`.
+verify-proxy-erc4626-fill-strategy-base:
+	forge script script/VerifyProxyERC4626FillStrategy.s.sol:VerifyProxyERC4626FillStrategyBase --rpc-url base

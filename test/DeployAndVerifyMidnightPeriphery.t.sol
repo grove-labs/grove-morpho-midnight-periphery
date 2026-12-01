@@ -4,10 +4,8 @@ pragma solidity ^0.8.34;
 import { Ethereum } from "grove-address-registry/Ethereum.sol";
 
 import { MidnightRatifier }         from "../src/ratifiers/MidnightRatifier.sol";
-import { ProxyBasicFillStrategy }      from "../src/strategies/ProxyBasicFillStrategy.sol";
-import { ProxyERC4626FillStrategyALM } from "../src/strategies/ProxyERC4626FillStrategyALM.sol";
-import { ProxyERC4626FillStrategyPAU } from "../src/strategies/ProxyERC4626FillStrategyPAU.sol";
-import { MidnightControllerChecks }    from "../deploy/MidnightControllerChecks.sol";
+import { ProxyBasicFillStrategy }   from "../src/strategies/ProxyBasicFillStrategy.sol";
+import { MidnightControllerChecks } from "../deploy/MidnightControllerChecks.sol";
 
 import {
     DeployMidnightRatifierBase,
@@ -20,13 +18,10 @@ import {
     DeployProxyBasicFillStrategyCustom
 } from "../script/DeployProxyBasicFillStrategy.s.sol";
 import {
-    DeployProxyERC4626FillStrategyALMBase,
-    DeployProxyERC4626FillStrategyALMCustom
-} from "../script/DeployProxyERC4626FillStrategyALM.s.sol";
-import {
-    DeployProxyERC4626FillStrategyPAUMainnet,
-    DeployProxyERC4626FillStrategyPAUCustom
-} from "../script/DeployProxyERC4626FillStrategyPAU.s.sol";
+    DeployProxyERC4626FillStrategyBase,
+    DeployProxyERC4626FillStrategyMainnet,
+    DeployProxyERC4626FillStrategyCustom
+} from "../script/DeployProxyERC4626FillStrategy.s.sol";
 import {
     VerifyMidnightRatifierBase,
     VerifyMidnightRatifierMainnet,
@@ -38,13 +33,10 @@ import {
     VerifyProxyBasicFillStrategyCustom
 } from "../script/VerifyProxyBasicFillStrategy.s.sol";
 import {
-    VerifyProxyERC4626FillStrategyALMBase,
-    VerifyProxyERC4626FillStrategyALMCustom
-} from "../script/VerifyProxyERC4626FillStrategyALM.s.sol";
-import {
-    VerifyProxyERC4626FillStrategyPAUMainnet,
-    VerifyProxyERC4626FillStrategyPAUCustom
-} from "../script/VerifyProxyERC4626FillStrategyPAU.s.sol";
+    VerifyProxyERC4626FillStrategyBase,
+    VerifyProxyERC4626FillStrategyMainnet,
+    VerifyProxyERC4626FillStrategyCustom
+} from "../script/VerifyProxyERC4626FillStrategy.s.sol";
 
 import { MakerControllerMocks } from "./utils/MakerControllerMocks.sol";
 
@@ -172,8 +164,8 @@ contract DeployAndVerifyMidnightPeripheryEnvTest is DeployAndVerifyMidnightPerip
         new VerifyMidnightRatifierBase().run();
         new VerifyProxyBasicFillStrategyBase().run();
 
-        _setStrategy(address(new DeployProxyERC4626FillStrategyALMBase().run()));
-        new VerifyProxyERC4626FillStrategyALMBase().run();
+        _setStrategy(address(new DeployProxyERC4626FillStrategyBase().run()));
+        new VerifyProxyERC4626FillStrategyBase().run();
 
         vm.createSelectFork("mainnet");
         _mockMainnetMakerController();
@@ -183,19 +175,25 @@ contract DeployAndVerifyMidnightPeripheryEnvTest is DeployAndVerifyMidnightPerip
         new VerifyMidnightRatifierMainnet().run();
         new VerifyProxyBasicFillStrategyMainnet().run();
 
-        _setStrategy(address(new DeployProxyERC4626FillStrategyPAUMainnet().run()));
-        new VerifyProxyERC4626FillStrategyPAUMainnet().run();
+        _setStrategy(address(new DeployProxyERC4626FillStrategyMainnet().run()));
+        new VerifyProxyERC4626FillStrategyMainnet().run();
 
         _setAddresses(new DeployMidnightRatifierCustom().run(), new DeployProxyBasicFillStrategyCustom().run());
 
         new VerifyMidnightRatifierCustom().run();
         new VerifyProxyBasicFillStrategyCustom().run();
 
-        _setStrategy(address(new DeployProxyERC4626FillStrategyALMCustom().run()));
-        new VerifyProxyERC4626FillStrategyALMCustom().run();
+        vm.setEnv("MIDNIGHT_HOST",  "ALM");
+        vm.setEnv("MIDNIGHT_AGENT", vm.toString(address(0)));
 
-        _setStrategy(address(new DeployProxyERC4626FillStrategyPAUCustom().run()));
-        new VerifyProxyERC4626FillStrategyPAUCustom().run();
+        _setStrategy(address(new DeployProxyERC4626FillStrategyCustom().run()));
+        new VerifyProxyERC4626FillStrategyCustom().run();
+
+        vm.setEnv("MIDNIGHT_HOST",  "PAU");
+        vm.setEnv("MIDNIGHT_AGENT", vm.toString(AGENT));
+
+        _setStrategy(address(new DeployProxyERC4626FillStrategyCustom().run()));
+        new VerifyProxyERC4626FillStrategyCustom().run();
     }
 
     function _setAddresses(MidnightRatifier ratifier, ProxyBasicFillStrategy strategy) internal {

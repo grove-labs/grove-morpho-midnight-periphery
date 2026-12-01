@@ -24,13 +24,13 @@ trades. Both Grove controllers use them: the ALM `ForeignController` and the dia
   strategy's whole proceeds back into the vault after it. Both move the vault position only
   through the controller's own ERC4626 functions, so the controller's ERC4626 rate limits, shared
   with human operators, and its exchange rate checks apply. The ALM variant calls
-  `withdrawERC4626` and `depositERC4626` on the `ForeignController` and holds its `RELAYER` role. The PAU variant
-  calls `erc4626_withdraw` and `erc4626_deposit` on the diamond through an administered agent
-  that holds `ALLOCATOR_ROLE`, and the strategy is that agent's actor. Each bounds the vault call
-  by the vault's own preview (`maxSharesIn` and `minSharesOut`) and reverts the whole fill if
-  the vault or the controller refuses. Its `DEFAULT_ADMIN_ROLE` holder maps each market to a vault
-  whose asset is the market's loan token with `setVault`; a fill on a market with no vault
-  reverts with `VaultNotSet`.
+  `withdrawERC4626` and `depositERC4626` on the `ForeignController` and holds its `RELAYER`
+  role. The PAU variant calls `erc4626_withdraw` and `erc4626_deposit` on the diamond through an
+  administered agent that holds `ALLOCATOR_ROLE`, and the strategy is that agent's actor. Each
+  bounds the vault call by the vault's own preview (`maxSharesIn` and `minSharesOut`) and reverts
+  the whole fill if the vault or the controller refuses. Its `DEFAULT_ADMIN_ROLE` holder maps
+  each market to a vault whose asset is the market's loan token with `setVault`; a fill on a
+  market with no vault reverts with `VaultNotSet`.
 - **`MidnightTakeBufferStrategy`** sits between the proxy and Midnight on taker trades, so the
   controller measures what Midnight moved on the buffer's balance rather than the proxy's.
   `approve(token)` grants the proxy and Midnight a standing allowance, `onBuy` consents to any buy
@@ -382,8 +382,9 @@ ratifier and strategy must name the same `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` 
    `make verify-proxy-erc4626-fill-strategy-pau-mainnet`. It checks the immutables, the agent
    included on PAU, that the admin is the only member of `DEFAULT_ADMIN_ROLE`, that
    `DEPLOYER_ADDRESS` is not zero and holds no role, the controller and the runtime code as for
-   the basic strategy. A custom deployment uses the matching `...Custom` verify. For the take buffer, set `BUFFER_ADDRESS`, keep
-   `BUFFER_MIDNIGHT` and `BUFFER_PROXY` set to the deployed values, and run
+   the basic strategy. A custom deployment uses the matching `...Custom` verify. For the take
+   buffer, set `BUFFER_ADDRESS`, keep `BUFFER_MIDNIGHT` and `BUFFER_PROXY` set to the deployed
+   values, and run
    `make verify-midnight-take-buffer-strategy-<base|mainnet>`; it checks `midnight()`, `proxy()`
    and the runtime code. Before the spell authorizes the ratifier, scan its deployed
    runtime for the opcodes both hosts forbid (`CALL`, `CALLCODE`, `DELEGATECALL`, `CREATE`,

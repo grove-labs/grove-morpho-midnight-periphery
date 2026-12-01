@@ -28,8 +28,14 @@ import { Market, Offer } from "../../../src/midnight/MidnightTypes.sol";
 
 import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
 
+import { ProxyERC4626FillStrategyPAU } from "../../../src/strategies/ProxyERC4626FillStrategyPAU.sol";
+
+import { MockAdministeredAgent } from "../../mocks/MockAdministeredAgent.sol";
+
 import { ControllerCallbackScenarios } from "./ControllerCallbackScenarios.sol";
 import { ControllerFeeScenarios }      from "./ControllerFeeScenarios.sol";
+
+import { ControllerERC4626StrategyScenarios } from "./ControllerERC4626StrategyScenarios.sol";
 import { ControllerIntegrationBase }   from "./ControllerIntegrationBase.sol";
 import { ControllerKeyScenarios }    from "./ControllerKeyScenarios.sol";
 import { ControllerMakerScenarios }  from "./ControllerMakerScenarios.sol";
@@ -413,6 +419,92 @@ contract DiamondPauMidnightFacetIntegrationTest is
             lender,
             abi.encodeWithSelector(MidnightRatifier.RatifierFrozen.selector)
         );
+    }
+
+}
+
+contract DiamondPauERC4626StrategyTest is
+    DiamondPauMidnightFacetHost,
+    ControllerERC4626StrategyScenarios
+{
+
+    MockAdministeredAgent internal agent;
+
+    function setUp()
+        public override(ControllerIntegrationBase, ControllerERC4626StrategyScenarios)
+    {
+        super.setUp();
+    }
+
+    function _deployVaultStrategy() internal override returns (address strategy_) {
+        agent = new MockAdministeredAgent(admin);
+
+        strategy_ = address(new ProxyERC4626FillStrategyPAU(
+            admin, midnight, proxy, controller, address(agent)
+        ));
+
+        vm.startPrank(admin);
+        IAccessControls(accessControls).grantRole(ALLOCATOR_ROLE, address(agent));
+        agent.setActor(strategy_, true);
+        vm.stopPrank();
+    }
+
+    function _setVaultMaxExchangeRate(address vault_, uint256 shares, uint256 assets)
+        internal override
+    {
+        vm.prank(admin);
+        IERC4626Controller(controller).erc4626_setMaxExchangeRate(vault_, shares, assets);
+    }
+
+    function _vaultDepositKey(address vault_) internal view override returns (bytes32) {
+        return IERC4626Controller(controller).erc4626_getDepositRateLimitKey(
+            vault_, address(loanToken)
+        );
+    }
+
+    function _vaultWithdrawKey(address vault_) internal view override returns (bytes32) {
+        return IERC4626Controller(controller).erc4626_getWithdrawRateLimitKey(vault_);
+    }
+
+    function _relayerVaultDeposit(address vault_, uint256 amount) internal override {
+        vm.prank(relayer);
+        IERC4626Controller(controller).erc4626_deposit(vault_, amount, 0);
+    }
+
+    function _relayerVaultWithdraw(address vault_, uint256 amount) internal override {
+        vm.prank(relayer);
+        IERC4626Controller(controller).erc4626_withdraw(vault_, amount, type(uint256).max);
+    }
+
+    function _revokeVaultOperator() internal override returns (bytes memory) {
+        vm.prank(admin);
+        agent.setActor(vaultStrategy, false);
+
+        return abi.encodeWithSelector(MockAdministeredAgent.NotActor.selector);
+    }
+
+    function _vaultErr(string memory reason) internal pure override returns (bytes memory) {
+        return bytes(string.concat("ERC4626Facet/", reason));
+    }
+
+    function _withdrawRestoresDepositLimit() internal pure override returns (bool) {
+        return true;
+    }
+
+    function test_vault_agentWithoutAllocatorRoleStopsFills() external {
+        _vaultBuy(2 * FILL_UNITS);
+
+        vm.prank(admin);
+        IAccessControl(accessControls).revokeRole(ALLOCATOR_ROLE, address(agent));
+
+        bytes memory err = abi.encodeWithSelector(
+            IAccessControl.AccessControlUnauthorizedAccount.selector, address(agent), ALLOCATOR_ROLE
+        );
+
+        _expectTakeRevert(_vaultBuyOffer(),  FILL_UNITS, borrower, err);
+        _expectTakeRevert(_vaultSellOffer(), FILL_UNITS, lender,   err);
+
+        assertEq(_credit(proxy), 2 * FILL_UNITS);
     }
 
 }

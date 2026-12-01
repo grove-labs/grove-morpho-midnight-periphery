@@ -32,9 +32,8 @@ trades. Both Grove controllers use them: the ALM `ForeignController` and the dia
   controller type without an agent (`ZeroAgent`) and the ALM controller type with one
   (`AgentNotZero`). It bounds the vault call by the vault's own preview (`maxSharesIn` and
   `minSharesOut`) and reverts the whole fill if the vault or the controller refuses. Its
-  `DEFAULT_ADMIN_ROLE` holder maps each market to a vault
-  whose asset is the market's loan token with `setVault`; a fill on a market with no vault
-  reverts with `VaultNotSet`.
+  `DEFAULT_ADMIN_ROLE` holder maps each market to a vault whose asset is the market's loan token
+  with `setVault`; a fill on a market with no vault reverts with `VaultNotSet`.
 - **`MidnightTakeBufferStrategy`** sits between the proxy and Midnight on taker trades, so the
   controller measures what Midnight moved on the buffer's balance rather than the proxy's.
   `approve(token)` grants the proxy and Midnight a standing allowance, `onBuy` consents to any buy
@@ -386,8 +385,8 @@ ratifier and strategy must name the same `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` 
    the immutables, `controllerType` and `agent` included, that the admin is the only member of
    `DEFAULT_ADMIN_ROLE`, that `DEPLOYER_ADDRESS` is not zero and holds no role, the controller
    and the runtime code as for the basic strategy. A custom deployment uses the matching
-   `...Custom` verify. For the take buffer, set `BUFFER_ADDRESS`, keep
-   `BUFFER_MIDNIGHT` and `BUFFER_PROXY` set to the deployed values, and run
+   `...Custom` verify. For the take buffer, set `BUFFER_ADDRESS`, keep `BUFFER_MIDNIGHT` and
+   `BUFFER_PROXY` set to the deployed values, and run
    `make verify-midnight-take-buffer-strategy-<base|mainnet>`; it checks `midnight()`, `proxy()`
    and the runtime code. Before the spell authorizes the ratifier, scan its deployed
    runtime for the opcodes both hosts forbid (`CALL`, `CALLCODE`, `DELEGATECALL`, `CREATE`,

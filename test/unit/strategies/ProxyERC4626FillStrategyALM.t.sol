@@ -3,7 +3,9 @@ pragma solidity ^0.8.34;
 
 import { IALMController } from "../../../src/interfaces/IALMController.sol";
 
-import { ProxyERC4626FillStrategyALM } from "../../../src/strategies/ProxyERC4626FillStrategyALM.sol";
+import { IPAUController } from "../../../src/interfaces/IPAUController.sol";
+
+import { ProxyERC4626FillStrategy } from "../../../src/strategies/ProxyERC4626FillStrategy.sol";
 
 import { ProxyERC4626FillStrategyTests } from "./ProxyERC4626FillStrategyTestBase.sol";
 
@@ -17,7 +19,9 @@ contract ProxyERC4626FillStrategyALMTest is ProxyERC4626FillStrategyTests {
     )
         internal override returns (address)
     {
-        return address(new ProxyERC4626FillStrategyALM(admin_, midnight_, proxy_, controller_));
+        return address(new ProxyERC4626FillStrategy(
+            admin_, midnight_, proxy_, controller_, ProxyERC4626FillStrategy.Host.ALM, address(0)
+        ));
     }
 
     function _hostOperator() internal view override returns (address) {
@@ -34,6 +38,59 @@ contract ProxyERC4626FillStrategyALMTest is ProxyERC4626FillStrategyTests {
         internal pure override returns (bytes memory)
     {
         return abi.encodeCall(IALMController.depositERC4626, (vault_, amount, minSharesOut));
+    }
+
+    function test_constructor_host() external view {
+        assertEq(uint8(ProxyERC4626FillStrategy(strategy).host()), uint8(ProxyERC4626FillStrategy.Host.ALM));
+        assertEq(ProxyERC4626FillStrategy(strategy).agent(),       address(0));
+    }
+
+    function test_constructor_agentNotZero() external {
+        vm.expectRevert(ProxyERC4626FillStrategy.AgentNotZero.selector);
+        new ProxyERC4626FillStrategy(
+            admin, address(midnight), proxy, address(controller), ProxyERC4626FillStrategy.Host.ALM, attacker
+        );
+    }
+
+    function test_constructor_invalidHost() external {
+        bytes memory initCode = bytes.concat(
+            type(ProxyERC4626FillStrategy).creationCode,
+            abi.encode(admin, address(midnight), proxy, address(controller), uint256(2), address(0))
+        );
+
+        address deployed;
+
+        assembly ("memory-safe") {
+            deployed := create(0, add(initCode, 0x20), mload(initCode))
+        }
+
+        assertEq(deployed, address(0));
+    }
+
+    function test_onBuy_routesToTheALMCall() external {
+        uint256 assets = _honestAssets(FILL_UNITS);
+
+        vm.expectCall(
+            address(controller), abi.encodeWithSelector(IALMController.withdrawERC4626.selector), 1
+        );
+        vm.expectCall(
+            address(controller), abi.encodeWithSelector(IPAUController.erc4626_withdraw.selector), 0
+        );
+
+        _onBuy(assets, FILL_UNITS);
+    }
+
+    function test_onSell_routesToTheALMCall() external {
+        uint256 assets = _honestSellAssets(FILL_UNITS, 0);
+
+        vm.expectCall(
+            address(controller), abi.encodeWithSelector(IALMController.depositERC4626.selector), 1
+        );
+        vm.expectCall(
+            address(controller), abi.encodeWithSelector(IPAUController.erc4626_deposit.selector), 0
+        );
+
+        _onSell(assets, FILL_UNITS, 0);
     }
 
     function test_onBuy_strategyNotRelayer() external {

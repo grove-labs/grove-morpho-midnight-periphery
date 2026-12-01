@@ -11,7 +11,7 @@ import { Offer } from "../../../src/midnight/MidnightTypes.sol";
 
 import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
 
-import { ProxyERC4626FillStrategyALM } from "../../../src/strategies/ProxyERC4626FillStrategyALM.sol";
+import { ProxyERC4626FillStrategy } from "../../../src/strategies/ProxyERC4626FillStrategy.sol";
 
 import { ControllerIntegrationBase } from "./ControllerIntegrationBase.sol";
 
@@ -272,7 +272,7 @@ abstract contract ControllerERC4626StrategyScenarios is ControllerIntegrationBas
         vm.prank(admin);
         IVaultStrategyLike(vaultStrategy).setVault(_marketId(), address(0));
 
-        bytes memory err = abi.encodeWithSelector(ProxyERC4626FillStrategyALM.VaultNotSet.selector);
+        bytes memory err = abi.encodeWithSelector(ProxyERC4626FillStrategy.VaultNotSet.selector);
 
         _expectTakeRevert(_vaultBuyOffer(),  FILL_UNITS, borrower, err);
         _expectTakeRevert(_vaultSellOffer(), FILL_UNITS, lender,   err);

@@ -2,9 +2,10 @@
 pragma solidity ^0.8.34;
 
 import { IAdministeredAgent } from "../../../src/interfaces/IAdministeredAgent.sol";
+import { IALMController }     from "../../../src/interfaces/IALMController.sol";
 import { IPAUController }     from "../../../src/interfaces/IPAUController.sol";
 
-import { ProxyERC4626FillStrategyPAU } from "../../../src/strategies/ProxyERC4626FillStrategyPAU.sol";
+import { ProxyERC4626FillStrategy } from "../../../src/strategies/ProxyERC4626FillStrategy.sol";
 
 import { MockAdministeredAgent } from "../../mocks/MockAdministeredAgent.sol";
 
@@ -26,8 +27,8 @@ contract ProxyERC4626FillStrategyPAUTest is ProxyERC4626FillStrategyTests {
     )
         internal override returns (address)
     {
-        return address(new ProxyERC4626FillStrategyPAU(
-            admin_, midnight_, proxy_, controller_, address(agent)
+        return address(new ProxyERC4626FillStrategy(
+            admin_, midnight_, proxy_, controller_, ProxyERC4626FillStrategy.Host.PAU, address(agent)
         ));
     }
 
@@ -63,14 +64,50 @@ contract ProxyERC4626FillStrategyPAUTest is ProxyERC4626FillStrategyTests {
     }
 
     function test_constructor_agent() external view {
-        assertEq(ProxyERC4626FillStrategyPAU(strategy).agent(), address(agent));
+        assertEq(ProxyERC4626FillStrategy(strategy).agent(), address(agent));
     }
 
     function test_constructor_zeroAgent() external {
-        vm.expectRevert(ProxyERC4626FillStrategyPAU.ZeroAgent.selector);
-        new ProxyERC4626FillStrategyPAU(
-            admin, address(midnight), proxy, address(controller), address(0)
+        vm.expectRevert(ProxyERC4626FillStrategy.ZeroAgent.selector);
+        new ProxyERC4626FillStrategy(
+            admin, address(midnight), proxy, address(controller), ProxyERC4626FillStrategy.Host.PAU, address(0)
         );
+    }
+
+    function test_constructor_host() external view {
+        assertEq(uint8(ProxyERC4626FillStrategy(strategy).host()), uint8(ProxyERC4626FillStrategy.Host.PAU));
+    }
+
+    function test_onBuy_routesToThePAUCall() external {
+        uint256 assets = _honestAssets(FILL_UNITS);
+
+        vm.expectCall(
+            address(controller), abi.encodeWithSelector(IPAUController.erc4626_withdraw.selector), 1
+        );
+        vm.expectCall(
+            address(controller), abi.encodeWithSelector(IALMController.withdrawERC4626.selector), 0
+        );
+        vm.expectCall(
+            address(agent), abi.encodeWithSelector(IAdministeredAgent.call.selector), 1
+        );
+
+        _onBuy(assets, FILL_UNITS);
+    }
+
+    function test_onSell_routesToThePAUCall() external {
+        uint256 assets = _honestSellAssets(FILL_UNITS, 0);
+
+        vm.expectCall(
+            address(controller), abi.encodeWithSelector(IPAUController.erc4626_deposit.selector), 1
+        );
+        vm.expectCall(
+            address(controller), abi.encodeWithSelector(IALMController.depositERC4626.selector), 0
+        );
+        vm.expectCall(
+            address(agent), abi.encodeWithSelector(IAdministeredAgent.call.selector), 1
+        );
+
+        _onSell(assets, FILL_UNITS, 0);
     }
 
     function test_onBuy_strategyNotActor() external {

@@ -28,8 +28,8 @@ import { MidnightIdLib } from "../../src/midnight/MidnightIdLib.sol";
 
 import { MidnightRatifier } from "../../src/ratifiers/MidnightRatifier.sol";
 
-import { MidnightTakeBufferStrategy }  from "../../src/strategies/MidnightTakeBufferStrategy.sol";
-import { ProxyERC4626FillStrategyALM } from "../../src/strategies/ProxyERC4626FillStrategyALM.sol";
+import { MidnightTakeBufferStrategy } from "../../src/strategies/MidnightTakeBufferStrategy.sol";
+import { ProxyERC4626FillStrategy }   from "../../src/strategies/ProxyERC4626FillStrategy.sol";
 
 import { ReentrantToken } from "../mocks/ReentrantToken.sol";
 
@@ -82,8 +82,8 @@ contract BaseERC4626FillStrategyForkTest is Test {
 
     address internal controller;
 
-    ProxyERC4626FillStrategyALM internal strategy;
-    MidnightRatifier            internal ratifier;
+    ProxyERC4626FillStrategy internal strategy;
+    MidnightRatifier         internal ratifier;
 
     ReentrantToken internal collateralToken;
     Oracle         internal oracle;
@@ -113,7 +113,9 @@ contract BaseERC4626FillStrategyForkTest is Test {
             MIDNIGHT
         ));
 
-        strategy = new ProxyERC4626FillStrategyALM(EXECUTOR, MIDNIGHT, PROXY, controller);
+        strategy = new ProxyERC4626FillStrategy(
+            EXECUTOR, MIDNIGHT, PROXY, controller, ProxyERC4626FillStrategy.Host.ALM, address(0)
+        );
         ratifier = new MidnightRatifier(
             EXECUTOR, MIDNIGHT, PROXY, controller, vm.addr(quoterKey), MAX_OFFER_WINDOW
         );

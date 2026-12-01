@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 pragma solidity ^0.8.34;
 
-import { ProxyERC4626FillStrategyPAU } from "../../src/strategies/ProxyERC4626FillStrategyPAU.sol";
+import { ProxyERC4626FillStrategy } from "../../src/strategies/ProxyERC4626FillStrategy.sol";
 
 import { MockAdministeredAgent } from "../mocks/MockAdministeredAgent.sol";
 
@@ -16,8 +16,8 @@ contract ProxyERC4626FillStrategyPAUConformanceTest is ERC4626StrategyConformanc
     {
         agent = new MockAdministeredAgent(address(this));
 
-        strategy_ = address(new ProxyERC4626FillStrategyPAU(
-            address(this), midnight_, proxy_, controller_, address(agent)
+        strategy_ = address(new ProxyERC4626FillStrategy(
+            address(this), midnight_, proxy_, controller_, ProxyERC4626FillStrategy.Host.PAU, address(agent)
         ));
 
         agent.setActor(strategy_, true);

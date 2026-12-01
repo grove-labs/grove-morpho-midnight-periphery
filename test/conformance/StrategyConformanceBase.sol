@@ -46,9 +46,8 @@ interface IStrategyCallbacks {
 ///         strategy names the exact errors its guards revert with, and lists any extra tokens and
 ///         spenders it touches so the residual checks cover them. The caller and party guards must
 ///         also hold on dust callbacks.
-/// @dev    Covers pass-through strategies. Strategies holding an operator role source liquidity
-///         through host venues this stand-in does not implement; a variant backed by the real
-///         hosts is future work, and until then such strategies also need host fork tests.
+/// @dev    Strategies that source liquidity through host venues supply a stand-in controller that
+///         also serves those venues, and count the proxy's position there as proxy assets.
 abstract contract StrategyConformanceBase is Test {
 
     uint256 internal constant MAX_ASSETS = 1e30;
@@ -72,6 +71,14 @@ abstract contract StrategyConformanceBase is Test {
 
     function _receiverNotStrategyError() internal view virtual returns (bytes memory);
 
+    function _deployController() internal virtual returns (ConformanceController) {
+        return new ConformanceController(IERC20(address(loanToken)), proxy);
+    }
+
+    function _proxyAssets() internal view virtual returns (uint256) {
+        return loanToken.balanceOf(proxy);
+    }
+
     function _tokens() internal view virtual returns (address[] memory tokens) {
         tokens = new address[](1);
         tokens[0] = address(loanToken);
@@ -86,7 +93,7 @@ abstract contract StrategyConformanceBase is Test {
 
     function setUp() public virtual {
         loanToken  = new ReentrantToken();
-        controller = new ConformanceController(IERC20(address(loanToken)), proxy);
+        controller = _deployController();
 
         strategy = _deployStrategy(midnight, proxy, address(controller));
 
@@ -306,7 +313,7 @@ abstract contract StrategyConformanceBase is Test {
 
         _settleBuy(assets);
 
-        assertEq(loanToken.balanceOf(proxy),    MAX_ASSETS - assets);
+        assertEq(_proxyAssets(),                MAX_ASSETS - assets);
         assertEq(loanToken.balanceOf(midnight), assets);
 
         _assertNothingLeft();
@@ -330,7 +337,7 @@ abstract contract StrategyConformanceBase is Test {
         vm.prank(midnight);
         assertEq(_onSell(assets, units, fee, proxy, strategy, data), CALLBACK_SUCCESS);
 
-        assertEq(loanToken.balanceOf(proxy), MAX_ASSETS + assets);
+        assertEq(_proxyAssets(), MAX_ASSETS + assets);
 
         _assertNothingLeft();
     }
@@ -343,7 +350,7 @@ abstract contract StrategyConformanceBase is Test {
 
         _settleBuy(1);
 
-        assertEq(loanToken.balanceOf(proxy), MAX_ASSETS - 1);
+        assertEq(_proxyAssets(), MAX_ASSETS - 1);
 
         _assertNothingLeft();
     }
@@ -356,7 +363,7 @@ abstract contract StrategyConformanceBase is Test {
         vm.prank(midnight);
         assertEq(_onSell(1, 1, 0, proxy, strategy, ""), CALLBACK_SUCCESS);
 
-        assertEq(loanToken.balanceOf(proxy), MAX_ASSETS + 1);
+        assertEq(_proxyAssets(), MAX_ASSETS + 1);
 
         _assertNothingLeft();
     }

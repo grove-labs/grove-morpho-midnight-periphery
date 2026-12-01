@@ -29,7 +29,7 @@ interface IMidnightLike {
 // floor reads only the reported fee.
 contract MockMidnightController is IMidnightController, ReentrancyGuard {
 
-    Vm private constant VM = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
+    Vm internal constant VM = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
 
     struct MarketConfig {
         uint16  maxBuyTick;

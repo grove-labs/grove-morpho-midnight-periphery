@@ -24,7 +24,7 @@ contract ProxyERC4626FillStrategyALMTest is ProxyERC4626FillStrategyTests {
         ));
     }
 
-    function _hostOperator() internal view override returns (address) {
+    function _controllerOperator() internal view override returns (address) {
         return strategy;
     }
 
@@ -100,7 +100,7 @@ contract ProxyERC4626FillStrategyALMTest is ProxyERC4626FillStrategyTests {
 
         _expectNoFundFill();
 
-        vm.expectRevert("MockERC4626Host/not-operator");
+        vm.expectRevert("MockERC4626Controller/not-operator");
         _onBuy(assets, FILL_UNITS);
     }
 
@@ -112,7 +112,7 @@ contract ProxyERC4626FillStrategyALMTest is ProxyERC4626FillStrategyTests {
         _pay(assets);
 
 
-        vm.expectRevert("MockERC4626Host/not-operator");
+        vm.expectRevert("MockERC4626Controller/not-operator");
 
         _onSellPaid(assets, FILL_UNITS, 0);
     }

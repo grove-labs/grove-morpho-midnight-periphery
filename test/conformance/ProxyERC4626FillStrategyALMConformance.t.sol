@@ -15,7 +15,7 @@ contract ProxyERC4626FillStrategyALMConformanceTest is ERC4626StrategyConformanc
         ));
     }
 
-    function _hostOperator() internal view override returns (address) {
+    function _controllerOperator() internal view override returns (address) {
         return strategy;
     }
 

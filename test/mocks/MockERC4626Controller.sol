@@ -8,9 +8,9 @@ import { IERC4626 } from "../../lib/openzeppelin-contracts/contracts/interfaces/
 import { MockMidnightController } from "./MockMidnightController.sol";
 import { MockRateLimits }         from "./MockRateLimits.sol";
 
-// Adds both hosts' ERC4626 operator functions: the vault moves the proxy's position (a prank stands
-// in for the proxy call), withdraw meters the assets received and deposit the amount sent.
-contract MockERC4626Host is MockMidnightController {
+// Adds both controllers' ERC4626 operator functions: the vault moves the proxy's position (a prank
+// stands in for the proxy call), withdraw meters the assets received and deposit the amount sent.
+contract MockERC4626Controller is MockMidnightController {
 
     bytes32 public constant LIMIT_4626_DEPOSIT  = keccak256("LIMIT_4626_DEPOSIT");
     bytes32 public constant LIMIT_4626_WITHDRAW = keccak256("LIMIT_4626_WITHDRAW");
@@ -60,7 +60,7 @@ contract MockERC4626Host is MockMidnightController {
     function _deposit(address token, uint256 amount, uint256 minSharesOut)
         internal nonReentrant returns (uint256 shares)
     {
-        require(isOperator[msg.sender], "MockERC4626Host/not-operator");
+        require(isOperator[msg.sender], "MockERC4626Controller/not-operator");
 
         rateLimits.decrease(getDepositRateLimitKey(token), amount);
 
@@ -75,13 +75,13 @@ contract MockERC4626Host is MockMidnightController {
 
         shares = IERC20(token).balanceOf(proxy) - startingShares;
 
-        require(shares >= minSharesOut, "MockERC4626Host/min-shares-out-not-met");
+        require(shares >= minSharesOut, "MockERC4626Controller/min-shares-out-not-met");
     }
 
     function _withdraw(address token, uint256 amount, uint256 maxSharesIn)
         internal nonReentrant returns (uint256 shares)
     {
-        require(isOperator[msg.sender], "MockERC4626Host/not-operator");
+        require(isOperator[msg.sender], "MockERC4626Controller/not-operator");
 
         IERC20 asset = IERC20(IERC4626(token).asset());
 
@@ -93,7 +93,7 @@ contract MockERC4626Host is MockMidnightController {
 
         shares = startingShares - IERC20(token).balanceOf(proxy);
 
-        require(shares <= maxSharesIn, "MockERC4626Host/shares-burned-too-high");
+        require(shares <= maxSharesIn, "MockERC4626Controller/shares-burned-too-high");
 
         rateLimits.decrease(getWithdrawRateLimitKey(token), asset.balanceOf(proxy) - startingAssets);
     }

@@ -22,7 +22,7 @@ interface IVaultStrategyLike {
 }
 
 // The proxy keeps its whole loan token balance in the vault, so every buy has to withdraw it
-// through the host and every sell deposits through the host, under the relayer's ERC4626 limits.
+// through the controller and every sell deposits through it, under the relayer's ERC4626 limits.
 abstract contract ControllerERC4626StrategyScenarios is ControllerIntegrationBase {
 
     ERC4626Mock internal vault;
@@ -30,10 +30,10 @@ abstract contract ControllerERC4626StrategyScenarios is ControllerIntegrationBas
     address internal vaultStrategy;
 
     /**********************************************************************************************/
-    /*** Host hooks                                                                             ***/
+    /*** Controller hooks                                                                       ***/
     /**********************************************************************************************/
 
-    // Deploys the host's ERC4626 strategy and gives it, or its agent, the host's operator role.
+    // Deploys the ERC4626 strategy and gives it, or its agent, the controller's operator role.
     function _deployVaultStrategy() internal virtual returns (address);
 
     function _setVaultMaxExchangeRate(address vault_, uint256 shares, uint256 assets)
@@ -47,7 +47,7 @@ abstract contract ControllerERC4626StrategyScenarios is ControllerIntegrationBas
 
     function _relayerVaultWithdraw(address vault_, uint256 amount) internal virtual;
 
-    // Removes the strategy's path to the host's ERC4626 functions and returns the revert it causes.
+    // Removes the strategy's path to the controller's ERC4626 functions; returns the revert.
     function _revokeVaultOperator() internal virtual returns (bytes memory);
 
     function _vaultErr(string memory reason) internal pure virtual returns (bytes memory);
@@ -163,7 +163,7 @@ abstract contract ControllerERC4626StrategyScenarios is ControllerIntegrationBas
         _assertVaultStrategyEmpty();
     }
 
-    function test_vault_withdrawRestoresTheDepositLimitOnlyWhereTheHostDoes() external {
+    function test_vault_withdrawRestoresTheDepositLimitOnlyWhereTheControllerDoes() external {
         _vaultBuy(2 * FILL_UNITS);
 
         uint256 sellerAssets = _vaultSell(FILL_UNITS);

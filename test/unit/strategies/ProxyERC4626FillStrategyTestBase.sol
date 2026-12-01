@@ -29,7 +29,7 @@ import { MidnightIdLib } from "../../../src/midnight/MidnightIdLib.sol";
 
 import { MidnightBaseStrategy } from "../../../src/strategies/MidnightBaseStrategy.sol";
 
-import { MockERC4626Host }        from "../../mocks/MockERC4626Host.sol";
+import { MockERC4626Controller }  from "../../mocks/MockERC4626Controller.sol";
 import { MockMidnight }           from "../../mocks/MockMidnight.sol";
 import { MockMidnightController } from "../../mocks/MockMidnightController.sol";
 import { MockRateLimits }         from "../../mocks/MockRateLimits.sol";
@@ -59,8 +59,8 @@ interface IERC4626FillStrategy {
 
 }
 
-// The host-agnostic suite both ERC4626 fill strategies run against the same mock host. The proxy
-// starts with its whole balance in the vault, so every buy has to withdraw before it is funded.
+// The controller-agnostic suite both ERC4626 fill strategies run against one mock controller. The
+// proxy starts with its whole balance in the vault, so every buy withdraws before it is funded.
 abstract contract ProxyERC4626FillStrategyTestBase is Test {
 
     uint16 internal constant TICK_99        = 4384;
@@ -76,18 +76,18 @@ abstract contract ProxyERC4626FillStrategyTestBase is Test {
     address internal proxy    = makeAddr("proxy");
     address internal attacker = makeAddr("attacker");
 
-    MockMidnight    internal midnight;
-    ReentrantToken  internal loanToken;
-    MockRateLimits  internal rateLimits;
-    MockERC4626Host internal controller;
-    ERC4626Mock     internal vault;
+    MockMidnight          internal midnight;
+    ReentrantToken        internal loanToken;
+    MockRateLimits        internal rateLimits;
+    MockERC4626Controller internal controller;
+    ERC4626Mock           internal vault;
 
     address internal strategy;
 
     uint256 internal marketMaturity;
 
     /**********************************************************************************************/
-    /*** Host hooks                                                                             ***/
+    /*** Controller hooks                                                                       ***/
     /**********************************************************************************************/
 
     function _beforeDeploy() internal virtual {}
@@ -101,8 +101,8 @@ abstract contract ProxyERC4626FillStrategyTestBase is Test {
 
     function _afterDeploy() internal virtual {}
 
-    // The account the host sees as the caller of its ERC4626 functions.
-    function _hostOperator() internal view virtual returns (address);
+    // The account the controller sees as the caller of its ERC4626 functions.
+    function _controllerOperator() internal view virtual returns (address);
 
     function _withdrawCall(address vault_, uint256 amount, uint256 maxSharesIn)
         internal pure virtual returns (bytes memory);
@@ -110,9 +110,9 @@ abstract contract ProxyERC4626FillStrategyTestBase is Test {
     function _depositCall(address vault_, uint256 amount, uint256 minSharesOut)
         internal pure virtual returns (bytes memory);
 
-    // The calls the strategy makes for one host call, `count` times.
-    function _expectHostCall(bytes memory hostCall, uint64 count) internal virtual {
-        vm.expectCall(address(controller), hostCall, count);
+    // The calls the strategy makes for one controller call, `count` times.
+    function _expectControllerCall(bytes memory controllerCall, uint64 count) internal virtual {
+        vm.expectCall(address(controller), controllerCall, count);
     }
 
     /**********************************************************************************************/
@@ -123,7 +123,7 @@ abstract contract ProxyERC4626FillStrategyTestBase is Test {
         midnight   = new MockMidnight();
         loanToken  = new ReentrantToken();
         rateLimits = new MockRateLimits();
-        controller = new MockERC4626Host(proxy, address(midnight), rateLimits);
+        controller = new MockERC4626Controller(proxy, address(midnight), rateLimits);
         vault      = new ERC4626Mock(address(loanToken));
 
         marketMaturity = block.timestamp + 180 days;
@@ -136,7 +136,7 @@ abstract contract ProxyERC4626FillStrategyTestBase is Test {
 
         _afterDeploy();
 
-        controller.setOperator(_hostOperator(), true);
+        controller.setOperator(_controllerOperator(), true);
 
         _setMarketConfig(_marketId());
 
@@ -473,7 +473,7 @@ abstract contract ProxyERC4626FillStrategyTests is ProxyERC4626FillStrategyTestB
     function test_onBuy() external {
         uint256 assets = _honestAssets(FILL_UNITS);
 
-        _expectHostCall(
+        _expectControllerCall(
             _withdrawCall(address(vault), assets, vault.previewWithdraw(assets)), 1
         );
         _expectFundFill(true, assets, FILL_UNITS, 0, 1);
@@ -530,7 +530,7 @@ abstract contract ProxyERC4626FillStrategyTests is ProxyERC4626FillStrategyTestB
 
         assertLt(shares, assets);
 
-        _expectHostCall(_withdrawCall(address(vault), assets, shares), 1);
+        _expectControllerCall(_withdrawCall(address(vault), assets, shares), 1);
 
         uint256 sharesBefore = _shares(proxy);
 
@@ -551,7 +551,7 @@ abstract contract ProxyERC4626FillStrategyTests is ProxyERC4626FillStrategyTestB
 
         _expectNoFundFill();
 
-        vm.expectRevert("MockERC4626Host/shares-burned-too-high");
+        vm.expectRevert("MockERC4626Controller/shares-burned-too-high");
         _onBuy(assets, FILL_UNITS);
     }
 
@@ -664,8 +664,8 @@ abstract contract ProxyERC4626FillStrategyTests is ProxyERC4626FillStrategyTestB
 
         uint256 assets = FILL_UNITS / 2;
 
-        _expectHostCall(_withdrawCall(address(vaultB), assets, assets), 1);
-        _expectHostCall(_withdrawCall(address(vault),  assets, assets), 0);
+        _expectControllerCall(_withdrawCall(address(vaultB), assets, assets), 1);
+        _expectControllerCall(_withdrawCall(address(vault),  assets, assets), 0);
 
         vm.prank(address(midnight));
         MidnightBaseStrategy(strategy).onBuy(
@@ -685,7 +685,7 @@ abstract contract ProxyERC4626FillStrategyTests is ProxyERC4626FillStrategyTestB
         uint256 assets = _honestSellAssets(FILL_UNITS, 0);
 
         _expectFundFill(false, assets, FILL_UNITS, 0, 1);
-        _expectHostCall(_depositCall(address(vault), assets, vault.previewDeposit(assets)), 1);
+        _expectControllerCall(_depositCall(address(vault), assets, vault.previewDeposit(assets)), 1);
 
         assertEq(_onSell(assets, FILL_UNITS, 0), CALLBACK_SUCCESS);
 
@@ -729,7 +729,7 @@ abstract contract ProxyERC4626FillStrategyTests is ProxyERC4626FillStrategyTestB
         _pay(donation);
 
         _expectFundFill(false, assets, FILL_UNITS, 0, 1);
-        _expectHostCall(_depositCall(address(vault), assets + donation, assets + donation), 1);
+        _expectControllerCall(_depositCall(address(vault), assets + donation, assets + donation), 1);
 
         assertEq(_onSell(assets, FILL_UNITS, 0), CALLBACK_SUCCESS);
 
@@ -749,7 +749,7 @@ abstract contract ProxyERC4626FillStrategyTests is ProxyERC4626FillStrategyTestB
 
         assertLt(shares, assets);
 
-        _expectHostCall(_depositCall(address(vault), assets, shares), 1);
+        _expectControllerCall(_depositCall(address(vault), assets, shares), 1);
 
         uint256 sharesBefore = _shares(proxy);
 
@@ -771,7 +771,7 @@ abstract contract ProxyERC4626FillStrategyTests is ProxyERC4626FillStrategyTestB
         _pay(assets);
 
 
-        vm.expectRevert("MockERC4626Host/min-shares-out-not-met");
+        vm.expectRevert("MockERC4626Controller/min-shares-out-not-met");
 
         _onSellPaid(assets, FILL_UNITS, 0);
     }
@@ -823,7 +823,7 @@ abstract contract ProxyERC4626FillStrategyTests is ProxyERC4626FillStrategyTestB
 
         _pay(assets - 1);
 
-        _expectHostCall(_depositCall(address(vault), assets - 1, assets - 1), 0);
+        _expectControllerCall(_depositCall(address(vault), assets - 1, assets - 1), 0);
 
         vm.expectRevert("MockMidnightController/proceeds-below-reported");
         _onSellPaid(assets, FILL_UNITS, 0);
@@ -935,7 +935,7 @@ abstract contract ProxyERC4626FillStrategyTests is ProxyERC4626FillStrategyTestB
         units  = bound(units,  1e6, MAX_OFFER_SIZE);
         assets = bound(assets, 1,   _honestAssets(units));
 
-        _expectHostCall(_withdrawCall(address(vault), assets, assets), 1);
+        _expectControllerCall(_withdrawCall(address(vault), assets, assets), 1);
         _expectFundFill(true, assets, units, pendingFee, 1);
 
         vm.prank(address(midnight));
@@ -960,7 +960,7 @@ abstract contract ProxyERC4626FillStrategyTests is ProxyERC4626FillStrategyTestB
         uint256 assets = _honestSellAssets(units, pendingFee) + bound(premium, 0, units / 100);
 
         _expectFundFill(false, assets, units, pendingFee, 1);
-        _expectHostCall(_depositCall(address(vault), assets, assets), 1);
+        _expectControllerCall(_depositCall(address(vault), assets, assets), 1);
 
         assertEq(_onSell(assets, units, pendingFee), CALLBACK_SUCCESS);
 

@@ -28,7 +28,7 @@ abstract contract ERC4626StrategyConformanceBase is StrategyConformanceBase {
 
     ERC4626Mock internal vault;
 
-    function _hostOperator() internal view virtual returns (address);
+    function _controllerOperator() internal view virtual returns (address);
 
     function _deployController() internal override returns (ConformanceController) {
         vault = new ERC4626Mock(address(loanToken));
@@ -41,7 +41,7 @@ abstract contract ERC4626StrategyConformanceBase is StrategyConformanceBase {
     function setUp() public virtual override {
         super.setUp();
 
-        ERC4626ConformanceController(address(controller)).setOperator(_hostOperator());
+        ERC4626ConformanceController(address(controller)).setOperator(_controllerOperator());
 
         vm.mockCall(
             midnight, abi.encodeCall(IMidnight.toMarket, (_marketId())), abi.encode(_market())

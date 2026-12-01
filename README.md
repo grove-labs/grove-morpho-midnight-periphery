@@ -22,13 +22,13 @@ trades. Both Grove controllers use them: the ALM `ForeignController` and the dia
   callbacks for a proxy that keeps its idle loan token in an ERC4626 vault. A buy withdraws the
   fill's assets from the vault into the proxy before `midnight_fundFill`; a sell deposits the
   strategy's whole proceeds back into the vault after it. Both move the vault position only
-  through the host's own ERC4626 functions, so the host's ERC4626 rate limits, shared with human
-  operators, and its exchange rate checks apply. The ALM variant calls `withdrawERC4626` and
-  `depositERC4626` on the `ForeignController` and holds its `RELAYER` role. The PAU variant
+  through the controller's own ERC4626 functions, so the controller's ERC4626 rate limits, shared
+  with human operators, and its exchange rate checks apply. The ALM variant calls
+  `withdrawERC4626` and `depositERC4626` on the `ForeignController` and holds its `RELAYER` role. The PAU variant
   calls `erc4626_withdraw` and `erc4626_deposit` on the diamond through an administered agent
   that holds `ALLOCATOR_ROLE`, and the strategy is that agent's actor. Each bounds the vault call
   by the vault's own preview (`maxSharesIn` and `minSharesOut`) and reverts the whole fill if
-  the vault or the host refuses. Its `DEFAULT_ADMIN_ROLE` holder maps each market to a vault
+  the vault or the controller refuses. Its `DEFAULT_ADMIN_ROLE` holder maps each market to a vault
   whose asset is the market's loan token with `setVault`; a fill on a market with no vault
   reverts with `VaultNotSet`.
 - **`MidnightTakeBufferStrategy`** sits between the proxy and Midnight on taker trades, so the
@@ -157,9 +157,9 @@ stand-in controller and a separate proxy that funds buys. A new strategy inherit
 `_spenders` if it touches more than the loan token. See
 `ProxyBasicFillStrategyConformance.t.sol`. Operator-role strategies use
 `test/conformance/ERC4626StrategyConformanceBase.sol`, whose stand-in controller also serves the
-ERC4626 functions both hosts expose; see `ProxyERC4626FillStrategyALMConformance.t.sol` and
+ERC4626 functions both controllers expose; see `ProxyERC4626FillStrategyALMConformance.t.sol` and
 `ProxyERC4626FillStrategyPAUConformance.t.sol`. `test/integration/controllers/` runs the
-ERC4626 strategies against both real hosts.
+ERC4626 strategies against both real controllers.
 
 ### Trust boundary
 
@@ -301,11 +301,12 @@ Each contract has its own deploy and verify script, for one host on one chain:
 `script/DeployMidnightRatifier.s.sol` and `script/VerifyMidnightRatifier.s.sol` for the
 `MidnightRatifier`, `script/DeployProxyBasicFillStrategy.s.sol` and
 `script/VerifyProxyBasicFillStrategy.s.sol` for the `ProxyBasicFillStrategy`. Each script has three
-variants. The ERC4626 strategies are bound to one host each, so
+variants. Each ERC4626 strategy is bound to one controller, so
 `script/DeployProxyERC4626FillStrategyALM.s.sol` and its verify have only `...Base` and
 `...Custom` variants, and `script/DeployProxyERC4626FillStrategyPAU.s.sol` and its verify have
 only `...Mainnet` and `...Custom` variants. Their admin is the Grove executor on Base and the
-Grove proxy on mainnet, and the PAU variant's agent is `Ethereum.PAU_ADMINISTERED_AGENT`. The `...Base` variants require the Base chain id and wire the ALM proxy, the
+Grove proxy on mainnet, and the PAU variant's agent is `Ethereum.PAU_ADMINISTERED_AGENT`. The
+`...Base` variants require the Base chain id and wire the ALM proxy, the
 `ForeignController` and, for the ratifier, the Grove executor from `grove-address-registry`. The
 `...Mainnet` variants require chain id 1 and wire `PAU_PROXY`, `PAU_CONTROLLER` and, for the
 ratifier, the Grove proxy. Both take the chain's Midnight singleton and their wiring from
@@ -396,7 +397,7 @@ market"). The order is: the take buffer (`setMidnightTakeBuffer` on ALM, `midnig
 diamond-pau) before any market, since `setMidnightMarketConfig` and `midnight_setMarketConfig`
 revert until it is set, then the market config (with `maxMakeOfferSize`) and market keys, the
 strategy enable (`setMidnightStrategy` on ALM, `midnight_setStrategy` on diamond-pau), the
-strategy keys, for an ERC4626 strategy its vault per market (`setVault`), the host's ERC4626
+strategy keys, for an ERC4626 strategy its vault per market (`setVault`), the controller's ERC4626
 deposit and withdraw keys for that vault and its operator role (`RELAYER` on ALM; on diamond-pau
 the agent's `ALLOCATOR_ROLE` and the strategy as the agent's actor), the ratifier's
 `FREEZER_ROLE` and `MANAGER_ROLE` grants, on

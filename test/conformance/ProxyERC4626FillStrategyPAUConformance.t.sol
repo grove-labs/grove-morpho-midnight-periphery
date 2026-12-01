@@ -23,7 +23,7 @@ contract ProxyERC4626FillStrategyPAUConformanceTest is ERC4626StrategyConformanc
         agent.setActor(strategy_, true);
     }
 
-    function _hostOperator() internal view override returns (address) {
+    function _controllerOperator() internal view override returns (address) {
         return address(agent);
     }
 

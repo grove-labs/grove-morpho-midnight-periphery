@@ -46,7 +46,7 @@ interface IStrategyCallbacks {
 ///         strategy names the exact errors its guards revert with, and lists any extra tokens and
 ///         spenders it touches so the residual checks cover them. The caller and party guards must
 ///         also hold on dust callbacks.
-/// @dev    Strategies that source liquidity through host venues supply a stand-in controller that
+/// @dev    Strategies that source liquidity through controller venues supply a stand-in that
 ///         also serves those venues, and count the proxy's position there as proxy assets.
 abstract contract StrategyConformanceBase is Test {
 

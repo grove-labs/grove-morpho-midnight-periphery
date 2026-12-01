@@ -36,7 +36,7 @@ contract ProxyERC4626FillStrategyPAUTest is ProxyERC4626FillStrategyTests {
         agent.setActor(strategy, true);
     }
 
-    function _hostOperator() internal view override returns (address) {
+    function _controllerOperator() internal view override returns (address) {
         return address(agent);
     }
 
@@ -52,12 +52,12 @@ contract ProxyERC4626FillStrategyPAUTest is ProxyERC4626FillStrategyTests {
         return abi.encodeCall(IPAUController.erc4626_deposit, (vault_, amount, minSharesOut));
     }
 
-    function _expectHostCall(bytes memory hostCall, uint64 count) internal override {
-        super._expectHostCall(hostCall, count);
+    function _expectControllerCall(bytes memory controllerCall, uint64 count) internal override {
+        super._expectControllerCall(controllerCall, count);
 
         vm.expectCall(
             address(agent),
-            abi.encodeCall(IAdministeredAgent.call, (address(controller), hostCall)),
+            abi.encodeCall(IAdministeredAgent.call, (address(controller), controllerCall)),
             count
         );
     }
@@ -106,7 +106,7 @@ contract ProxyERC4626FillStrategyPAUTest is ProxyERC4626FillStrategyTests {
 
         _expectNoFundFill();
 
-        vm.expectRevert("MockERC4626Host/not-operator");
+        vm.expectRevert("MockERC4626Controller/not-operator");
         _onBuy(assets, FILL_UNITS);
     }
 
@@ -118,12 +118,12 @@ contract ProxyERC4626FillStrategyPAUTest is ProxyERC4626FillStrategyTests {
         _pay(assets);
 
 
-        vm.expectRevert("MockERC4626Host/not-operator");
+        vm.expectRevert("MockERC4626Controller/not-operator");
 
         _onSellPaid(assets, FILL_UNITS, 0);
     }
 
-    function test_strategyIsNotAHostOperator() external {
+    function test_strategyIsNotAControllerOperator() external {
         assertFalse(controller.isOperator(strategy));
 
         _onBuy(_honestAssets(FILL_UNITS), FILL_UNITS);

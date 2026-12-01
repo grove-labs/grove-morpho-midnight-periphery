@@ -50,7 +50,12 @@ contract ProxyERC4626FillStrategyALMTest is ProxyERC4626FillStrategyTests {
     function test_constructor_agentNotZero() external {
         vm.expectRevert(ProxyERC4626FillStrategy.AgentNotZero.selector);
         new ProxyERC4626FillStrategy(
-            admin, address(midnight), proxy, address(controller), ProxyERC4626FillStrategy.ControllerType.ALM, attacker
+            admin,
+            address(midnight),
+            proxy,
+            address(controller),
+            ProxyERC4626FillStrategy.ControllerType.ALM,
+            attacker
         );
     }
 

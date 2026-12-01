@@ -70,7 +70,12 @@ contract ProxyERC4626FillStrategyPAUTest is ProxyERC4626FillStrategyTests {
     function test_constructor_zeroAgent() external {
         vm.expectRevert(ProxyERC4626FillStrategy.ZeroAgent.selector);
         new ProxyERC4626FillStrategy(
-            admin, address(midnight), proxy, address(controller), ProxyERC4626FillStrategy.ControllerType.PAU, address(0)
+            admin,
+            address(midnight),
+            proxy,
+            address(controller),
+            ProxyERC4626FillStrategy.ControllerType.PAU,
+            address(0)
         );
     }
 

@@ -31,9 +31,9 @@ library ProxyERC4626FillStrategyDeploy {
     }
 
     /// @notice Deploys ProxyERC4626FillStrategy wired to the Grove Base addresses: the admin is the
-    ///         Grove executor, the proxy and controller are the ALM proxy and ForeignController, the
-    ///         controller type is ALM with no agent, and Midnight is the Base singleton. Reverts unless the
-    ///         controller serves maker mode.
+    ///         Grove executor, the proxy and controller are the ALM proxy and ForeignController,
+    ///         the controller type is ALM with no agent, and Midnight is the Base singleton.
+    ///         Reverts unless the controller serves maker mode.
     function deployStrategyBase() internal returns (ProxyERC4626FillStrategy strategy) {
         MidnightControllerChecks.requireBaseMakerController(Base.ALM_CONTROLLER);
 

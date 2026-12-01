@@ -91,15 +91,18 @@ abstract contract VerifyProxyERC4626FillStrategyScriptTestBase is MakerControlle
     }
 
     function _test_revertsOnControllerTypeMismatch() internal {
-        ProxyERC4626FillStrategy strategy = controllerType == ProxyERC4626FillStrategy.ControllerType.ALM
-            ? _deployStrategy(
-                admin, midnight, proxy, controller, ProxyERC4626FillStrategy.ControllerType.PAU, makeAddr("agent")
-            )
-            : _deployStrategy(
-                admin, midnight, proxy, controller, ProxyERC4626FillStrategy.ControllerType.ALM, address(0)
-            );
+        bool isALM = controllerType == ProxyERC4626FillStrategy.ControllerType.ALM;
 
-        _expectRevert(strategy, "verify/strategy-controller-type");
+        ProxyERC4626FillStrategy.ControllerType otherType = isALM
+            ? ProxyERC4626FillStrategy.ControllerType.PAU
+            : ProxyERC4626FillStrategy.ControllerType.ALM;
+
+        address otherAgent = isALM ? makeAddr("agent") : address(0);
+
+        _expectRevert(
+            _deployStrategy(admin, midnight, proxy, controller, otherType, otherAgent),
+            "verify/strategy-controller-type"
+        );
     }
 
     function _test_revertsOnAgentMismatch() internal {
@@ -331,11 +334,15 @@ contract VerifyProxyERC4626FillStrategyCustomScriptTest is VerifyProxyERC4626Fil
     }
 
     function _verify(ProxyERC4626FillStrategy strategy) internal view override {
-        verifyScript.verify(address(strategy), admin, deployer, midnight, proxy, controller, controllerType, agent);
+        verifyScript.verify(
+            address(strategy), admin, deployer, midnight, proxy, controller, controllerType, agent
+        );
     }
 
     function _verifyBytecode(ProxyERC4626FillStrategy strategy) internal override {
-        verifyScript.verifyBytecode(address(strategy), admin, midnight, proxy, controller, controllerType, agent);
+        verifyScript.verifyBytecode(
+            address(strategy), admin, midnight, proxy, controller, controllerType, agent
+        );
     }
 
 }

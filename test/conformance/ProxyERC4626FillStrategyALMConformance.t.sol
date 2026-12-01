@@ -11,7 +11,12 @@ contract ProxyERC4626FillStrategyALMConformanceTest is ERC4626StrategyConformanc
         internal override returns (address)
     {
         return address(new ProxyERC4626FillStrategy(
-            address(this), midnight_, proxy_, controller_, ProxyERC4626FillStrategy.ControllerType.ALM, address(0)
+            address(this),
+            midnight_,
+            proxy_,
+            controller_,
+            ProxyERC4626FillStrategy.ControllerType.ALM,
+            address(0)
         ));
     }
 

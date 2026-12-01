@@ -13,11 +13,12 @@ import { ProxyERC4626FillStrategyDeploy } from "../deploy/ProxyERC4626FillStrate
 import { VerifyMakerControllerBase } from "./VerifyMakerController.s.sol";
 
 /// @notice Shared verification logic for ProxyERC4626FillStrategy deployments. Each concrete script
-///         supplies the expected wiring; `_verify` asserts the live strategy matches, controller type
-///         and agent included, that the admin is the only DEFAULT_ADMIN_ROLE member and that the deployer
-///         holds no role. `_verifyController` asserts the controller serves Midnight maker mode and
-///         reports the expected proxy, and `_verifyBytecode` asserts its runtime code equals a local
-///         copy built with the same constructor arguments, reverting on the first mismatch.
+///         supplies the expected wiring; `_verify` asserts the live strategy matches, controller
+///         type and agent included, that the admin is the only DEFAULT_ADMIN_ROLE member and that
+///         the deployer holds no role. `_verifyController` asserts the controller serves Midnight
+///         maker mode and reports the expected proxy, and `_verifyBytecode` asserts its runtime
+///         code equals a local copy built with the same constructor arguments, reverting on the
+///         first mismatch.
 abstract contract VerifyProxyERC4626FillStrategyScriptBase is Script, VerifyMakerControllerBase {
 
     function _verify(
@@ -60,10 +61,10 @@ abstract contract VerifyProxyERC4626FillStrategyScriptBase is Script, VerifyMake
 }
 
 /// @notice Post-deployment verification for the Base deployment. Checks a live
-///         ProxyERC4626FillStrategy against the hardcoded Grove Base addresses, the ALM controller type
-///         with no agent and the Base Midnight singleton, checks that the ForeignController serves
-///         Midnight maker mode and reports the ALM proxy, then checks its runtime code. Reverts on
-///         the first mismatch.
+///         ProxyERC4626FillStrategy against the hardcoded Grove Base addresses, the ALM
+///         controller type with no agent and the Base Midnight singleton, checks that the
+///         ForeignController serves Midnight maker mode and reports the ALM proxy, then checks its
+///         runtime code. Reverts on the first mismatch.
 ///
 ///         Required environment variables:
 ///           STRATEGY_ADDRESS - deployed ProxyERC4626FillStrategy to verify
@@ -111,9 +112,9 @@ contract VerifyProxyERC4626FillStrategyBase is VerifyProxyERC4626FillStrategyScr
 
 /// @notice Post-deployment verification for the mainnet deployment. Checks a live
 ///         ProxyERC4626FillStrategy against the hardcoded Grove Ethereum mainnet addresses, the PAU
-///         controller type with the PAU administered agent and the mainnet Midnight singleton, checks that
-///         PAU_CONTROLLER serves Midnight maker mode and reports PAU_PROXY, then checks its runtime
-///         code. Reverts on the first mismatch.
+///         controller type with the PAU administered agent and the mainnet Midnight singleton,
+///         checks that PAU_CONTROLLER serves Midnight maker mode and reports PAU_PROXY, then checks
+///         its runtime code. Reverts on the first mismatch.
 ///
 ///         Required environment variables:
 ///           STRATEGY_ADDRESS - deployed ProxyERC4626FillStrategy to verify

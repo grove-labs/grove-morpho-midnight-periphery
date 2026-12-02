@@ -113,7 +113,9 @@ abstract contract VerifyProxyERC4626FillStrategyScriptTestBase is MakerControlle
     }
 
     function _test_revertsOnAdminMismatch() internal {
-        _expectRevert(_deployStrategy(makeAddr("wrongAdmin"), midnight, proxy, controller), "verify/admin-role");
+        _expectRevert(
+            _deployStrategy(makeAddr("wrongAdmin"), midnight, proxy, controller), "verify/admin-role"
+        );
     }
 
     function _test_revertsOnExtraAdmin() internal {
@@ -192,7 +194,9 @@ contract VerifyProxyERC4626FillStrategyBaseScriptTest is VerifyProxyERC4626FillS
     function test_verifyBase_revertsOnLiveController() public {
         ProxyERC4626FillStrategy strategy = _deployStrategy();
         vm.clearMockedCalls();
-        _mockControllerMidnight(controller, IForeignControllerLike.midnight.selector, makeAddr("wrongMidnight"));
+        _mockControllerMidnight(
+            controller, IForeignControllerLike.midnight.selector, makeAddr("wrongMidnight")
+        );
         _expectRevert(strategy, "verify/controller-midnight");
     }
 

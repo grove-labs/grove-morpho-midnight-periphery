@@ -28,7 +28,12 @@ contract ProxyERC4626FillStrategyPAUTest is ProxyERC4626FillStrategyTests {
         internal override returns (address)
     {
         return address(new ProxyERC4626FillStrategy(
-            admin_, midnight_, proxy_, controller_, ProxyERC4626FillStrategy.ControllerType.PAU, address(agent)
+            admin_,
+            midnight_,
+            proxy_,
+            controller_,
+            ProxyERC4626FillStrategy.ControllerType.PAU,
+            address(agent)
         ));
     }
 

@@ -62,7 +62,7 @@ contract DeployProxyBasicFillStrategyBaseScriptTest is DeployProxyBasicFillStrat
         deployScript.run();
     }
 
-    function test_baseScript_revertsOnLiveController() public {
+    function test_baseScript_revertsOnControllerMidnightMismatch() public {
         DeployProxyBasicFillStrategyBase deployScript = new DeployProxyBasicFillStrategyBase();
 
         vm.clearMockedCalls();
@@ -124,7 +124,7 @@ contract DeployProxyBasicFillStrategyMainnetScriptTest is DeployProxyBasicFillSt
         deployScript.run();
     }
 
-    function test_mainnetScript_revertsOnLiveController() public {
+    function test_mainnetScript_revertsOnControllerMidnightMismatch() public {
         DeployProxyBasicFillStrategyMainnet deployScript = new DeployProxyBasicFillStrategyMainnet();
 
         vm.clearMockedCalls();

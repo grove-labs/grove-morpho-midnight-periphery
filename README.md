@@ -20,8 +20,9 @@ trades. Both Grove controllers use them: the ALM `ForeignController` and the dia
   sell's proceeds, which Midnight pays to the strategy, into the proxy. It holds no role.
 - **`MidnightTakeBufferStrategy`** sits between the proxy and Midnight on taker trades, so the
   controller measures what Midnight moved on the buffer's balance rather than the proxy's.
-  `approve(token)` grants the proxy and Midnight a standing allowance, `onBuy` consents to any buy
-  whose buyer is the proxy, and `onSell` and `rescue` revert.
+  Redeems go through it too: Midnight sends the redeemed loan tokens to the buffer, and the proxy
+  pulls them from there. `approve(token)` grants the proxy and Midnight a standing allowance,
+  `onBuy` consents to any buy whose buyer is the proxy, and `onSell` and `rescue` revert.
 
 Both strategies inherit `MidnightBaseStrategy`, which checks that a callback comes from Midnight,
 that the buyer or seller is the proxy and that a sell pays the strategy, and approves the proxy for
@@ -295,7 +296,10 @@ environment.
 The take buffer has one deploy and one verify script with no chain variants:
 `script/DeployMidnightTakeBufferStrategy.s.sol` reads `BUFFER_MIDNIGHT` and `BUFFER_PROXY`, and
 `script/VerifyMidnightTakeBufferStrategy.s.sol` reads the same two plus `BUFFER_ADDRESS` and checks
-`midnight()`, `proxy()` and the runtime code against a local build.
+`midnight()`, `proxy()` and the runtime code against a local build. On Ethereum, set
+`BUFFER_MIDNIGHT` to `MAINNET_MIDNIGHT` from `deploy/MidnightControllerChecks.sol` and
+`BUFFER_PROXY` to `Ethereum.PAU_PROXY` from `grove-address-registry`; on Base, use `BASE_MIDNIGHT`
+and `Base.ALM_PROXY`.
 
 **Base precondition.** This applies to the ratifier and the fill strategy, not the take buffer,
 which stores only the Midnight singleton and the proxy. Deploy them on Base only after the

@@ -178,8 +178,8 @@ The ratifier has a freezer role, granted by the admin, for fast incident respons
   offers: freeze the ratifier, or call `removeManager` before `removeQuoter`.
 - Before `unfreeze()`, list every `QUOTER_ROLE` holder with `getRoleMemberCount` and
   `getRoleMember`, and call `removeQuoter` on any key not on the approved signer list.
-  `removeManager` does not revoke the quoters that manager granted, so offers those keys signed
-  would fill again once the ratifier is unfrozen.
+  `removeManager` does not revoke the quoters that manager granted, so offers signed by those
+  keys would fill again once the ratifier is unfrozen.
 
 The admin can grant and revoke every role directly, including quoters, without holding the
 manager role.

@@ -95,7 +95,7 @@ such an exit at the fee-adjusted floor will see the taker's fill revert with
 The controller cannot see Midnight's fill, so an enabled, keyed strategy is trusted code. Every
 strategy must:
 
-- be callable only by the Midnight singleton;
+- accept `onBuy` and `onSell` callbacks only from the Midnight singleton;
 - check that the buyer and seller are the proxy and that a sell's receiver is the strategy itself;
 - on a sell, approve the proxy for the strategy's whole loan-token balance before calling
   `midnight_fundFill`;
@@ -177,6 +177,10 @@ The ratifier has a freezer role, granted by the admin, for fast incident respons
 - **Remove a quoter or manager** revokes the role without a governance vote.
 - A manager can grant `QUOTER_ROLE` to any key, its own included, so a compromised manager can sign
   offers: freeze the ratifier, or call `removeManager` before `removeQuoter`.
+- Before `unfreeze()`, list every `QUOTER_ROLE` holder with `getRoleMemberCount` and
+  `getRoleMember`, and call `removeQuoter` on any key not on the approved signer list.
+  `removeManager` does not revoke the quoters that manager granted, so offers signed by those
+  keys would fill again once the ratifier is unfrozen.
 
 The admin can grant and revoke every role directly, including quoters, without holding the
 manager role.

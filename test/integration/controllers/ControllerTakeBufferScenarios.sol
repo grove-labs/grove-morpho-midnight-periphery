@@ -176,7 +176,11 @@ abstract contract ControllerTakeBufferScenarios is ControllerIntegrationBase {
 
         Balances memory end = _balances();
 
-        assertGt(takeBuy * makerBuy * makerSell * takeSell * withdrawn, 0);
+        assertGt(takeBuy,   0, "takeBuy");
+        assertGt(makerBuy,  0, "makerBuy");
+        assertGt(makerSell, 0, "makerSell");
+        assertGt(takeSell,  0, "takeSell");
+        assertGt(withdrawn, 0, "withdrawn");
 
         assertEq(
             end.proxy,

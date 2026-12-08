@@ -89,7 +89,7 @@ contract DeployMidnightRatifierBaseScriptTest is DeployMidnightRatifierScriptTes
         deployScript.deploy(QUOTER, 0);
     }
 
-    function test_baseScript_revertsOnLiveController() public {
+    function test_baseScript_revertsOnControllerMidnightMismatch() public {
         DeployMidnightRatifierBase deployScript = new DeployMidnightRatifierBase();
 
         vm.clearMockedCalls();
@@ -166,7 +166,7 @@ contract DeployMidnightRatifierMainnetScriptTest is DeployMidnightRatifierScript
         deployScript.deploy(QUOTER, 0);
     }
 
-    function test_mainnetScript_revertsOnLiveController() public {
+    function test_mainnetScript_revertsOnControllerMidnightMismatch() public {
         DeployMidnightRatifierMainnet deployScript = new DeployMidnightRatifierMainnet();
 
         vm.clearMockedCalls();

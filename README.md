@@ -36,8 +36,9 @@ trades. Both Grove controllers use them: the ALM `ForeignController` and the dia
   with `setVault`; a fill on a market with no vault reverts with `VaultNotSet`.
 - **`MidnightTakeBufferStrategy`** sits between the proxy and Midnight on taker trades, so the
   controller measures what Midnight moved on the buffer's balance rather than the proxy's.
-  `approve(token)` grants the proxy and Midnight a standing allowance, `onBuy` consents to any buy
-  whose buyer is the proxy, and `onSell` and `rescue` revert.
+  Redeems go through it too: Midnight sends the redeemed loan tokens to the buffer, and the proxy
+  pulls them from there. `approve(token)` grants the proxy and Midnight a standing allowance,
+  `onBuy` consents to any buy whose buyer is the proxy, and `onSell` and `rescue` revert.
 
 Every strategy inherits `MidnightBaseStrategy`, which checks that a callback comes from Midnight,
 that the buyer or seller is the proxy and that a sell pays the strategy, and approves the proxy for
@@ -110,7 +111,7 @@ such an exit at the fee-adjusted floor will see the taker's fill revert with
 The controller cannot see Midnight's fill, so an enabled, keyed strategy is trusted code. Every
 strategy must:
 
-- be callable only by the Midnight singleton;
+- accept `onBuy` and `onSell` callbacks only from the Midnight singleton;
 - check that the buyer and seller are the proxy and that a sell's receiver is the strategy itself;
 - on a sell, approve the proxy for the strategy's whole loan-token balance before calling
   `midnight_fundFill`;
@@ -195,6 +196,10 @@ The ratifier has a freezer role, granted by the admin, for fast incident respons
 - **Remove a quoter or manager** revokes the role without a governance vote.
 - A manager can grant `QUOTER_ROLE` to any key, its own included, so a compromised manager can sign
   offers: freeze the ratifier, or call `removeManager` before `removeQuoter`.
+- Before `unfreeze()`, list every `QUOTER_ROLE` holder with `getRoleMemberCount` and
+  `getRoleMember`, and call `removeQuoter` on any key not on the approved signer list.
+  `removeManager` does not revoke the quoters that manager granted, so offers signed by those
+  keys would fill again once the ratifier is unfrozen.
 
 The admin can grant and revoke every role directly, including quoters, without holding the
 manager role.
@@ -319,7 +324,10 @@ environment.
 The take buffer has one deploy and one verify script with no chain variants:
 `script/DeployMidnightTakeBufferStrategy.s.sol` reads `BUFFER_MIDNIGHT` and `BUFFER_PROXY`, and
 `script/VerifyMidnightTakeBufferStrategy.s.sol` reads the same two plus `BUFFER_ADDRESS` and checks
-`midnight()`, `proxy()` and the runtime code against a local build.
+`midnight()`, `proxy()` and the runtime code against a local build. On Ethereum, set
+`BUFFER_MIDNIGHT` to `MAINNET_MIDNIGHT` from `deploy/MidnightControllerChecks.sol` and
+`BUFFER_PROXY` to `Ethereum.PAU_PROXY` from `grove-address-registry`; on Base, use `BASE_MIDNIGHT`
+and `Base.ALM_PROXY`.
 
 **Base precondition.** This applies to the ratifier and the fill strategies, not the take buffer,
 which stores only the Midnight singleton and the proxy. Deploy them on Base only after the

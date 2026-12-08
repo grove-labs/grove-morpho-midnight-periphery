@@ -78,7 +78,7 @@ abstract contract VerifyProxyBasicFillStrategyScriptTestBase is MakerControllerM
         _verifyBytecode(strategy);
     }
 
-    function _test_revertsOnLiveController() internal {
+    function _test_revertsOnControllerMidnightMismatch() internal {
         ProxyBasicFillStrategy strategy = _deployStrategy();
         vm.clearMockedCalls();
         _mockControllerMidnight(controller, controllerMidnightGetter, makeAddr("wrongMidnight"));
@@ -126,7 +126,7 @@ contract VerifyProxyBasicFillStrategyBaseScriptTest is VerifyProxyBasicFillStrat
     function test_verifyBase_revertsOnProxyMismatch()      public { _test_revertsOnProxyMismatch(); }
     function test_verifyBase_revertsOnControllerMismatch() public { _test_revertsOnControllerMismatch(); }
     function test_verifyBase_revertsOnBytecodeMismatch()   public { _test_revertsOnBytecodeMismatch(); }
-    function test_verifyBase_revertsOnLiveController()     public { _test_revertsOnLiveController(); }
+    function test_verifyBase_revertsOnControllerMidnightMismatch() public { _test_revertsOnControllerMidnightMismatch(); }
     function test_verifyBase_revertsOnControllerProxyMismatch() public { _test_revertsOnControllerProxyMismatch(); }
 
     function test_verifyBase_revertsOnTakerOnlyController() public {
@@ -178,7 +178,7 @@ contract VerifyProxyBasicFillStrategyMainnetScriptTest is VerifyProxyBasicFillSt
     function test_verifyMainnet_revertsOnProxyMismatch()      public { _test_revertsOnProxyMismatch(); }
     function test_verifyMainnet_revertsOnControllerMismatch() public { _test_revertsOnControllerMismatch(); }
     function test_verifyMainnet_revertsOnBytecodeMismatch()   public { _test_revertsOnBytecodeMismatch(); }
-    function test_verifyMainnet_revertsOnLiveController()     public { _test_revertsOnLiveController(); }
+    function test_verifyMainnet_revertsOnControllerMidnightMismatch() public { _test_revertsOnControllerMidnightMismatch(); }
     function test_verifyMainnet_revertsOnControllerProxyMismatch() public { _test_revertsOnControllerProxyMismatch(); }
 
     function test_verifyMainnet_revertsOnTakerOnlyController() public {

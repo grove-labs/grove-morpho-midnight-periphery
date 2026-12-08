@@ -215,7 +215,7 @@ abstract contract VerifyMidnightRatifierScriptTestBase is MakerControllerMocks {
         _expectBytecodeRevert(ratifier, "verify/ratifier-bytecode");
     }
 
-    function _test_revertsOnLiveController() internal {
+    function _test_revertsOnControllerMidnightMismatch() internal {
         MidnightRatifier ratifier = _deployRatifier();
         vm.clearMockedCalls();
         _mockControllerMidnight(controller, controllerMidnightGetter, makeAddr("wrongMidnight"));
@@ -281,7 +281,7 @@ contract VerifyMidnightRatifierBaseScriptTest is VerifyMidnightRatifierScriptTes
     function test_verifyBase_revertsOnChangedManagerRoleAdmin()      public { _test_revertsOnChangedManagerRoleAdmin(); }
     function test_verifyBase_revertsOnFrozenRatifier()               public { _test_revertsOnFrozenRatifier(); }
     function test_verifyBase_revertsOnBytecodeMismatch()             public { _test_revertsOnBytecodeMismatch(); }
-    function test_verifyBase_revertsOnLiveController()               public { _test_revertsOnLiveController(); }
+    function test_verifyBase_revertsOnControllerMidnightMismatch()   public { _test_revertsOnControllerMidnightMismatch(); }
     function test_verifyBase_revertsOnControllerProxyMismatch()      public { _test_revertsOnControllerProxyMismatch(); }
 
     function test_verifyBase_revertsOnTakerOnlyController() public {
@@ -351,7 +351,7 @@ contract VerifyMidnightRatifierMainnetScriptTest is VerifyMidnightRatifierScript
     function test_verifyMainnet_revertsOnChangedManagerRoleAdmin()      public { _test_revertsOnChangedManagerRoleAdmin(); }
     function test_verifyMainnet_revertsOnFrozenRatifier()               public { _test_revertsOnFrozenRatifier(); }
     function test_verifyMainnet_revertsOnBytecodeMismatch()             public { _test_revertsOnBytecodeMismatch(); }
-    function test_verifyMainnet_revertsOnLiveController()               public { _test_revertsOnLiveController(); }
+    function test_verifyMainnet_revertsOnControllerMidnightMismatch()   public { _test_revertsOnControllerMidnightMismatch(); }
     function test_verifyMainnet_revertsOnControllerProxyMismatch()      public { _test_revertsOnControllerProxyMismatch(); }
 
     function test_verifyMainnet_revertsOnTakerOnlyController() public {

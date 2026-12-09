@@ -5,6 +5,8 @@ import { Test } from "../../lib/forge-std/src/Test.sol";
 
 import { MAX_TICK, TickLib } from "../../lib/midnight/src/libraries/TickLib.sol";
 
+import { MidnightPricing } from "../utils/MidnightPricing.sol";
+
 contract UpstreamTickPricesTests is Test {
 
     bytes32 internal constant UPSTREAM_TICK_PRICES_HASH =
@@ -15,6 +17,8 @@ contract UpstreamTickPricesTests is Test {
 
         for (uint256 tick = 0; tick <= MAX_TICK; tick++) {
             prices[tick] = TickLib.tickToPrice(tick);
+
+            assertEq(MidnightPricing.tickToPrice(tick), prices[tick]);
         }
 
         assertEq(MAX_TICK, 6744);

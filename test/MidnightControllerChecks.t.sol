@@ -221,9 +221,10 @@ contract MidnightControllerChecksMainnetControllerTest is MidnightControllerChec
         PAUFactory factory = new PAUFactory(address(beacon));
 
         controller = factory.deployController(
-            factory.deployAccessControls(admin),
-            proxy == address(0) ? factory.deployALMProxy(admin) : proxy,
-            factory.deployRateLimits(admin)
+            factory.deployAccessControls(admin, bytes32(0)),
+            proxy == address(0) ? factory.deployALMProxy(admin, bytes32(0)) : proxy,
+            factory.deployRateLimits(admin, bytes32(0)),
+            bytes32(0)
         );
 
         address facet = address(new MidnightFacet(midnight));

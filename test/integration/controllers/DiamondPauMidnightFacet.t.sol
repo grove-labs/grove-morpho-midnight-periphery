@@ -110,12 +110,12 @@ abstract contract DiamondPauMidnightFacetHost is ControllerIntegrationBase {
         Beacon     beacon  = new Beacon(beaconAdmin);
         PAUFactory factory = new PAUFactory(address(beacon));
 
-        rateLimits_ = factory.deployRateLimits(admin);
-        proxy_      = factory.deployALMProxy(admin);
+        rateLimits_ = factory.deployRateLimits(admin, bytes32(0));
+        proxy_      = factory.deployALMProxy(admin, bytes32(0));
 
-        accessControls = factory.deployAccessControls(admin);
+        accessControls = factory.deployAccessControls(admin, bytes32(0));
 
-        controller_ = factory.deployController(accessControls, proxy_, rateLimits_);
+        controller_ = factory.deployController(accessControls, proxy_, rateLimits_, bytes32(0));
 
         bytes32 proxyControllerRole      = IALMProxy(proxy_).CONTROLLER();
         bytes32 rateLimitsControllerRole = IRateLimits(rateLimits_).CONTROLLER();

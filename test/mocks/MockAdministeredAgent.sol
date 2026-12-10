@@ -3,7 +3,6 @@ pragma solidity ^0.8.34;
 
 import { Address } from "../../lib/openzeppelin-contracts/contracts/utils/Address.sol";
 
-// Models the administered agent's `call`: actors only, never itself, target reverts bubble as is.
 contract MockAdministeredAgent {
 
     error InvalidTarget();

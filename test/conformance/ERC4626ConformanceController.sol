@@ -7,9 +7,6 @@ import { IERC4626 } from "../../lib/openzeppelin-contracts/contracts/interfaces/
 
 import { ConformanceController } from "./ConformanceController.sol";
 
-// Adds both controllers' ERC4626 operator functions over one vault, without rate limits: the
-// proxy's position moves through the vault (a prank stands in for the proxy call) under the preview
-// bounds.
 contract ERC4626ConformanceController is ConformanceController {
 
     IERC4626 public immutable vault;

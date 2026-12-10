@@ -59,8 +59,6 @@ interface IERC4626FillStrategy {
 
 }
 
-// The controller-agnostic suite both ERC4626 fill strategies run against one mock controller. The
-// proxy starts with its whole balance in the vault, so every buy withdraws before it is funded.
 abstract contract ProxyERC4626FillStrategyTestBase is Test {
 
     uint16 internal constant TICK_99        = 4384;
@@ -101,7 +99,6 @@ abstract contract ProxyERC4626FillStrategyTestBase is Test {
 
     function _afterDeploy() internal virtual {}
 
-    // The account the controller sees as the caller of its ERC4626 functions.
     function _controllerOperator() internal view virtual returns (address);
 
     function _withdrawCall(address vault_, uint256 amount, uint256 maxSharesIn)
@@ -110,7 +107,6 @@ abstract contract ProxyERC4626FillStrategyTestBase is Test {
     function _depositCall(address vault_, uint256 amount, uint256 minSharesOut)
         internal pure virtual returns (bytes memory);
 
-    // The calls the strategy makes for one controller call, `count` times.
     function _expectControllerCall(bytes memory controllerCall, uint64 count) internal virtual {
         vm.expectCall(address(controller), controllerCall, count);
     }
@@ -422,6 +418,46 @@ abstract contract ProxyERC4626FillStrategyTests is ProxyERC4626FillStrategyTestB
         vm.expectRevert();
         vm.prank(admin);
         _strategy().setVault(_marketId(), address(loanToken));
+    }
+
+    function test_setVault_remapWithOpenPosition() external {
+        ERC4626Mock other = new ERC4626Mock(address(loanToken));
+
+        bytes32 otherWithdrawKey = controller.getWithdrawRateLimitKey(address(other));
+
+        rateLimits.setRateLimitData(otherWithdrawKey, MAX_OFFER_SIZE);
+
+        loanToken.mint(proxy, MAX_OFFER_SIZE);
+
+        vm.startPrank(proxy);
+        loanToken.approve(address(other), MAX_OFFER_SIZE);
+        other.deposit(MAX_OFFER_SIZE, proxy);
+        vm.stopPrank();
+
+        vm.prank(admin);
+        _strategy().setVault(_marketId(), address(other));
+
+        assertEq(_shares(proxy), MAX_OFFER_SIZE);
+
+        uint256 assets = _honestAssets(FILL_UNITS);
+
+        _expectControllerCall(
+            _withdrawCall(address(other), assets, other.previewWithdraw(assets)), 1
+        );
+        _expectControllerCall(
+            _withdrawCall(address(vault), assets, vault.previewWithdraw(assets)), 0
+        );
+
+        assertEq(_onBuy(assets, FILL_UNITS), CALLBACK_SUCCESS);
+
+        assertEq(_shares(proxy),         MAX_OFFER_SIZE);
+        assertEq(_vaultAssets(proxy),    MAX_OFFER_SIZE);
+        assertEq(other.balanceOf(proxy), MAX_OFFER_SIZE - assets);
+        assertEq(_balance(proxy),        0);
+        assertEq(_balance(strategy),     assets);
+
+        assertEq(rateLimits.getCurrentRateLimit(_withdrawKey()),   MAX_OFFER_SIZE);
+        assertEq(rateLimits.getCurrentRateLimit(otherWithdrawKey), MAX_OFFER_SIZE - assets);
     }
 
     /**********************************************************************************************/

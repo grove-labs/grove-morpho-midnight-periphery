@@ -8,8 +8,6 @@ import { IERC4626 } from "../../lib/openzeppelin-contracts/contracts/interfaces/
 import { MockMidnightController } from "./MockMidnightController.sol";
 import { MockRateLimits }         from "./MockRateLimits.sol";
 
-// Adds both controllers' ERC4626 operator functions: the vault moves the proxy's position (a prank
-// stands in for the proxy call), withdraw meters the assets received and deposit the amount sent.
 contract MockERC4626Controller is MockMidnightController {
 
     bytes32 public constant LIMIT_4626_DEPOSIT  = keccak256("LIMIT_4626_DEPOSIT");

@@ -12,7 +12,7 @@ import { IMidnightController } from "../../src/interfaces/IMidnightController.so
 // in for the proxy call).
 contract ConformanceController is IMidnightController {
 
-    Vm private constant VM = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
+    Vm internal constant VM = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
 
     IERC20  public immutable loanToken;
     address public immutable proxy;

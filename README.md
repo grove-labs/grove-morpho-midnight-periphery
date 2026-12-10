@@ -127,22 +127,26 @@ strategy must:
 **Pass-through strategies** hold no role.
 
 **Operator-role strategies** (phase 3) source liquidity inside the callback through the host's
-own venues and hold its operator role: `RELAYER` on the ALM, granted and revoked by the FC admin
-(the FC `FREEZER` can also `removeRelayer`), and `ALLOCATOR_ROLE` on the diamond, granted and
-revoked by the allocator role admin in `AccessControls`. Each must be immutable, run one
-hardcoded sourcing sequence, and be audited on its own. Governance onboards it by enabling it and
-then setting its keys per market and direction; to offboard it, disable it, zero its keys and
-revoke the role. Sourcing may leave residual dust on the proxy, or run a cleanup step after
-`midnight_fundFill`; the strategy itself still ends every callback holding no more than it held
-before. A sell callback ends with the strategy empty; a buy callback leaves a leftover or a
-donation in the strategy until the permissionless `rescue` sweeps it to the proxy. Midnight pays
-a sell's proceeds to the strategy before `onSell` and `midnight_fundFill` pulls them into the
-proxy, so a sell strategy can redeploy them after `midnight_fundFill` in the same callback.
+own venues under its operator permission. On the ALM the strategy holds `RELAYER`, granted and
+revoked by the FC admin (the FC `FREEZER` can also `removeRelayer`). On the diamond it is an actor
+of `PAU_ADMINISTERED_AGENT`, the agent holds `ALLOCATOR_ROLE` in `AccessControls`, and the
+strategy is added with `addActor` and removed with `removeActor` on the agent (`ALM_FREEZER` can
+call `removeActor`). Revoking the agent's `ALLOCATOR_ROLE` stops every actor of that agent, not
+just the strategy. Each must be immutable, run one hardcoded sourcing sequence, and be audited on
+its own. Governance onboards it by enabling it and then setting its keys per market and
+direction; to offboard it, disable it, zero its keys and remove its permission (`removeRelayer`
+on the ALM, `removeActor` on the agent on the diamond). Sourcing may leave residual dust on the
+proxy, or run a cleanup step after `midnight_fundFill`; the strategy itself still ends every
+callback holding no more than it held before. A sell callback ends with the strategy empty; a buy
+callback leaves a leftover or a donation in the strategy until the permissionless `rescue` sweeps
+it to the proxy. Midnight pays a sell's proceeds to the strategy before `onSell` and
+`midnight_fundFill` pulls them into the proxy, so a sell strategy can redeploy them after
+`midnight_fundFill` in the same callback.
 
 The role is the whole operator surface, not just the sequence the strategy runs: the strategy can
-spend every rate limit the role can, and only revoking the role ends that. Per fill, the outflow is
-at most the lowest of `maxMakeOfferSize`, the strategy key and the market key for the direction; a
-venue key binds only the amount the sequence sources through that venue.
+spend every rate limit the role can, and only removing the permission ends that. Per fill, the
+outflow is at most the lowest of `maxMakeOfferSize`, the strategy key and the market key for the
+direction; a venue key binds only the amount the sequence sources through that venue.
 
 **Phase 3 design considerations.** These describe risks, not restrictions; which strategies phase
 3 builds is not decided.
@@ -254,7 +258,8 @@ authorized, so a breach of this rule cannot leave one live.
      through the proxy.
      `midnight_disableMake(marketId)` and `midnight_disableStrategy(strategy)` make no proxy call, so the `MIDNIGHT_FREEZER_ROLE` holder can still disable making or a strategy after a proxy freeze.
      A compromised quoter can sign offers in groups nobody has seen, so cancelling the groups the quoter uses does not retire them; the ratifier freezer calls `removeQuoter` on that key before any `unfreeze()`.
-3. Governance zeroes the strategy keys and revokes any operator role a strategy holds.
+3. Governance zeroes the strategy keys and removes any operator permission a strategy holds:
+   `removeRelayer` on ALM, `removeActor` on the agent on diamond-pau.
 4. After an incident, check pending spells that set this market's config; if one executes, call the
    lever again.
 
@@ -283,9 +288,10 @@ Every lever is visible in the mempool, and a compromised strategy can draw the r
      markets, for every strategy.
      Each call needs only the `marketId`.
   3. Governance zeroes the strategy's keys.
-  4. For an operator-role strategy, the `ALLOCATOR_ROLE` admin revokes the role in
-     `AccessControls`, which ends the strategy's operator surface but not its
-     `midnight_fundFill` calls, since those carry no role gate.
+  4. For an operator-role strategy, `ALM_FREEZER` calls `removeActor(strategy)` on
+     `PAU_ADMINISTERED_AGENT`, which ends the strategy's operator surface but not its
+     `midnight_fundFill` calls, since those carry no role gate. Do not revoke the agent's
+     `ALLOCATOR_ROLE` for this: that stops every actor of the agent.
 
 After an incident, check pending spells that set this market's config or enable this strategy
 (`setMidnightStrategy` on ALM, `midnight_setStrategy` on diamond-pau); if one executes, call the lever
@@ -314,8 +320,8 @@ variants. `script/DeployProxyERC4626FillStrategy.s.sol` and
 its `...Base` variants configure `ControllerType.ALM` with no agent and the Grove executor as
 admin, and its `...Mainnet` variants configure `ControllerType.PAU` with
 `Ethereum.PAU_ADMINISTERED_AGENT` and the Grove proxy as admin. The `...Base` variants require
-the Base chain id and wire the ALM proxy, the
-`ForeignController` and, for the ratifier, the Grove executor from `grove-address-registry`. The
+the Base chain id and wire the ALM proxy, the `ForeignController` and, for the ratifier, the
+Grove executor from `grove-address-registry`. The
 `...Mainnet` variants require chain id 1 and wire `PAU_PROXY`, `PAU_CONTROLLER` and, for the
 ratifier, the Grove proxy. Both take the chain's Midnight singleton and their wiring from
 `deploy/MidnightControllerChecks.sol`. The `...Custom` variants read every argument from the
@@ -363,8 +369,8 @@ ratifier and strategy must name the same `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` 
    ratifier and ERC4626 strategy also read `MIDNIGHT_ADMIN`, the Custom ERC4626 strategy also reads
    `MIDNIGHT_CONTROLLER_TYPE` (`ALM` or `PAU`) and `MIDNIGHT_AGENT` (required for `PAU`, unset or
    zero for `ALM`), and every Custom contract reads `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` and
-   `MIDNIGHT_CONTROLLER`. For the take buffer, set `BUFFER_MIDNIGHT` and
-   `BUFFER_PROXY` to the host's Midnight singleton and proxy.
+   `MIDNIGHT_CONTROLLER`. For the take buffer, set `BUFFER_MIDNIGHT` and `BUFFER_PROXY` to the
+   host's Midnight singleton and proxy.
 2. Deploy the ratifier, the strategy and the take buffer, in any order:
    `make deploy-midnight-ratifier-<base|mainnet>`,
    `make deploy-proxy-basic-fill-strategy-<base|mainnet>`,
@@ -396,9 +402,9 @@ ratifier and strategy must name the same `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` 
    `...Custom` verify. For the take buffer, set `BUFFER_ADDRESS`, keep `BUFFER_MIDNIGHT` and
    `BUFFER_PROXY` set to the deployed values, and run
    `make verify-midnight-take-buffer-strategy-<base|mainnet>`; it checks `midnight()`, `proxy()`
-   and the runtime code. Before the spell authorizes the ratifier, scan its deployed
-   runtime for the opcodes both hosts forbid (`CALL`, `CALLCODE`, `DELEGATECALL`, `CREATE`,
-   `CREATE2` and `SELFDESTRUCT`); the verify scripts do not run this scan.
+   and the runtime code. Before the spell authorizes the ratifier, scan its deployed runtime for the
+   opcodes both hosts forbid (`CALL`, `CALLCODE`, `DELEGATECALL`, `CREATE`, `CREATE2` and
+   `SELFDESTRUCT`); the verify scripts do not run this scan.
 4. Run the spell.
 
 The scripts only deploy. Everything else comes in the spell, configured as each host's doc
@@ -408,11 +414,14 @@ market"). The order is: the take buffer (`setMidnightTakeBuffer` on ALM, `midnig
 diamond-pau) before any market, since `setMidnightMarketConfig` and `midnight_setMarketConfig`
 revert until it is set, then the market config (with `maxMakeOfferSize`) and market keys, the
 strategy enable (`setMidnightStrategy` on ALM, `midnight_setStrategy` on diamond-pau), the
-strategy keys, for an ERC4626 strategy its vault per market (`setVault`), the controller's ERC4626
-deposit and withdraw keys for that vault and its operator role (`RELAYER` on ALM; on diamond-pau
-the agent's `ALLOCATOR_ROLE` and the strategy as the agent's actor), the ratifier's
-`FREEZER_ROLE` and `MANAGER_ROLE` grants, on
-diamond-pau the `MIDNIGHT_FREEZER_ROLE` grant in `AccessControls` (role id
+strategy keys, for an ERC4626 strategy its vault per market (`setVault`), on diamond-pau the
+ERC4626 facet wiring (`erc4626_deposit` and `erc4626_withdraw` on `PAU_CONTROLLER`, through
+`updateIntegrations`), the controller's ERC4626 deposit and withdraw keys and `maxExchangeRate`
+for that vault (`setMaxExchangeRate` on ALM, `erc4626_setMaxExchangeRate` on diamond-pau), and
+the strategy's operator permission (`RELAYER` on ALM; on diamond-pau the strategy as an actor
+of `PAU_ADMINISTERED_AGENT` with `addActor`, the agent holding `ALLOCATOR_ROLE`), the ratifier's
+`FREEZER_ROLE` and `MANAGER_ROLE` grants, on diamond-pau the `MIDNIGHT_FREEZER_ROLE` grant in
+`AccessControls` (role id
 `0x734f97facdc17c5a0364162ede289ef3fc7501314999442287d4c3f97235a585`, not the ALM's
 `keccak256("FREEZER")`), and the ratifier authorization last. The spell grants `FREEZER_ROLE` and
 `MANAGER_ROLE` to keys other than the quoter.

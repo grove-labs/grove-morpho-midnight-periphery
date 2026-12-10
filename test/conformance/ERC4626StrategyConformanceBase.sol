@@ -23,7 +23,6 @@ interface IVaultSetter {
 
 }
 
-// The proxy keeps its whole balance in the vault, so buys must withdraw and sells deposit.
 abstract contract ERC4626StrategyConformanceBase is StrategyConformanceBase {
 
     ERC4626Mock internal vault;

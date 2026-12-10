@@ -45,8 +45,6 @@ interface IRateLimitsLike {
 
 }
 
-// A v1.9 ForeignController deployed on a Base fork over the live ALM proxy and rate limits, with
-// the proxy's Steakhouse USDC V2 position funding maker fills on the live Midnight singleton.
 contract BaseERC4626FillStrategyForkTest is Test {
 
     uint256 internal constant FORK_BLOCK = 64_707_000;

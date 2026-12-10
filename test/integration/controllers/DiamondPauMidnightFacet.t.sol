@@ -28,7 +28,7 @@ import { Market, Offer } from "../../../src/midnight/MidnightTypes.sol";
 
 import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
 
-import { ProxyERC4626FillStrategyPAU } from "../../../src/strategies/ProxyERC4626FillStrategyPAU.sol";
+import { ProxyERC4626FillStrategy } from "../../../src/strategies/ProxyERC4626FillStrategy.sol";
 
 import { MockAdministeredAgent } from "../../mocks/MockAdministeredAgent.sol";
 
@@ -439,8 +439,8 @@ contract DiamondPauERC4626StrategyTest is
     function _deployVaultStrategy() internal override returns (address strategy_) {
         agent = new MockAdministeredAgent(admin);
 
-        strategy_ = address(new ProxyERC4626FillStrategyPAU(
-            admin, midnight, proxy, controller, address(agent)
+        strategy_ = address(new ProxyERC4626FillStrategy(
+            admin, midnight, proxy, controller, ProxyERC4626FillStrategy.ControllerType.PAU, address(agent)
         ));
 
         vm.startPrank(admin);

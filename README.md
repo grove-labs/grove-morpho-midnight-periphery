@@ -18,19 +18,22 @@ trades. Both Grove controllers use them: the ALM `ForeignController` and the dia
 - **`ProxyBasicFillStrategy`** is the callback Midnight calls when one of the proxy's offers is
   filled. It reports each fill to the controller, which funds buys from the proxy and pulls a
   sell's proceeds, which Midnight pays to the strategy, into the proxy. It holds no role.
-- **`ProxyERC4626FillStrategyALM`** and **`ProxyERC4626FillStrategyPAU`** are operator-role fill
-  callbacks for a proxy that keeps its idle loan token in an ERC4626 vault. A buy withdraws the
-  fill's assets from the vault into the proxy before `midnight_fundFill`; a sell deposits the
-  strategy's whole proceeds back into the vault after it. Both move the vault position only
-  through the controller's own ERC4626 functions, so the controller's ERC4626 rate limits, shared
-  with human operators, and its exchange rate checks apply. The ALM variant calls
-  `withdrawERC4626` and `depositERC4626` on the `ForeignController` and holds its `RELAYER`
-  role. The PAU variant calls `erc4626_withdraw` and `erc4626_deposit` on the diamond through an
-  administered agent that holds `ALLOCATOR_ROLE`, and the strategy is that agent's actor. Each
-  bounds the vault call by the vault's own preview (`maxSharesIn` and `minSharesOut`) and reverts
-  the whole fill if the vault or the controller refuses. Its `DEFAULT_ADMIN_ROLE` holder maps
-  each market to a vault whose asset is the market's loan token with `setVault`; a fill on a
-  market with no vault reverts with `VaultNotSet`.
+- **`ProxyERC4626FillStrategy`** is an operator-role fill callback for a proxy that keeps its
+  idle loan token in an ERC4626 vault. A buy withdraws the fill's assets from the vault into the
+  proxy before `midnight_fundFill`; a sell deposits the strategy's whole proceeds back into the
+  vault after it. It moves the vault position only through the controller's own ERC4626
+  functions, so the controller's ERC4626 rate limits, shared with human operators, and its
+  exchange rate checks apply. One contract serves both controllers, chosen by its immutable
+  `controllerType` and `agent`. Configured as `ControllerType.ALM` with no agent, it calls
+  `withdrawERC4626` and `depositERC4626` on the `ForeignController` and holds its `RELAYER` role.
+  Configured as `ControllerType.PAU` with an agent, it calls `erc4626_withdraw` and
+  `erc4626_deposit` on the diamond through that administered agent, which holds
+  `ALLOCATOR_ROLE`, and the strategy is the agent's actor. The constructor rejects the PAU
+  controller type without an agent (`ZeroAgent`) and the ALM controller type with one
+  (`AgentNotZero`). It bounds the vault call by the vault's own preview (`maxSharesIn` and
+  `minSharesOut`) and reverts the whole fill if the vault or the controller refuses. Its
+  `DEFAULT_ADMIN_ROLE` holder maps each market to a vault whose asset is the market's loan token
+  with `setVault`; a fill on a market with no vault reverts with `VaultNotSet`.
 - **`MidnightTakeBufferStrategy`** sits between the proxy and Midnight on taker trades, so the
   controller measures what Midnight moved on the buffer's balance rather than the proxy's.
   Redeems go through it too: Midnight sends the redeemed loan tokens to the buffer, and the proxy
@@ -163,8 +166,8 @@ stand-in controller and a separate proxy that funds buys. A new strategy inherit
 `ProxyBasicFillStrategyConformance.t.sol`. Operator-role strategies use
 `test/conformance/ERC4626StrategyConformanceBase.sol`, whose stand-in controller also serves the
 ERC4626 functions both controllers expose; see `ProxyERC4626FillStrategyALMConformance.t.sol` and
-`ProxyERC4626FillStrategyPAUConformance.t.sol`. `test/integration/controllers/` runs the
-ERC4626 strategies against both real controllers.
+`ProxyERC4626FillStrategyPAUConformance.t.sol`, which run `ProxyERC4626FillStrategy` in its two
+configurations. `test/integration/controllers/` runs it against both real controllers.
 
 ### Trust boundary
 
@@ -312,13 +315,13 @@ Each contract has its own deploy and verify script, for one host on one chain:
 `script/DeployMidnightRatifier.s.sol` and `script/VerifyMidnightRatifier.s.sol` for the
 `MidnightRatifier`, `script/DeployProxyBasicFillStrategy.s.sol` and
 `script/VerifyProxyBasicFillStrategy.s.sol` for the `ProxyBasicFillStrategy`. Each script has three
-variants. Each ERC4626 strategy is bound to one controller, so
-`script/DeployProxyERC4626FillStrategyALM.s.sol` and its verify have only `...Base` and
-`...Custom` variants, and `script/DeployProxyERC4626FillStrategyPAU.s.sol` and its verify have
-only `...Mainnet` and `...Custom` variants. Their admin is the Grove executor on Base and the
-Grove proxy on mainnet, and the PAU variant's agent is `Ethereum.PAU_ADMINISTERED_AGENT`. The
-`...Base` variants require the Base chain id and wire the ALM proxy, the `ForeignController`
-and, for the ratifier, the Grove executor from `grove-address-registry`. The
+variants. `script/DeployProxyERC4626FillStrategy.s.sol` and
+`script/VerifyProxyERC4626FillStrategy.s.sol` do the same for the `ProxyERC4626FillStrategy`:
+its `...Base` variants configure `ControllerType.ALM` with no agent and the Grove executor as
+admin, and its `...Mainnet` variants configure `ControllerType.PAU` with
+`Ethereum.PAU_ADMINISTERED_AGENT` and the Grove proxy as admin. The `...Base` variants require
+the Base chain id and wire the ALM proxy, the `ForeignController` and, for the ratifier, the
+Grove executor from `grove-address-registry`. The
 `...Mainnet` variants require chain id 1 and wire `PAU_PROXY`, `PAU_CONTROLLER` and, for the
 ratifier, the Grove proxy. Both take the chain's Midnight singleton and their wiring from
 `deploy/MidnightControllerChecks.sol`. The `...Custom` variants read every argument from the
@@ -363,15 +366,15 @@ ratifier and strategy must name the same `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` 
 
 1. For the ratifier, set `MIDNIGHT_QUOTER` (granted `QUOTER_ROLE`) and `MIDNIGHT_MAX_OFFER_WINDOW`
    (in seconds); its deploy scripts refuse zero for either. The strategy needs neither. The Custom
-   ratifier and ERC4626 strategies also read `MIDNIGHT_ADMIN`, the Custom PAU strategy also reads
-   `MIDNIGHT_AGENT`, and every Custom contract reads `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` and
+   ratifier and ERC4626 strategy also read `MIDNIGHT_ADMIN`, the Custom ERC4626 strategy also reads
+   `MIDNIGHT_CONTROLLER_TYPE` (`ALM` or `PAU`) and `MIDNIGHT_AGENT` (required for `PAU`, unset or
+   zero for `ALM`), and every Custom contract reads `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` and
    `MIDNIGHT_CONTROLLER`. For the take buffer, set `BUFFER_MIDNIGHT` and `BUFFER_PROXY` to the
    host's Midnight singleton and proxy.
 2. Deploy the ratifier, the strategy and the take buffer, in any order:
    `make deploy-midnight-ratifier-<base|mainnet>`,
    `make deploy-proxy-basic-fill-strategy-<base|mainnet>`,
-   `make deploy-proxy-erc4626-fill-strategy-alm-base`,
-   `make deploy-proxy-erc4626-fill-strategy-pau-mainnet` and
+   `make deploy-proxy-erc4626-fill-strategy-<base|mainnet>` and
    `make deploy-midnight-take-buffer-strategy-<base|mainnet>`. The mainnet targets broadcast from the
    `GROVE_MAINNET_DEPLOYER` account and the Base targets from `GROVE_BASE_DEPLOYER`. Each logs its
    contract's address and wiring.
@@ -391,17 +394,17 @@ ratifier and strategy must name the same `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` 
    `STRATEGY_ADDRESS` and run `make verify-proxy-basic-fill-strategy-<base|mainnet>`. It checks the
    three immutables, that the controller serves Midnight maker mode and reports the strategy's proxy
    through `proxy()` (`...Base` and `...Mainnet` only), and the runtime code the same way. Each
-   reverts on the first mismatch. For an ERC4626 strategy, set `STRATEGY_ADDRESS` and
-   `DEPLOYER_ADDRESS` and run `make verify-proxy-erc4626-fill-strategy-alm-base` or
-   `make verify-proxy-erc4626-fill-strategy-pau-mainnet`. It checks the immutables, the agent
-   included on PAU, that the admin is the only member of `DEFAULT_ADMIN_ROLE`, that
-   `DEPLOYER_ADDRESS` is not zero and holds no role, the controller and the runtime code as for
-   the basic strategy. A custom deployment uses the matching `...Custom` verify. For the take
-   buffer, set `BUFFER_ADDRESS`, keep `BUFFER_MIDNIGHT` and `BUFFER_PROXY` set to the deployed
-   values, and run `make verify-midnight-take-buffer-strategy-<base|mainnet>`; it checks
-   `midnight()`, `proxy()` and the runtime code. Before the spell authorizes the ratifier, scan its
-   deployed runtime for the opcodes both hosts forbid (`CALL`, `CALLCODE`, `DELEGATECALL`,
-   `CREATE`, `CREATE2` and `SELFDESTRUCT`); the verify scripts do not run this scan.
+   reverts on the first mismatch. For the ERC4626 strategy, set `STRATEGY_ADDRESS` and
+   `DEPLOYER_ADDRESS` and run `make verify-proxy-erc4626-fill-strategy-<base|mainnet>`. It checks
+   the immutables, `controllerType` and `agent` included, that the admin is the only member of
+   `DEFAULT_ADMIN_ROLE`, that `DEPLOYER_ADDRESS` is not zero and holds no role, the controller
+   and the runtime code as for the basic strategy. A custom deployment uses the matching
+   `...Custom` verify. For the take buffer, set `BUFFER_ADDRESS`, keep `BUFFER_MIDNIGHT` and
+   `BUFFER_PROXY` set to the deployed values, and run
+   `make verify-midnight-take-buffer-strategy-<base|mainnet>`; it checks `midnight()`, `proxy()`
+   and the runtime code. Before the spell authorizes the ratifier, scan its deployed runtime for the
+   opcodes both hosts forbid (`CALL`, `CALLCODE`, `DELEGATECALL`, `CREATE`, `CREATE2` and
+   `SELFDESTRUCT`); the verify scripts do not run this scan.
 4. Run the spell.
 
 The scripts only deploy. Everything else comes in the spell, configured as each host's doc

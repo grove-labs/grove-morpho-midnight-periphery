@@ -21,7 +21,7 @@ import { Market, Offer } from "../../../src/midnight/MidnightTypes.sol";
 
 import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
 
-import { ProxyERC4626FillStrategyALM } from "../../../src/strategies/ProxyERC4626FillStrategyALM.sol";
+import { ProxyERC4626FillStrategy } from "../../../src/strategies/ProxyERC4626FillStrategy.sol";
 
 import { ControllerCallbackScenarios } from "./ControllerCallbackScenarios.sol";
 import { ControllerFeeScenarios }      from "./ControllerFeeScenarios.sol";
@@ -418,7 +418,9 @@ contract AlmForeignControllerERC4626StrategyTest is
     }
 
     function _deployVaultStrategy() internal override returns (address strategy_) {
-        strategy_ = address(new ProxyERC4626FillStrategyALM(admin, midnight, proxy, controller));
+        strategy_ = address(new ProxyERC4626FillStrategy(
+            admin, midnight, proxy, controller, ProxyERC4626FillStrategy.ControllerType.ALM, address(0)
+        ));
 
         bytes32 relayerRole = _fc().RELAYER();
 

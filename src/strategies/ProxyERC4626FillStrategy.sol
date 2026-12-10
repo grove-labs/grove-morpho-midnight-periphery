@@ -10,22 +10,34 @@ import { SafeERC20 } from "../../lib/openzeppelin-contracts/contracts/token/ERC2
 
 import { IERC4626 } from "../../lib/openzeppelin-contracts/contracts/interfaces/IERC4626.sol";
 
+import { IAdministeredAgent }  from "../interfaces/IAdministeredAgent.sol";
 import { IALMController }      from "../interfaces/IALMController.sol";
 import { IMidnight }           from "../interfaces/IMidnight.sol";
 import { IMidnightController } from "../interfaces/IMidnightController.sol";
+import { IPAUController }      from "../interfaces/IPAUController.sol";
 
 import { Market } from "../midnight/MidnightTypes.sol";
 
 import { MidnightBaseStrategy } from "./MidnightBaseStrategy.sol";
 
-/// @title  ProxyERC4626FillStrategyALM
-/// @notice Maker fill callback for a Grove ALM proxy that keeps its idle loan token in an ERC4626
+/// @title  ProxyERC4626FillStrategy
+/// @notice Maker fill callback for a Grove proxy that keeps its idle loan token in an ERC4626
 ///         vault. A buy withdraws the fill from the vault and a sell deposits the proceeds, both
-///         through the ALM controller's relayer functions, so the controller's ERC4626 rate limits
-///         and exchange rate checks apply. The strategy must hold the controller's RELAYER role.
-contract ProxyERC4626FillStrategyALM is MidnightBaseStrategy, AccessControlEnumerable {
+///         through the controller's own ERC4626 functions, so the controller's rate limits and
+///         exchange rate checks apply. With the ALM controller the strategy calls the controller
+///         directly and must hold its RELAYER role. With the PAU controller it calls the
+///         controller's ERC4626 facet through an administered agent that holds ALLOCATOR_ROLE, and
+///         must be an actor of the agent.
+contract ProxyERC4626FillStrategy is MidnightBaseStrategy, AccessControlEnumerable {
 
     using SafeERC20 for IERC20;
+
+    /**********************************************************************************************/
+    /*** Types                                                                                  ***/
+    /**********************************************************************************************/
+
+    /// @notice The controller family the strategy funds its fills through.
+    enum ControllerType { ALM, PAU }
 
     /**********************************************************************************************/
     /*** Events                                                                                 ***/
@@ -39,7 +51,10 @@ contract ProxyERC4626FillStrategyALM is MidnightBaseStrategy, AccessControlEnume
     /**********************************************************************************************/
 
     error ZeroAdmin();
+    error ZeroAgent();
     error ZeroController();
+
+    error AgentNotZero();
 
     error VaultAssetMismatch();
     error VaultNotSet();
@@ -48,8 +63,15 @@ contract ProxyERC4626FillStrategyALM is MidnightBaseStrategy, AccessControlEnume
     /*** Immutables                                                                             ***/
     /**********************************************************************************************/
 
-    /// @notice The ALM controller that funds fills and moves the proxy's vault position.
+    /// @notice The controller that funds fills and moves the proxy's vault position.
     address public immutable controller;
+
+    /// @notice The controller family of `controller`.
+    ControllerType public immutable controllerType;
+
+    /// @notice The administered agent that calls the controller's ERC4626 functions on the PAU
+    ///         controller, or the zero address on the ALM controller.
+    address public immutable agent;
 
     /**********************************************************************************************/
     /*** Storage                                                                                ***/
@@ -58,17 +80,32 @@ contract ProxyERC4626FillStrategyALM is MidnightBaseStrategy, AccessControlEnume
     /// @notice The vault holding the proxy's loan token for each market.
     mapping(bytes32 marketId => address) public vaultOf;
 
-    /// @param admin_      Holder of DEFAULT_ADMIN_ROLE, who sets the vault per market.
-    /// @param midnight_   The Midnight singleton.
-    /// @param proxy_      The ALM proxy that makes the offers.
-    /// @param controller_ The ALM controller of `proxy_`.
-    constructor(address admin_, address midnight_, address proxy_, address controller_)
+    /// @param admin_          Holder of DEFAULT_ADMIN_ROLE, who sets the vault per market.
+    /// @param midnight_       The Midnight singleton.
+    /// @param proxy_          The proxy that makes the offers.
+    /// @param controller_     The controller of `proxy_`.
+    /// @param controllerType_ The controller family of `controller_`.
+    /// @param agent_          On the PAU controller, the administered agent holding ALLOCATOR_ROLE
+    ///                        on `controller_`; on the ALM controller, the zero address.
+    constructor(
+        address        admin_,
+        address        midnight_,
+        address        proxy_,
+        address        controller_,
+        ControllerType controllerType_,
+        address        agent_
+    )
         MidnightBaseStrategy(midnight_, proxy_)
     {
         require(admin_      != address(0), ZeroAdmin());
         require(controller_ != address(0), ZeroController());
 
-        controller = controller_;
+        if (controllerType_ == ControllerType.PAU) require(agent_ != address(0), ZeroAgent());
+        else                                       require(agent_ == address(0), AgentNotZero());
+
+        controller     = controller_;
+        controllerType = controllerType_;
+        agent          = agent_;
 
         _grantRole(DEFAULT_ADMIN_ROLE, admin_);
     }
@@ -112,10 +149,11 @@ contract ProxyERC4626FillStrategyALM is MidnightBaseStrategy, AccessControlEnume
     {
         address vault = _vault(marketId);
 
-        IALMController(controller).withdrawERC4626({
-            token       : vault,
+        _moveVaultPosition({
+            deposit     : false,
+            vault       : vault,
             amount      : buyerAssets,
-            maxSharesIn : IERC4626(vault).previewWithdraw(buyerAssets)
+            sharesLimit : IERC4626(vault).previewWithdraw(buyerAssets)
         });
 
         IMidnightController(controller).midnight_fundFill({
@@ -153,11 +191,39 @@ contract ProxyERC4626FillStrategyALM is MidnightBaseStrategy, AccessControlEnume
             pendingFee : pendingFeeDecrease
         });
 
-        IALMController(controller).depositERC4626({
-            token        : vault,
-            amount       : amount,
-            minSharesOut : IERC4626(vault).previewDeposit(amount)
+        _moveVaultPosition({
+            deposit     : true,
+            vault       : vault,
+            amount      : amount,
+            sharesLimit : IERC4626(vault).previewDeposit(amount)
         });
+    }
+
+    function _moveVaultPosition(bool deposit, address vault, uint256 amount, uint256 sharesLimit)
+        internal
+    {
+        if (controllerType == ControllerType.ALM) {
+            if (deposit) {
+                IALMController(controller).depositERC4626({
+                    token        : vault,
+                    amount       : amount,
+                    minSharesOut : sharesLimit
+                });
+            } else {
+                IALMController(controller).withdrawERC4626({
+                    token       : vault,
+                    amount      : amount,
+                    maxSharesIn : sharesLimit
+                });
+            }
+        } else {
+            IAdministeredAgent(agent).call(
+                controller,
+                deposit
+                    ? abi.encodeCall(IPAUController.erc4626_deposit,  (vault, amount, sharesLimit))
+                    : abi.encodeCall(IPAUController.erc4626_withdraw, (vault, amount, sharesLimit))
+            );
+        }
     }
 
     function _vault(bytes32 marketId) internal view returns (address vault) {

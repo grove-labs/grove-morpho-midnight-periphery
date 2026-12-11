@@ -3,9 +3,10 @@ pragma solidity ^0.8.34;
 
 import { Ethereum } from "grove-address-registry/Ethereum.sol";
 
-import { MidnightRatifier }         from "../src/ratifiers/MidnightRatifier.sol";
-import { ProxyBasicFillStrategy }   from "../src/strategies/ProxyBasicFillStrategy.sol";
-import { MidnightControllerChecks } from "../deploy/MidnightControllerChecks.sol";
+import { MidnightRatifier }          from "../src/ratifiers/MidnightRatifier.sol";
+import { ProxyBasicFillStrategy }    from "../src/strategies/ProxyBasicFillStrategy.sol";
+import { ProxyUSDSMintFillStrategy } from "../src/strategies/ProxyUSDSMintFillStrategy.sol";
+import { MidnightControllerChecks }  from "../deploy/MidnightControllerChecks.sol";
 
 import {
     DeployMidnightRatifierBase,
@@ -18,6 +19,10 @@ import {
     DeployProxyBasicFillStrategyCustom
 } from "../script/DeployProxyBasicFillStrategy.s.sol";
 import {
+    DeployProxyUSDSMintFillStrategyMainnet,
+    DeployProxyUSDSMintFillStrategyCustom
+} from "../script/DeployProxyUSDSMintFillStrategy.s.sol";
+import {
     VerifyMidnightRatifierBase,
     VerifyMidnightRatifierMainnet,
     VerifyMidnightRatifierCustom
@@ -27,6 +32,10 @@ import {
     VerifyProxyBasicFillStrategyMainnet,
     VerifyProxyBasicFillStrategyCustom
 } from "../script/VerifyProxyBasicFillStrategy.s.sol";
+import {
+    VerifyProxyUSDSMintFillStrategyMainnet,
+    VerifyProxyUSDSMintFillStrategyCustom
+} from "../script/VerifyProxyUSDSMintFillStrategy.s.sol";
 
 import { MakerControllerMocks } from "./utils/MakerControllerMocks.sol";
 
@@ -40,6 +49,8 @@ abstract contract DeployAndVerifyMidnightPeripheryTestBase is MakerControllerMoc
     address constant MIDNIGHT   = MidnightControllerChecks.MAINNET_MIDNIGHT;
     address constant PROXY      = Ethereum.PAU_PROXY;
     address constant CONTROLLER = Ethereum.PAU_CONTROLLER;
+    address constant AGENT      = Ethereum.PAU_ADMINISTERED_AGENT;
+    address constant USDS       = Ethereum.USDS;
 
     function _customDeploy() internal returns (MidnightRatifier ratifier, ProxyBasicFillStrategy strategy) {
         ratifier = new DeployMidnightRatifierCustom().deploy(
@@ -126,8 +137,27 @@ contract DeployAndVerifyMidnightPeripheryMainnetTest is DeployAndVerifyMidnightP
         verifyStrategy.verifyBytecode(address(strategy));
     }
 
+    function test_mainnet_usdsMintDeployThenVerify() public {
+        ProxyUSDSMintFillStrategy strategy = new DeployProxyUSDSMintFillStrategyMainnet().run();
+
+        VerifyProxyUSDSMintFillStrategyMainnet verifyStrategy = new VerifyProxyUSDSMintFillStrategyMainnet();
+
+        verifyStrategy.verify(address(strategy));
+        verifyStrategy.verifyBytecode(address(strategy));
+    }
+
     function test_custom_deployThenVerify() public {
         _test_customDeployThenVerify();
+    }
+
+    function test_custom_usdsMintDeployThenVerify() public {
+        ProxyUSDSMintFillStrategy strategy
+            = new DeployProxyUSDSMintFillStrategyCustom().deploy(MIDNIGHT, PROXY, CONTROLLER, AGENT, USDS);
+
+        VerifyProxyUSDSMintFillStrategyCustom verifyStrategy = new VerifyProxyUSDSMintFillStrategyCustom();
+
+        verifyStrategy.verify(address(strategy), MIDNIGHT, PROXY, CONTROLLER, AGENT, USDS);
+        verifyStrategy.verifyBytecode(address(strategy), MIDNIGHT, PROXY, CONTROLLER, AGENT, USDS);
     }
 
 }
@@ -142,6 +172,8 @@ contract DeployAndVerifyMidnightPeripheryEnvTest is DeployAndVerifyMidnightPerip
         vm.setEnv("MIDNIGHT_SINGLETON",        vm.toString(MIDNIGHT));
         vm.setEnv("MIDNIGHT_PROXY",            vm.toString(PROXY));
         vm.setEnv("MIDNIGHT_CONTROLLER",       vm.toString(CONTROLLER));
+        vm.setEnv("MIDNIGHT_AGENT",            vm.toString(AGENT));
+        vm.setEnv("MIDNIGHT_LOAN_TOKEN",       vm.toString(USDS));
         vm.setEnv("DEPLOYER_ADDRESS",          vm.toString(DEFAULT_SENDER));
 
         vm.createSelectFork("base");
@@ -160,15 +192,25 @@ contract DeployAndVerifyMidnightPeripheryEnvTest is DeployAndVerifyMidnightPerip
         new VerifyMidnightRatifierMainnet().run();
         new VerifyProxyBasicFillStrategyMainnet().run();
 
+        _setStrategy(address(new DeployProxyUSDSMintFillStrategyMainnet().run()));
+        new VerifyProxyUSDSMintFillStrategyMainnet().run();
+
         _setAddresses(new DeployMidnightRatifierCustom().run(), new DeployProxyBasicFillStrategyCustom().run());
 
         new VerifyMidnightRatifierCustom().run();
         new VerifyProxyBasicFillStrategyCustom().run();
+
+        _setStrategy(address(new DeployProxyUSDSMintFillStrategyCustom().run()));
+        new VerifyProxyUSDSMintFillStrategyCustom().run();
     }
 
     function _setAddresses(MidnightRatifier ratifier, ProxyBasicFillStrategy strategy) internal {
         vm.setEnv("RATIFIER_ADDRESS", vm.toString(address(ratifier)));
-        vm.setEnv("STRATEGY_ADDRESS", vm.toString(address(strategy)));
+        _setStrategy(address(strategy));
+    }
+
+    function _setStrategy(address strategy) internal {
+        vm.setEnv("STRATEGY_ADDRESS", vm.toString(strategy));
     }
 
 }

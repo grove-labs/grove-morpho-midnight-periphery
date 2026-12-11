@@ -18,16 +18,28 @@ trades. Both Grove controllers use them: the ALM `ForeignController` and the dia
 - **`ProxyBasicFillStrategy`** is the callback Midnight calls when one of the proxy's offers is
   filled. It reports each fill to the controller, which funds buys from the proxy and pulls a
   sell's proceeds, which Midnight pays to the strategy, into the proxy. It holds no role.
+- **`ProxyUSDSPSMFillStrategy`** is an operator-role fill callback for the diamond PAU proxy on
+  markets whose loan token is USDC. A buy mints the fill's assets, scaled to 18 decimals, into the
+  proxy with `usds_mint` and swaps them to exactly the fill's assets in USDC with
+  `psm_swapUSDSToUSDC` before `midnight_fundFill`; a sell swaps the strategy's whole proceeds to
+  USDS with `psm_swapUSDCToUSDS` and burns that USDS with `usds_burn` after it. It reads the scale
+  from `psm_to18ConversionFactor` on every fill. It calls the controller's USDS and PSM facets
+  through an administered agent that holds `ALLOCATOR_ROLE`, and the strategy is that agent's
+  actor, so the facets' mint, burn and swap rate limits, shared with human operators, apply. It
+  never uses USDC or USDS already on the proxy, so the allocator debt tracks the open buy
+  positions. A fill on a market with another loan token reverts with `InvalidLoanToken` before any
+  agent call, and a refused mint, swap or burn reverts the whole fill. It holds no admin and no
+  storage.
 - **`MidnightTakeBufferStrategy`** sits between the proxy and Midnight on taker trades, so the
   controller measures what Midnight moved on the buffer's balance rather than the proxy's.
   Redeems go through it too: Midnight sends the redeemed loan tokens to the buffer, and the proxy
   pulls them from there. `approve(token)` grants the proxy and Midnight a standing allowance,
   `onBuy` consents to any buy whose buyer is the proxy, and `onSell` and `rescue` revert.
 
-Both strategies inherit `MidnightBaseStrategy`, which checks that a callback comes from Midnight,
+Every strategy inherits `MidnightBaseStrategy`, which checks that a callback comes from Midnight,
 that the buyer or seller is the proxy and that a sell pays the strategy, and approves the proxy for
 the strategy's loan-token balance before a sell's `_onSell`. The base's `rescue`, which sends a
-token balance to the proxy, is permissionless on `ProxyBasicFillStrategy`; the take buffer
+token balance to the proxy, is permissionless on the fill strategies; the take buffer
 overrides it to revert with `NotSupported`.
 
 The controller enforces the economics of every fill: price limits, fees and rate limits. The
@@ -111,22 +123,33 @@ strategy must:
 **Pass-through strategies** hold no role.
 
 **Operator-role strategies** (phase 3) source liquidity inside the callback through the host's
-own venues and hold its operator role: `RELAYER` on the ALM, granted and revoked by the FC admin
-(the FC `FREEZER` can also `removeRelayer`), and `ALLOCATOR_ROLE` on the diamond, granted and
-revoked by the allocator role admin in `AccessControls`. Each must be immutable, run one
-hardcoded sourcing sequence, and be audited on its own. Governance onboards it by enabling it and
-then setting its keys per market and direction; to offboard it, disable it, zero its keys and
-revoke the role. Sourcing may leave residual dust on the proxy, or run a cleanup step after
-`midnight_fundFill`; the strategy itself still ends every callback holding no more than it held
-before. A sell callback ends with the strategy empty; a buy callback leaves a leftover or a
-donation in the strategy until the permissionless `rescue` sweeps it to the proxy. Midnight pays
-a sell's proceeds to the strategy before `onSell` and `midnight_fundFill` pulls them into the
-proxy, so a sell strategy can redeploy them after `midnight_fundFill` in the same callback.
+own venues under its operator permission. On the ALM the strategy holds `RELAYER`, granted and
+revoked by the FC admin (the FC `FREEZER` can also `removeRelayer`). On the diamond it is an actor
+of `PAU_ADMINISTERED_AGENT`, the agent holds `ALLOCATOR_ROLE` in `AccessControls`, and the
+strategy is added with `addActor` and removed with `removeActor` on the agent (`ALM_FREEZER` can
+call `removeActor`). Revoking the agent's `ALLOCATOR_ROLE` stops every actor of that agent, not
+just the strategy. Each must be immutable, run one hardcoded sourcing sequence, and be audited on
+its own. Governance onboards it by enabling it and then setting its keys per market and
+direction; to offboard it, disable it, zero its keys and remove its permission (`removeRelayer`
+on the ALM, `removeActor` on the agent on the diamond). Sourcing may leave residual dust on the
+proxy, or run a cleanup step after `midnight_fundFill`; the strategy itself still ends every
+callback holding no more than it held before. A sell callback ends with the strategy empty; a buy
+callback leaves a leftover or a donation in the strategy until the permissionless `rescue` sweeps
+it to the proxy. Midnight pays a sell's proceeds to the strategy before `onSell` and
+`midnight_fundFill` pulls them into the proxy, so a sell strategy can redeploy them after
+`midnight_fundFill` in the same callback.
 
 The role is the whole operator surface, not just the sequence the strategy runs: the strategy can
-spend every rate limit the role can, and only revoking the role ends that. Per fill, the outflow is
-at most the lowest of `maxMakeOfferSize`, the strategy key and the market key for the direction; a
-venue key binds only the amount the sequence sources through that venue.
+spend every rate limit the role can, and only removing the permission ends that. Per fill, the
+outflow is at most the lowest of `maxMakeOfferSize`, the strategy key and the market key for the
+direction; a venue key binds only the amount the sequence sources through that venue.
+
+A USDS to USDC PSM strategy swaps to exactly the fill's `assets` in USDC and the proxy pays out
+exactly that, so per fill the outflow is at most the lowest of `maxMakeOfferSize`, the strategy buy
+key, the market buy key and `LIMIT_USDS_TO_USDC`, all in USDC, and the new allocator debt is that
+amount scaled to 18 decimals, which `LIMIT_USDS_MINT` also bounds. The mint and swap keys are
+shared with human operators, and a sell's swap and burn give `LIMIT_USDS_TO_USDC` and mint
+capacity back.
 
 **Phase 3 design considerations.** These describe risks, not restrictions; which strategies phase
 3 builds is not decided.
@@ -138,13 +161,29 @@ venue key binds only the amount the sequence sources through that venue.
   capacity.
 - USDS minting exists only on mainnet. The ALM's Midnight integration lives on
   `ForeignController`, which has no mint integration, so mint-based sourcing is diamond-only.
+- A USDS to USDC PSM strategy creates allocator debt when a taker chooses, up to the strategy and
+  market buy keys, `LIMIT_USDS_TO_USDC`, `LIMIT_USDS_MINT` and the vault's `line`, and a taker
+  filling large buys consumes mint and swap capacity human operators also use. The minted USDS
+  pays for credit at prices within the controller's bounds, the same price risk as
+  `ProxyBasicFillStrategy`; the Lite PSM swaps one to one with no fee. A buy needs USDC in the
+  PSM's pocket, and a sell needs DAI in the PSM: if the PSM holds too little and `rush()` is zero,
+  the swap reverts with `DssLitePsm/nothing-to-fill` and the taker's sell reverts. An exit also
+  needs the burn: if `usds_burn` reverts, the taker's sell reverts. The PSM swaps only for
+  whitelisted callers, so if `PAU_PROXY` stops being a `bud` of the Lite PSM, every buy and sell
+  reverts with `DssLitePsm/not-whitelisted`. Maturity redeems pay the proxy through the take
+  buffer, not the strategy, so operators swap and burn redeemed proceeds by hand. The agent's
+  actor permission is the whole allocator surface, so only the strategy's immutable code limits
+  what it calls.
 
 `test/conformance/StrategyConformanceBase.sol` checks the rules a test can check, against a
 stand-in controller and a separate proxy that funds buys. A new strategy inherits it, implements
 `_deployStrategy` and names the errors its guards revert with; it extends `_tokens` and
 `_spenders` if it touches more than the loan token. See
-`ProxyBasicFillStrategyConformance.t.sol`. The base covers pass-through strategies; a variant that
-runs operator-role strategies against the real hosts is future work.
+`ProxyBasicFillStrategyConformance.t.sol`. The USDS to USDC PSM strategy inherits it in
+`ProxyUSDSPSMFillStrategyConformance.t.sol`, with `test/conformance/USDSPSMConformanceController.sol`
+as the stand-in controller that also serves the USDS facet's mint and burn and the PSM facet's
+swaps. `test/integration/controllers/` runs it against the real diamond with the real `USDSFacet`
+and `PSMFacet`.
 
 ### Trust boundary
 
@@ -235,7 +274,8 @@ authorized, so a breach of this rule cannot leave one live.
      through the proxy.
      `midnight_disableMake(marketId)` and `midnight_disableStrategy(strategy)` make no proxy call, so the `MIDNIGHT_FREEZER_ROLE` holder can still disable making or a strategy after a proxy freeze.
      A compromised quoter can sign offers in groups nobody has seen, so cancelling the groups the quoter uses does not retire them; the ratifier freezer calls `removeQuoter` on that key before any `unfreeze()`.
-3. Governance zeroes the strategy keys and revokes any operator role a strategy holds.
+3. Governance zeroes the strategy keys and removes any operator permission a strategy holds:
+   `removeRelayer` on ALM, `removeActor` on the agent on diamond-pau.
 4. After an incident, check pending spells that set this market's config; if one executes, call the
    lever again.
 
@@ -264,9 +304,10 @@ Every lever is visible in the mempool, and a compromised strategy can draw the r
      markets, for every strategy.
      Each call needs only the `marketId`.
   3. Governance zeroes the strategy's keys.
-  4. For an operator-role strategy, the `ALLOCATOR_ROLE` admin revokes the role in
-     `AccessControls`, which ends the strategy's operator surface but not its
-     `midnight_fundFill` calls, since those carry no role gate.
+  4. For an operator-role strategy, `ALM_FREEZER` calls `removeActor(strategy)` on
+     `PAU_ADMINISTERED_AGENT`, which ends the strategy's operator surface but not its
+     `midnight_fundFill` calls, since those carry no role gate. Do not revoke the agent's
+     `ALLOCATOR_ROLE` for this: that stops every actor of the agent.
 
 After an incident, check pending spells that set this market's config or enable this strategy
 (`setMidnightStrategy` on ALM, `midnight_setStrategy` on diamond-pau); if one executes, call the lever
@@ -297,6 +338,11 @@ ratifier, the Grove proxy. Both take the chain's Midnight singleton and their wi
 `deploy/MidnightControllerChecks.sol`. The `...Custom` variants read every argument from the
 environment.
 
+USDS minting exists only on mainnet, so `script/DeployProxyUSDSPSMFillStrategy.s.sol` and
+`script/VerifyProxyUSDSPSMFillStrategy.s.sol` have only `...Mainnet` and `...Custom` variants.
+The `...Mainnet` variant wires `PAU_PROXY`, `PAU_CONTROLLER`, `Ethereum.PAU_ADMINISTERED_AGENT`,
+`Ethereum.USDS` and `Ethereum.USDC`.
+
 The take buffer has one deploy and one verify script with no chain variants:
 `script/DeployMidnightTakeBufferStrategy.s.sol` reads `BUFFER_MIDNIGHT` and `BUFFER_PROXY`, and
 `script/VerifyMidnightTakeBufferStrategy.s.sol` reads the same two plus `BUFFER_ADDRESS` and checks
@@ -315,7 +361,18 @@ a new ratifier and a new strategy.
 
 **Mainnet precondition.** Deploy on mainnet only after `PAU_CONTROLLER` serves
 `midnight_fundFill` and `midnight_isCallbackAllowed`. The strategy calls the first, and the
-ratifier calls the second.
+ratifier calls the second. The USDS to USDC PSM strategy also needs the USDS facet wired on
+`PAU_CONTROLLER`, reporting `Ethereum.USDS` and `Ethereum.ALLOCATOR_GROVE_A_VAULT`, the PSM facet
+wired, reporting `Ethereum.USDC`, `Ethereum.USDS`, `Ethereum.PSM` and a conversion factor of
+`1e12`, and `PAU_ADMINISTERED_AGENT` holding `ALLOCATOR_ROLE`. Its `...Mainnet` deploy reverts
+with `MidnightControllerChecks/controller-usds`, `MidnightControllerChecks/controller-usds-vault`,
+`PSMControllerChecks/controller-psm-usdc`, `PSMControllerChecks/controller-psm-usds`,
+`PSMControllerChecks/controller-psm`, `PSMControllerChecks/controller-psm-factor` or
+`MidnightControllerChecks/agent-not-allocator` otherwise, and its verify with
+`verify/controller-usds`, `verify/controller-usds-vault`, `verify/controller-psm-usdc`,
+`verify/controller-psm-usds`, `verify/controller-psm`, `verify/controller-psm-factor` or
+`verify/agent-not-allocator`. Neither checks that the strategy is an actor of the agent, since the
+spell adds it.
 
 The `...Base` and `...Mainnet` deploy and verify scripts check part of this on chain: the controller
 must report the chain's Midnight singleton (`midnight()` on Base, `midnight_midnight()` on
@@ -336,12 +393,14 @@ ratifier and strategy must name the same `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` 
 
 1. For the ratifier, set `MIDNIGHT_QUOTER` (granted `QUOTER_ROLE`) and `MIDNIGHT_MAX_OFFER_WINDOW`
    (in seconds); its deploy scripts refuse zero for either. The strategy needs neither. The Custom
-   ratifier also reads `MIDNIGHT_ADMIN`, and both Custom contracts read `MIDNIGHT_SINGLETON`,
-   `MIDNIGHT_PROXY` and `MIDNIGHT_CONTROLLER`. For the take buffer, set `BUFFER_MIDNIGHT` and
-   `BUFFER_PROXY` to the host's Midnight singleton and proxy.
+   ratifier also reads `MIDNIGHT_ADMIN`, the Custom USDS to USDC PSM strategy also reads
+   `MIDNIGHT_AGENT`, `MIDNIGHT_USDS` and `MIDNIGHT_LOAN_TOKEN` (the USDC token), and every Custom
+   contract reads `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` and `MIDNIGHT_CONTROLLER`. For the take
+   buffer, set `BUFFER_MIDNIGHT` and `BUFFER_PROXY` to the host's Midnight singleton and proxy.
 2. Deploy the ratifier, the strategy and the take buffer, in any order:
    `make deploy-midnight-ratifier-<base|mainnet>`,
-   `make deploy-proxy-basic-fill-strategy-<base|mainnet>` and
+   `make deploy-proxy-basic-fill-strategy-<base|mainnet>`,
+   `make deploy-proxy-usds-psm-fill-strategy-mainnet` and
    `make deploy-midnight-take-buffer-strategy-<base|mainnet>`. The mainnet targets broadcast from the
    `GROVE_MAINNET_DEPLOYER` account and the Base targets from `GROVE_BASE_DEPLOYER`. Each logs its
    contract's address and wiring.
@@ -361,8 +420,12 @@ ratifier and strategy must name the same `MIDNIGHT_SINGLETON`, `MIDNIGHT_PROXY` 
    `STRATEGY_ADDRESS` and run `make verify-proxy-basic-fill-strategy-<base|mainnet>`. It checks the
    three immutables, that the controller serves Midnight maker mode and reports the strategy's proxy
    through `proxy()` (`...Base` and `...Mainnet` only), and the runtime code the same way. Each
-   reverts on the first mismatch. A custom deployment uses `VerifyMidnightRatifierCustom` and
-   `VerifyProxyBasicFillStrategyCustom`. For the take buffer, set `BUFFER_ADDRESS`, keep
+   reverts on the first mismatch. For the USDS to USDC PSM strategy, set `STRATEGY_ADDRESS` and
+   run `make verify-proxy-usds-psm-fill-strategy-mainnet`. It checks the six immutables, the
+   controller as for the basic strategy, the USDS and PSM facets and the agent's `ALLOCATOR_ROLE`
+   as above, and the runtime code. A custom deployment uses `VerifyMidnightRatifierCustom`,
+   `VerifyProxyBasicFillStrategyCustom` and `VerifyProxyUSDSPSMFillStrategyCustom`. For the take
+   buffer, set `BUFFER_ADDRESS`, keep
    `BUFFER_MIDNIGHT` and `BUFFER_PROXY` set to the deployed values, and run
    `make verify-midnight-take-buffer-strategy-<base|mainnet>`; it checks `midnight()`, `proxy()`
    and the runtime code. Before the spell authorizes the ratifier, scan its deployed
@@ -377,7 +440,13 @@ market"). The order is: the take buffer (`setMidnightTakeBuffer` on ALM, `midnig
 diamond-pau) before any market, since `setMidnightMarketConfig` and `midnight_setMarketConfig`
 revert until it is set, then the market config (with `maxMakeOfferSize`) and market keys, the
 strategy enable (`setMidnightStrategy` on ALM, `midnight_setStrategy` on diamond-pau), the
-strategy keys, the ratifier's `FREEZER_ROLE` and `MANAGER_ROLE` grants, on
+strategy keys, for a USDS strategy the USDS facet wiring (`USDS_FACET` through `updateIntegrations`;
+live on `PAU_CONTROLLER` today), `LIMIT_USDS_MINT` and `LIMIT_USDS_BURN` sized for maker fills on
+top of operator use, for the USDS to USDC PSM strategy also the PSM facet wiring (`PSM_FACET`
+through `updateIntegrations`; live on `PAU_CONTROLLER` today), `LIMIT_USDS_TO_USDC` and
+`LIMIT_USDC_TO_USDS` sized the same way, and `PAU_PROXY` as a `bud` of the Lite PSM (`kiss`, by
+Sky governance; live today), and the strategy as an actor of `PAU_ADMINISTERED_AGENT` (`addActor`,
+by `GROVE_PROXY`), the ratifier's `FREEZER_ROLE` and `MANAGER_ROLE` grants, on
 diamond-pau the `MIDNIGHT_FREEZER_ROLE` grant in `AccessControls` (role id
 `0x734f97facdc17c5a0364162ede289ef3fc7501314999442287d4c3f97235a585`, not the ALM's
 `keccak256("FREEZER")`), and the ratifier authorization last. The spell grants `FREEZER_ROLE` and

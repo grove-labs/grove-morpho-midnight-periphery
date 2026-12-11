@@ -3,8 +3,6 @@ pragma solidity ^0.8.34;
 
 import { ReentrantToken } from "./ReentrantToken.sol";
 
-// Stands in for a dss-allocator vault that is its own buffer: `draw` mints USDS into the buffer
-// and adds debt up to `line`, `wipe` removes debt and burns from the buffer. Only the ward calls.
 contract MockAllocatorVault {
 
     address public constant SINK = address(0xdead);

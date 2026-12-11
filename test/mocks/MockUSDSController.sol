@@ -5,8 +5,6 @@ import { MockMidnightController } from "./MockMidnightController.sol";
 import { MockRateLimits }         from "./MockRateLimits.sol";
 import { ReentrantToken }         from "./ReentrantToken.sol";
 
-// Stands in for the USDS facet: an operator-gated mint into the proxy and burn from it, each
-// debiting its own key.
 contract MockUSDSController is MockMidnightController {
 
     bytes32 public constant LIMIT_USDS_MINT = keccak256("LIMIT_USDS_MINT");

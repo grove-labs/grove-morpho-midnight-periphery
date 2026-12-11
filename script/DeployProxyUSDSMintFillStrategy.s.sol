@@ -59,7 +59,7 @@ contract DeployProxyUSDSMintFillStrategyMainnet is DeployProxyUSDSMintFillStrate
 ///           MIDNIGHT_PROXY      - PAU proxy that makes the offers and holds the funds
 ///           MIDNIGHT_CONTROLLER - PAU controller exposing `midnight_*` and `usds_*`
 ///           MIDNIGHT_AGENT      - administered agent holding ALLOCATOR_ROLE on the controller
-///           MIDNIGHT_USDS       - USDS token the controller's USDS facet mints
+///           MIDNIGHT_LOAN_TOKEN - USDS token the controller's USDS facet mints
 contract DeployProxyUSDSMintFillStrategyCustom is DeployProxyUSDSMintFillStrategyScriptBase {
 
     address midnight;
@@ -74,7 +74,7 @@ contract DeployProxyUSDSMintFillStrategyCustom is DeployProxyUSDSMintFillStrateg
             vm.envAddress("MIDNIGHT_PROXY"),
             vm.envAddress("MIDNIGHT_CONTROLLER"),
             vm.envAddress("MIDNIGHT_AGENT"),
-            vm.envAddress("MIDNIGHT_USDS")
+            vm.envAddress("MIDNIGHT_LOAN_TOKEN")
         );
     }
 

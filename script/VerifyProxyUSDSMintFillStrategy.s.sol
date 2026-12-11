@@ -123,7 +123,7 @@ contract VerifyProxyUSDSMintFillStrategyMainnet is VerifyProxyUSDSMintFillStrate
 ///           MIDNIGHT_PROXY      - expected PAU proxy
 ///           MIDNIGHT_CONTROLLER - expected PAU controller
 ///           MIDNIGHT_AGENT      - expected administered agent
-///           MIDNIGHT_USDS       - expected USDS token
+///           MIDNIGHT_LOAN_TOKEN - expected USDS token
 contract VerifyProxyUSDSMintFillStrategyCustom is VerifyProxyUSDSMintFillStrategyScriptBase {
 
     function run() external {
@@ -132,7 +132,7 @@ contract VerifyProxyUSDSMintFillStrategyCustom is VerifyProxyUSDSMintFillStrateg
         address proxy      = vm.envAddress("MIDNIGHT_PROXY");
         address controller = vm.envAddress("MIDNIGHT_CONTROLLER");
         address agent      = vm.envAddress("MIDNIGHT_AGENT");
-        address usds       = vm.envAddress("MIDNIGHT_USDS");
+        address usds       = vm.envAddress("MIDNIGHT_LOAN_TOKEN");
 
         verify(strategy_, midnight, proxy, controller, agent, usds);
         verifyBytecode(strategy_, midnight, proxy, controller, agent, usds);

@@ -57,3 +57,11 @@ verify-midnight-take-buffer-strategy-mainnet:
 # Either in .env (auto-loaded by forge) or inline: `BUFFER_ADDRESS=0x... make verify-midnight-take-buffer-strategy-base`.
 verify-midnight-take-buffer-strategy-base:
 	forge script script/VerifyMidnightTakeBufferStrategy.s.sol:VerifyMidnightTakeBufferStrategy --rpc-url base
+
+deploy-proxy-usds-psm-fill-strategy-mainnet:
+	forge script script/DeployProxyUSDSPSMFillStrategy.s.sol:DeployProxyUSDSPSMFillStrategyMainnet --rpc-url mainnet --account GROVE_MAINNET_DEPLOYER --broadcast --verify
+
+# Before running, set STRATEGY_ADDRESS to the address logged by the deploy step.
+# Either in .env (auto-loaded by forge) or inline: `STRATEGY_ADDRESS=0x... make verify-proxy-usds-psm-fill-strategy-mainnet`.
+verify-proxy-usds-psm-fill-strategy-mainnet:
+	forge script script/VerifyProxyUSDSPSMFillStrategy.s.sol:VerifyProxyUSDSPSMFillStrategyMainnet --rpc-url mainnet

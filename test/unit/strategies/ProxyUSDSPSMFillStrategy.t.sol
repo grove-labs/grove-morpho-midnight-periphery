@@ -5,6 +5,10 @@ import { Test }   from "../../../lib/forge-std/src/Test.sol";
 import { VmSafe } from "../../../lib/forge-std/src/Vm.sol";
 
 import {
+    IERC20Errors
+} from "../../../lib/openzeppelin-contracts/contracts/interfaces/draft-IERC6093.sol";
+
+import {
     ReentrancyGuard
 } from "../../../lib/openzeppelin-contracts/contracts/utils/ReentrancyGuard.sol";
 
@@ -660,7 +664,9 @@ contract ProxyUSDSPSMFillStrategyTest is ProxyUSDSPSMFillStrategyTestBase {
 
         _expectNoFundFill();
 
-        vm.expectRevert();
+        vm.expectRevert(abi.encodeWithSelector(
+            IERC20Errors.ERC20InsufficientBalance.selector, psm, 0, assets
+        ));
         _onBuy(assets, FILL_UNITS);
 
         assertEq(controller.minted(), 0);
@@ -915,7 +921,9 @@ contract ProxyUSDSPSMFillStrategyTest is ProxyUSDSPSMFillStrategyTestBase {
 
         _expectBurn(assets * FACTOR, 0);
 
-        vm.expectRevert();
+        vm.expectRevert(abi.encodeWithSelector(
+            IERC20Errors.ERC20InsufficientBalance.selector, psm, 0, assets * FACTOR
+        ));
         _onSellPaid(assets, FILL_UNITS, 0);
     }
 

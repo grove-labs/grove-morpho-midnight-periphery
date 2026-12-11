@@ -5,6 +5,7 @@ import { Base }     from "grove-address-registry/Base.sol";
 import { Ethereum } from "grove-address-registry/Ethereum.sol";
 
 import { IMidnightController } from "../src/interfaces/IMidnightController.sol";
+import { IUSDSController }     from "../src/interfaces/IUSDSController.sol";
 
 /// @notice The Midnight getter of the ALM `ForeignController` on Base.
 interface IForeignControllerLike {
@@ -28,10 +29,26 @@ interface IControllerProxyLike {
 
 }
 
+/// @notice The access controls getter of the diamond PAU controller.
+interface IControllerAccessControlsLike {
+
+    function accessControls() external view returns (address);
+
+}
+
+/// @notice The role check of the diamond PAU access controls.
+interface IAccessControlsLike {
+
+    function hasRole(bytes32 role, address account) external view returns (bool);
+
+}
+
 library MidnightControllerChecks {
 
     address internal constant BASE_MIDNIGHT    = 0xAdedD8ab6dE832766Fedf0FaC4992E5C4D3EA18A;
     address internal constant MAINNET_MIDNIGHT = 0x471686c42792F93528B000beF54bC10E3aa2045f;
+
+    bytes32 internal constant ALLOCATOR_ROLE = keccak256("ALLOCATOR_ROLE");
 
     /// @notice The Midnight singleton the Base controller reports through `midnight()`, or zero if
     ///         the call reverts or does not return one word.
@@ -87,6 +104,51 @@ library MidnightControllerChecks {
             controllerProxy(controller) == Ethereum.PAU_PROXY,
             "MidnightControllerChecks/controller-proxy"
         );
+    }
+
+    /// @notice Reverts unless the mainnet controller's USDS facet reports the mainnet USDS token
+    ///         and the Grove allocator vault.
+    function requireMainnetUSDSController(address controller) internal view {
+        require(
+            controllerUSDS(controller) == Ethereum.USDS, "MidnightControllerChecks/controller-usds"
+        );
+        require(
+            controllerUSDSVault(controller) == Ethereum.ALLOCATOR_GROVE_A_VAULT,
+            "MidnightControllerChecks/controller-usds-vault"
+        );
+    }
+
+    /// @notice Reverts unless `agent` holds ALLOCATOR_ROLE in the controller's access controls.
+    function requireAgentAllocator(address controller, address agent) internal view {
+        require(isAgentAllocator(controller, agent), "MidnightControllerChecks/agent-not-allocator");
+    }
+
+    /// @notice The USDS token the controller reports through `usds_usds()`, or zero if the call
+    ///         reverts or does not return one word.
+    function controllerUSDS(address controller) internal view returns (address) {
+        return _controllerAddress(controller, IUSDSController.usds_usds.selector);
+    }
+
+    /// @notice The allocator vault the controller reports through `usds_vault()`, or zero if the
+    ///         call reverts or does not return one word.
+    function controllerUSDSVault(address controller) internal view returns (address) {
+        return _controllerAddress(controller, IUSDSController.usds_vault.selector);
+    }
+
+    /// @notice True if the controller reports its access controls through `accessControls()` and
+    ///         a static call to their `hasRole(ALLOCATOR_ROLE, agent)` returns true.
+    function isAgentAllocator(address controller, address agent) internal view returns (bool) {
+        address accessControls = _controllerAddress(
+            controller, IControllerAccessControlsLike.accessControls.selector
+        );
+
+        if (accessControls == address(0)) return false;
+
+        ( bool success, bytes memory data ) = accessControls.staticcall(
+            abi.encodeCall(IAccessControlsLike.hasRole, (ALLOCATOR_ROLE, agent))
+        );
+
+        return success && data.length == 32 && abi.decode(data, (uint256)) == 1;
     }
 
     function _controllerAddress(address controller, bytes4 getter) private view returns (address) {

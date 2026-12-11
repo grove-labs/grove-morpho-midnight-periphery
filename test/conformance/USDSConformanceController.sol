@@ -7,8 +7,6 @@ import { ReentrantToken } from "../mocks/ReentrantToken.sol";
 
 import { ConformanceController } from "./ConformanceController.sol";
 
-// Also stands in for the USDS facet: the operator mints the loan token into the proxy and burns it
-// from there, and the stand-in tracks both so proxy assets can be counted net of the debt.
 contract USDSConformanceController is ConformanceController {
 
     address public constant SINK = address(0xdead);

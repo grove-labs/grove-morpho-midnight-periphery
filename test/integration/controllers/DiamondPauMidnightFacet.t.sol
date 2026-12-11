@@ -12,8 +12,13 @@ import { PAUFactory }    from "diamond-pau/PAUFactory.sol";
 import { BeaconConfig }  from "diamond-pau/libraries/BeaconConfig.sol";
 import { ERC4626Facet }  from "diamond-pau/facets/erc4626/ERC4626Facet.sol";
 import { MidnightFacet } from "diamond-pau/facets/midnight/MidnightFacet.sol";
+import { USDSFacet }     from "diamond-pau/facets/usds/USDSFacet.sol";
 
 import { IERC4626Controller } from "diamond-pau/facets/erc4626/IERC4626Controller.sol";
+
+import {
+    IUSDSController as IDiamondUSDSController
+} from "diamond-pau/facets/usds/IUSDSController.sol";
 
 import {
     IMidnightController as IDiamondMidnightController
@@ -28,6 +33,10 @@ import { Market, Offer } from "../../../src/midnight/MidnightTypes.sol";
 
 import { MidnightRatifier } from "../../../src/ratifiers/MidnightRatifier.sol";
 
+import { ProxyUSDSMintFillStrategy } from "../../../src/strategies/ProxyUSDSMintFillStrategy.sol";
+
+import { MockAdministeredAgent } from "../../mocks/MockAdministeredAgent.sol";
+
 import { ControllerCallbackScenarios } from "./ControllerCallbackScenarios.sol";
 import { ControllerFeeScenarios }      from "./ControllerFeeScenarios.sol";
 import { ControllerIntegrationBase }   from "./ControllerIntegrationBase.sol";
@@ -35,6 +44,7 @@ import { ControllerKeyScenarios }    from "./ControllerKeyScenarios.sol";
 import { ControllerMakerScenarios }  from "./ControllerMakerScenarios.sol";
 import { ControllerSafetyScenarios } from "./ControllerSafetyScenarios.sol";
 import { ControllerTakeBufferScenarios } from "./ControllerTakeBufferScenarios.sol";
+import { ControllerUSDSStrategyScenarios } from "./ControllerUSDSStrategyScenarios.sol";
 
 interface IDiamondMidnight {
 
@@ -413,6 +423,94 @@ contract DiamondPauMidnightFacetIntegrationTest is
             lender,
             abi.encodeWithSelector(MidnightRatifier.RatifierFrozen.selector)
         );
+    }
+
+}
+
+contract DiamondPauUSDSMintStrategyTest is
+    DiamondPauMidnightFacetHost,
+    ControllerUSDSStrategyScenarios
+{
+
+    MockAdministeredAgent internal agent;
+
+    function setUp()
+        public override(ControllerIntegrationBase, ControllerUSDSStrategyScenarios)
+    {
+        super.setUp();
+    }
+
+    function _wireUSDS(address vault_) internal override {
+        address beacon = IController(payable(controller)).beacon();
+
+        address usdsFacet = address(new USDSFacet(address(loanToken)));
+
+        vm.startPrank(beaconAdmin);
+        BeaconConfig.setUSDSIntegration(beacon, usdsFacet);
+        vm.stopPrank();
+
+        bytes32[] memory integrationIds = new bytes32[](1);
+        integrationIds[0] = BeaconConfig.USDS_INTEGRATION;
+
+        vm.startPrank(admin);
+        IController(payable(controller)).updateIntegrations(integrationIds);
+        IDiamondUSDSController(controller).usds_setVault(vault_);
+        vm.stopPrank();
+    }
+
+    function _deployUSDSStrategy() internal override returns (address strategy_) {
+        agent = new MockAdministeredAgent(admin);
+
+        strategy_ = address(new ProxyUSDSMintFillStrategy(
+            midnight, proxy, controller, address(agent), address(loanToken)
+        ));
+
+        vm.startPrank(admin);
+        IAccessControls(accessControls).grantRole(ALLOCATOR_ROLE, address(agent));
+        agent.setActor(strategy_, true);
+        vm.stopPrank();
+    }
+
+    function _mintKey() internal view override returns (bytes32) {
+        return IDiamondUSDSController(controller).usds_mintRateLimitKey();
+    }
+
+    function _burnKey() internal view override returns (bytes32) {
+        return IDiamondUSDSController(controller).usds_burnRateLimitKey();
+    }
+
+    function _relayerMint(uint256 amount) internal override {
+        vm.prank(relayer);
+        IDiamondUSDSController(controller).usds_mint(amount);
+    }
+
+    function _revokeUSDSOperator() internal override returns (bytes memory) {
+        vm.prank(admin);
+        agent.setActor(usdsStrategy, false);
+
+        return abi.encodeWithSelector(MockAdministeredAgent.NotActor.selector);
+    }
+
+    function test_usds_controllerReportsTheVaultAndToken() external view {
+        assertEq(IDiamondUSDSController(controller).usds_vault(), address(allocatorVault));
+        assertEq(IDiamondUSDSController(controller).usds_usds(),  address(loanToken));
+    }
+
+    function test_usds_agentWithoutAllocatorRoleStopsFills() external {
+        uint256 buyerAssets = _usdsBuy(2 * FILL_UNITS);
+
+        vm.prank(admin);
+        IAccessControl(accessControls).revokeRole(ALLOCATOR_ROLE, address(agent));
+
+        bytes memory err = abi.encodeWithSelector(
+            IAccessControl.AccessControlUnauthorizedAccount.selector, address(agent), ALLOCATOR_ROLE
+        );
+
+        _expectTakeRevert(_usdsBuyOffer(),  FILL_UNITS, borrower, err);
+        _expectTakeRevert(_usdsSellOffer(), FILL_UNITS, lender,   err);
+
+        assertEq(_credit(proxy),       2 * FILL_UNITS);
+        assertEq(allocatorVault.art(), DEBT + buyerAssets);
     }
 
 }

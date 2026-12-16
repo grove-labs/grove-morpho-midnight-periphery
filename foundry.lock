@@ -1,6 +1,6 @@
 {
   "lib/diamond-pau": {
-    "rev": "25dbaae4761ffc0bd863325a14e7cc742bbaef3c"
+    "rev": "28a51835cfb2a8d4b891a44c83e1b1e55c69a125"
   },
   "lib/forge-std": {
     "rev": "bf909b22fa55e244796dfa920c9639fdffa1c545"

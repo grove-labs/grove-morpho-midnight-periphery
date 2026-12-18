@@ -172,8 +172,8 @@ The ratifier has a freezer role, granted by the admin, for fast incident respons
 
 - **Freeze** stops the ratifier from approving any offer. Only the freezer can freeze; the admin
   must grant itself the role first. Only the admin can unfreeze.
-- **Block** rejects one specific offer by its EIP-712 digest. The freezer or the admin can
-  unblock it.
+- **Block** rejects one specific offer by its EIP-712 digest. Only the admin can unblock it, so
+  every freezer power only restricts.
 - **Remove a quoter or manager** revokes the role without a governance vote.
 - A manager can grant `QUOTER_ROLE` to any key, its own included, so a compromised manager can sign
   offers: freeze the ratifier, or call `removeManager` before `removeQuoter`.

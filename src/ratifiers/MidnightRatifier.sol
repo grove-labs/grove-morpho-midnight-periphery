@@ -40,7 +40,6 @@ contract MidnightRatifier is AccessControlEnumerable {
     error ZeroProxy();
 
     error AlreadyFrozen();
-    error NotFreezerOrAdmin();
     error NotFrozen();
     error NotLiveManager();
     error NotLiveQuoter();
@@ -167,18 +166,6 @@ contract MidnightRatifier is AccessControlEnumerable {
         emit OfferBlocked(offerDigest);
     }
 
-    function unblockOffer(bytes32 offerDigest) external {
-        require(
-            hasRole(FREEZER_ROLE, msg.sender) || hasRole(DEFAULT_ADMIN_ROLE, msg.sender),
-            NotFreezerOrAdmin()
-        );
-        require(isOfferBlocked[offerDigest], OfferNotBlocked());
-
-        isOfferBlocked[offerDigest] = false;
-
-        emit OfferUnblocked(offerDigest);
-    }
-
     /**********************************************************************************************/
     /*** Admin Functions                                                                        ***/
     /**********************************************************************************************/
@@ -189,6 +176,14 @@ contract MidnightRatifier is AccessControlEnumerable {
         frozen = false;
 
         emit Unfrozen();
+    }
+
+    function unblockOffer(bytes32 offerDigest) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        require(isOfferBlocked[offerDigest], OfferNotBlocked());
+
+        isOfferBlocked[offerDigest] = false;
+
+        emit OfferUnblocked(offerDigest);
     }
 
     /**********************************************************************************************/

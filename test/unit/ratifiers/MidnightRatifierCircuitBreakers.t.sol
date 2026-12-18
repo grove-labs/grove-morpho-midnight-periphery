@@ -361,36 +361,24 @@ contract MidnightRatifierBlockOfferTests is MidnightRatifierCircuitBreakerTestBa
         ratifier.isRatified(offer, signature, taker);
     }
 
-    function test_unblockOffer_notFreezerOrAdmin() external {
+    function test_unblockOffer_notAdmin() external {
         bytes32 offerDigest = ratifier.digest(_buyOffer());
 
         _block(offerDigest);
 
+        vm.prank(freezer);
+        vm.expectRevert(_unauthorized(freezer, bytes32(0)));
+        ratifier.unblockOffer(offerDigest);
+
         vm.prank(manager);
-        vm.expectRevert(MidnightRatifier.NotFreezerOrAdmin.selector);
+        vm.expectRevert(_unauthorized(manager, bytes32(0)));
         ratifier.unblockOffer(offerDigest);
 
         vm.prank(quoter);
-        vm.expectRevert(MidnightRatifier.NotFreezerOrAdmin.selector);
-        ratifier.unblockOffer(offerDigest);
-    }
-
-    function test_unblockOffer_byFreezer() external {
-        Offer memory offer = _buyOffer();
-
-        bytes32 offerDigest = ratifier.digest(offer);
-
-        _block(offerDigest);
-
-        vm.expectEmit(address(ratifier));
-        emit MidnightRatifier.OfferUnblocked(offerDigest);
-
-        vm.prank(freezer);
+        vm.expectRevert(_unauthorized(quoter, bytes32(0)));
         ratifier.unblockOffer(offerDigest);
 
-        assertFalse(ratifier.isOfferBlocked(offerDigest));
-
-        _assertRatified(offer);
+        assertTrue(ratifier.isOfferBlocked(offerDigest));
     }
 
     function test_unblockOffer_byAdmin() external {
@@ -400,8 +388,13 @@ contract MidnightRatifierBlockOfferTests is MidnightRatifierCircuitBreakerTestBa
 
         _block(offerDigest);
 
+        vm.expectEmit(address(ratifier));
+        emit MidnightRatifier.OfferUnblocked(offerDigest);
+
         vm.prank(admin);
         ratifier.unblockOffer(offerDigest);
+
+        assertFalse(ratifier.isOfferBlocked(offerDigest));
 
         _assertRatified(offer);
     }
@@ -409,7 +402,7 @@ contract MidnightRatifierBlockOfferTests is MidnightRatifierCircuitBreakerTestBa
     function test_unblockOffer_notBlocked() external {
         bytes32 offerDigest = ratifier.digest(_buyOffer());
 
-        vm.prank(freezer);
+        vm.prank(admin);
         vm.expectRevert(MidnightRatifier.OfferNotBlocked.selector);
         ratifier.unblockOffer(offerDigest);
     }

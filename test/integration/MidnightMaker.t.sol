@@ -926,7 +926,7 @@ contract MidnightMakerCircuitBreakerIntegrationTests is MidnightMakerIntegration
         assertEq(IMidnight(midnight).consumed(proxy, BUY_GROUP), 4 * FILL_UNITS);
         assertEq(_credit(proxy), 4 * FILL_UNITS);
 
-        vm.prank(freezer);
+        vm.prank(admin);
         ratifier.unblockOffer(blocked);
 
         _take(offers[2], FILL_UNITS, borrower);
